@@ -247,6 +247,7 @@ typedef struct
 	char follower[16+1];
 	char followercolor[16+1];
 	char voice[32+1];
+	char vehicle[16+1];
 
 	UINT32 score;
 	UINT16 powerlevel;
@@ -370,6 +371,7 @@ typedef struct
 	// DXD_SKIN
 	char skinname[17];
 	char voicename[33];
+	char vehiclename[17];
 	UINT8 kartspeed;
 	UINT8 kartweight;
 
@@ -659,8 +661,8 @@ static UINT8 *G_ReadRawExtraData(extradata_t *extra, UINT8 *dp, UINT16 version)
 		{
 			READMEM(dp, extra->skinname, 16);
 			extra->skinname[16] = '\0';
-
 			extra->voicename[0] = '\0';
+			extra->vehiclename[0] = '\0';
 		}
 		else
 		{
@@ -670,6 +672,11 @@ static UINT8 *G_ReadRawExtraData(extradata_t *extra, UINT8 *dp, UINT16 version)
 				READSTRINGL(dp, extra->voicename, 32+1);
 			else
 				extra->voicename[0] = '\0';
+
+			if (version >= 0x0010)
+				READSTRINGL(dp, extra->vehiclename, 16+1);
+			else
+				extra->vehiclename[0] = '\0';
 		}
 		extra->kartspeed = READUINT8(dp);
 		extra->kartweight = READUINT8(dp);
@@ -733,6 +740,7 @@ static headerstatus_e G_ReadDemoHeader(UINT8 *dp, demoheader_t *header)
 	boolean dubs = true; // Multiple voices
 	boolean availabilities = true; // Store player availabilities
 	boolean gplunatic = true; // Grand Prix: Lunatic mode
+	boolean hasvehicles = true;
 	INT32 i;
 
 	// these may not be present in old demo formats, so initialize them
@@ -777,6 +785,7 @@ static headerstatus_e G_ReadDemoHeader(UINT8 *dp, demoheader_t *header)
 			/* FALLTHRU */
 		case 0x000F:
 			gplunatic = false;
+			hasvehicles = false;
 			break;
 		case 0x0010:
 			// no header changes (yet), just DXD_WEAPONPREF
@@ -789,7 +798,7 @@ static headerstatus_e G_ReadDemoHeader(UINT8 *dp, demoheader_t *header)
 	else if (!memcmp(startdp, "\xF0" "KartReplay" "\x0F", 12))
 	{
 		dubs = rapreset = raflag = false;
-		gplunatic = serverinfo = availabilities = false;
+		hasvehicles = gplunatic = serverinfo = availabilities = false;
 		switch (header->demoversion)
 		{
 		case 0x0001: // SRB2Kart 1.0.x (only staff ghosts supported)
@@ -1023,6 +1032,9 @@ skipfiles:
 
 			if (dubs)
 				READSTRINGL(dp, plr->voice, 32+1);
+
+			if (hasvehicles)
+				READSTRINGL(dp, plr->vehicle, 16+1);
 
 			READSTRINGL(dp, plr->follower, 16+1);
 			READSTRINGL(dp, plr->followercolor, 16+1);
@@ -1354,6 +1366,9 @@ void G_ReadDemoExtraData(void)
 
 			player->kartspeed = extra.kartspeed;
 			player->kartweight = extra.kartweight;
+
+			if (extra.vehiclename[0])
+				SetPlayerVehicle(p, extra.vehiclename);
 		}
 		if (extra.flags & DXD_COLOR)
 		{
@@ -1463,10 +1478,12 @@ void G_WriteDemoExtraData(void)
 				// Voice
 				WRITESTRINGL(demobuf.p, skins[players[i].skin].voices[players[i].voice_id].name, 32+1);
 
+				// Vehicle
+				WRITESTRINGL(demobuf.p, vehicles[players[i].vehicle].name, 16+1);
+
 				// Stats
 				WRITEUINT8(demobuf.p, players[i].kartspeed);
 				WRITEUINT8(demobuf.p, players[i].kartweight);
-
 			}
 			if (demo_extradata[i] & DXD_COLOR)
 			{
@@ -3052,6 +3069,9 @@ void G_BeginRecording(void)
 			// Voice
 			WRITESTRINGL(demobuf.p, skins[player->skin].voices[player->voice_id].name, 32+1);
 
+			// Vehicle
+			WRITESTRINGL(demobuf.p, vehicles[player->vehicle].name, 16+1);
+
 			// Save follower's skin name
 			if (player->followerskin == -1)
 				WRITESTRINGL(demobuf.p, "None", 16+1);
@@ -3951,6 +3971,9 @@ void G_DoPlayDemo(char *defdemoname)
 		{
 			player->voice_id = (UINT16)vce;
 		}
+
+		// Vehicle
+		SetPlayerVehicle(p, plr->vehicle);
 
 		// Follower
 		K_SetFollowerByName(p, plr->follower);

@@ -138,6 +138,10 @@ static void Skin_OnChange(void);
 static void Skin2_OnChange(void);
 static void Skin3_OnChange(void);
 static void Skin4_OnChange(void);
+static void Vehicle_OnChange(void);
+static void Vehicle2_OnChange(void);
+static void Vehicle3_OnChange(void);
+static void Vehicle4_OnChange(void);
 
 static void Follower_OnChange(void);
 static void Follower2_OnChange(void);
@@ -358,6 +362,13 @@ consvar_t cv_skin[MAXSPLITSCREENPLAYERS] = {
 	CVAR_INIT ("skin2", DEFAULTSKIN2, CV_SAVE|CV_CALL|CV_NOINIT, NULL, Skin2_OnChange),
 	CVAR_INIT ("skin3", DEFAULTSKIN3, CV_SAVE|CV_CALL|CV_NOINIT, NULL, Skin3_OnChange),
 	CVAR_INIT ("skin4", DEFAULTSKIN4, CV_SAVE|CV_CALL|CV_NOINIT, NULL, Skin4_OnChange)
+};
+
+consvar_t cv_vehicle[MAXSPLITSCREENPLAYERS] = {
+	CVAR_INIT ("vehicle", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle_OnChange),
+	CVAR_INIT ("vehicle2", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle2_OnChange),
+	CVAR_INIT ("vehicle3", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle3_OnChange),
+	CVAR_INIT ("vehicle4", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle4_OnChange)
 };
 
 // player's followers. Also saved.
@@ -1355,6 +1366,7 @@ void D_RegisterClientCommands(void)
 		CV_RegisterVar(&cv_playername[i]);
 		CV_RegisterVar(&cv_playercolor[i]);
 		CV_RegisterVar(&cv_skin[i]);
+		CV_RegisterVar(&cv_vehicle[i]);
 		CV_RegisterVar(&cv_follower[i]);
 		CV_RegisterVar(&cv_followercolor[i]);
 		CV_RegisterVar(&cv_jitterlegacy[i]);
@@ -1726,6 +1738,21 @@ static void Skin_FindRealNameSkin(consvar_t *cvar)
 	}
 }
 
+static void Vehicle_FindRealNameVehicle(consvar_t *cvar)
+{
+	int i;
+	const char *value = cvar->string;
+	for (i = 0; i < numvehicles; i++)
+	{
+		if (strncmp(value, vehicles[i].realname, sizeof vehicles[i].realname) == 0)
+		{
+			// Change the cvar to be the value of the name.
+			CV_StealthSet(cvar, vehicles[i].name);
+			return;
+		}
+	}
+}
+
 /** Checks if a name (as received from another player) is okay.
   * A name is okay if it is no fewer than 1 and no more than ::MAXPLAYERNAME
   * chars long (not including NUL), it does not begin or end with a space,
@@ -2015,6 +2042,12 @@ UINT8 CanChangeSkin(INT32 playernum)
 	return true;
 }
 
+boolean CanChangeVehicle(INT32 playernum)
+{
+	// yes we can!
+	return true;
+}
+
 static void ForceAllSkins(INT32 forcedskin)
 {
 	INT32 i, j;
@@ -2154,7 +2187,8 @@ static void SendNameAndColor(UINT8 n)
 	    fastcmp(cv_skin[n].string, skins[player->skin].name) &&
 	    cv_follower[n].value == player->followerskin &&
 	    cv_followercolor[n].value == player->followercolor &&
-	    fasticmp(localvoicedata[n].name, voice->name))
+	    fasticmp(localvoicedata[n].name, voice->name) &&
+	    fastcmp(cv_vehicle[n].string, vehicles[player->vehicle].name))
 		return;
 
 	// We'll handle it later if we're not playing.
@@ -2165,6 +2199,7 @@ static void SendNameAndColor(UINT8 n)
 	if (!netgame)
 	{
 		INT32 foundskin;
+		UINT16 foundvehicle;
 
 		CleanupPlayerName(playernum, cv_playername[n].zstring);
 		strcpy(player_names[playernum], cv_playername[n].zstring);
@@ -2331,6 +2366,20 @@ static void SendNameAndColor(UINT8 n)
 			    n, skins[player->skin].name, localvoicedata[n].name);
 		}
 
+		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX && R_VehicleUsable(playernum, foundvehicle))
+		{
+			cv_vehicle[n].value = foundvehicle;
+			SetPlayerVehicle(playernum, cv_vehicle[n].string);
+			CV_StealthSet(&cv_vehicle[n], vehicles[cv_vehicle[n].value].name);
+		}
+		else
+		{
+			cv_vehicle[n].value = players[playernum].vehicle;
+			CV_StealthSet(&cv_vehicle[n], vehicles[player->vehicle].name);
+			// will always be same as current
+			SetPlayerVehicle(playernum, cv_vehicle[n].string);
+		}
+
 		return;
 	}
 
@@ -2472,6 +2521,13 @@ static void SendNameAndColor(UINT8 n)
 		    n, skins[cv_skin[n].value].name, localvoicedata[n].name);
 	}
 
+	cv_vehicle[n].value = R_VehicleAvailable(cv_vehicle[n].string);
+	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value))
+	{
+		CV_StealthSet(&cv_vehicle[n], cv_vehicle[n].defaultvalue);
+		cv_vehicle[n].value = 0;
+	}
+
 	// Finally write out the complete packet and send it off.
 	WRITESTRINGN(p, cv_playername[n].zstring, MAXPLAYERNAME);
 	WRITEUINT16(p, (UINT16)cv_playercolor[n].value);
@@ -2479,6 +2535,7 @@ static void SendNameAndColor(UINT8 n)
 	WRITEINT32(p, (INT32)cv_follower[n].value);
 	WRITEUINT16(p, (UINT16)cv_followercolor[n].value);
 	WRITEUINT16(p, (UINT16)localvoicedata[n].value);
+	WRITEUINT16(p, (UINT16)cv_vehicle[n].value);
 
 	SendNetXCmdForPlayer(n, XD_NAMEANDCOLOR, buf, p - buf);
 }
@@ -2490,6 +2547,7 @@ static void Got_NameAndColor(UINT8** cp, INT32 playernum)
 	UINT16 color, followercolor;
 	UINT16 skin, voice;
 	INT32 follower;
+	UINT16 vehicle;
 	SINT8 localplayer = -1;
 	UINT16 i;
 
@@ -2520,6 +2578,7 @@ static void Got_NameAndColor(UINT8** cp, INT32 playernum)
 	follower = READINT32(*cp);
 	followercolor = READUINT16(*cp);
 	voice = READUINT16(*cp);
+	vehicle = READUINT16(*cp);
 
 	// set name
 	if (player_name_changes[playernum] < MAXNAMECHANGES)
@@ -2606,6 +2665,9 @@ static void Got_NameAndColor(UINT8** cp, INT32 playernum)
 			setVoiceDataByName(localplayer, skins[p->skin].voices[p->voice_id].name);
 		}
 	}
+
+	// set vehicle
+	SetPlayerVehicleByNum(playernum, vehicle);
 
 	// set follower colour:
 	// Don't bother doing garbage and kicking if we receive None,
@@ -8354,6 +8416,62 @@ static void Skin4_OnChange(void)
 		CONS_Alert(CONS_NOTICE, M_GetText("You can't change your skin at the moment.\n"));
 		CV_StealthSet(&cv_skin[3], skins[players[g_localplayers[3]].skin].name);
 	}
+}
+
+// i beg to differ...
+static void VonChange(int n)
+{
+	consvar_t *cv = &cv_vehicle[n];
+
+	Vehicle_FindRealNameVehicle(cv);
+
+	if (!Playing())
+		return; // do whatever you want
+
+	if (n == 0)
+	{
+		if (!(cht_debug || devparm) && !(multiplayer || netgame) // In single player.
+			&& (gamestate != GS_WAITINGPLAYERS)) // allows command line -warp x +skin y
+		{
+			CV_StealthSet(cv, vehicles[players[consoleplayer].vehicle].name);
+			return;
+		}
+	}
+	else
+	{
+		if (!splitscreen)
+			return; // do whatever you want
+	}
+
+	INT32 pnum = n == 0 ? consoleplayer : g_localplayers[n];
+
+	if (CanChangeVehicle(pnum) && !P_PlayerMoving(pnum))
+		SendNameAndColor(n);
+	else
+	{
+		CONS_Alert(CONS_NOTICE, M_GetText("You can't change your vehicle at the moment.\n"));
+		CV_StealthSet(cv, vehicles[players[pnum].vehicle].name);
+	}
+}
+
+static void Vehicle_OnChange(void)
+{
+	VonChange(0);
+}
+
+static void Vehicle2_OnChange(void)
+{
+	VonChange(1);
+}
+
+static void Vehicle3_OnChange(void)
+{
+	VonChange(2);
+}
+
+static void Vehicle4_OnChange(void)
+{
+	VonChange(3);
 }
 
 static void Command_ListSkins(void)

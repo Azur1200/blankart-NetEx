@@ -1611,6 +1611,9 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	f_vector2_t affine_point[4] = {0};
 	float leftbound = 0, backbound = 0, topbound = 0;
 
+	// Vehicles
+	spriteframe_t *vehicle = NULL;
+
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
 	mobj_t *interptarg;
@@ -1688,6 +1691,8 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
 #endif
+		if (thing->vehicle)
+			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
 	}
 	else if (thing->sprite == SPR_ITEM)
 	{
@@ -1784,13 +1789,15 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
 
-	if (spriterotangle != 0
-	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE))
-	&& (!affinesprite)) // Affines are capable of rotation; this is redundant
+	// Affines are capable of rotation, so double-rotating would both be redundant and mess up
+	// affine visual effects. However, vehicles *are* processed via the rotsprite system,
+	// so we let them pass through regardless of if the object is affine-rendered or not.
+	if ((((spriterotangle != 0) && (!affinesprite)) || vehicle)
+	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE)))
 	{
 		rollangle = R_GetRollAngle(papersprite == vflip
 				? spriterotangle : InvAngle(spriterotangle));
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle);
+		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle);
 
 		if (rotsprite != NULL)
 		{

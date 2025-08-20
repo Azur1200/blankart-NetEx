@@ -139,6 +139,9 @@ static void R_InstallSpriteLump(UINT16 wad,            // graphics patch
 {
 	char cn = R_Frame2Char(frame, wadfiles[wad]->compatmode), cr = R_Rotation2Char(rotation); // for debugging
 
+	// a depth mask, perhaps?
+	boolean depthmask = lump+1 != wadfiles[wad]->numlumps && !memcmp(wadfiles[wad]->lumpinfo[lump+1].name, "_DEPTH", 6);
+
 	INT32 r;
 	lumpnum_t lumppat = wad;
 	lumppat <<= 16;
@@ -170,6 +173,7 @@ static void R_InstallSpriteLump(UINT16 wad,            // graphics patch
 			sprtemp[frame].lumpid[r] = lumpid;
 		}
 		sprtemp[frame].flip = flipped ? 0xFFFF : 0; // 1111111111111111 in binary
+		sprtemp[frame].hasdepthmask = depthmask ? 0xFFFF : 0;
 		return;
 	}
 
@@ -202,13 +206,17 @@ static void R_InstallSpriteLump(UINT16 wad,            // graphics patch
 			sprtemp[frame].lumpid[r + rightfactor] = lumpid;
 			sprtemp[frame].lumppat[r + rightfactor + 8] = lumppat;
 			sprtemp[frame].lumpid[r + rightfactor + 8] = lumpid;
-
 		}
 
 		if (flipped)
 			sprtemp[frame].flip |= (0x0F0F<<rightfactor); // 0000111100001111 or 1111000011110000 in binary, depending on rotation being ROT_L or ROT_R
 		else
 			sprtemp[frame].flip &= ~(0x0F0F<<rightfactor); // ditto
+
+		if (depthmask)
+			sprtemp[frame].hasdepthmask |= 0x0F0F<<rightfactor;
+		else
+			sprtemp[frame].hasdepthmask &= ~(0x0F0F<<rightfactor);
 
 		return;
 	}
@@ -248,6 +256,10 @@ static void R_InstallSpriteLump(UINT16 wad,            // graphics patch
 		sprtemp[frame].flip |= (1<<rotation);
 	else
 		sprtemp[frame].flip &= ~(1<<rotation);
+	if (depthmask)
+		sprtemp[frame].hasdepthmask |= (1<<rotation);
+	else
+		sprtemp[frame].hasdepthmask &= ~(1<<rotation);
 }
 
 static void R_IncrementSpriteLumps(void)
@@ -682,7 +694,7 @@ void R_InitSprites(void)
 		negonearray[i] = -1;
 
 #ifdef ROTSPRITE
-	for (angle = 1; angle < ROTANGLES; angle++)
+	for (angle = 0; angle < ROTANGLES; angle++)
 	{
 		fa = ANG2RAD(FixedAngle((ROTANGDIFF * angle)<<FRACBITS));
 		rollcosang[angle] = FLOAT_TO_FIXED(cosf(-fa));
@@ -2116,6 +2128,8 @@ static void R_ProjectSprite(mobj_t *thing)
 	vector2_t visoffs, rotoffset;
 #endif
 
+	spriteframe_t *vehicle = nullptr;
+
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
 	mobj_t *interptarg = thing;
@@ -2204,6 +2218,10 @@ static void R_ProjectSprite(mobj_t *thing)
 			sprinfo = &spriteinfo[thing->sprite];
 #endif
 			frame = thing->frame&FF_FRAMEMASK;
+		}
+		else if (thing->vehicle)
+		{
+			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
 		}
 	}
 	else if (thing->sprite == SPR_ITEM)
@@ -2303,9 +2321,11 @@ static void R_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
 
-	if (spriterotangle
-	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE))
-	&& (!affinesprite)) // Affines are capable of rotation; this is redundant
+	// Affines are capable of rotation, so double-rotating would both be redundant and mess up
+	// affine visual effects. However, vehicles *are* processed via the rotsprite system,
+	// so we let them pass through regardless of if the object is affine-rendered or not.
+	if (((spriterotangle && (!affinesprite)) || vehicle)
+	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE)))
 	{
 		if ((papersprite && ang >= ANGLE_180) != vflip)
 		{
@@ -2315,7 +2335,7 @@ static void R_ProjectSprite(mobj_t *thing)
 		{
 			rollangle = R_GetRollAngle(spriterotangle);
 		}
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle);
+		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle);
 
 		if (rotsprite != NULL)
 		{

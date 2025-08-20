@@ -43,7 +43,7 @@ patch_t *Patch_GetRotatedSprite(
 	spriteframe_t *sprite,
 	size_t frame, size_t spriteangle,
 	boolean flip, boolean adjustfeet,
-	void *info, INT32 rotationangle);
+	void *info, INT32 rotationangle, spriteframe_t *vehicle);
 
 INT32 R_GetRollAngle(angle_t rollangle);
 boolean R_IsOverlayingSMonitorPlayer(mobj_t* mobj);

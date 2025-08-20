@@ -1092,6 +1092,10 @@ struct spriteframe_t
 #ifdef ROTSPRITE
 	rotsprite_t *rotated[2][16]; // Rotated patches
 #endif
+
+	// bitmask for which rotations have depth masks
+	// simply use lumppat+1 to find the depth mask, they are always immediately after the sprite itself
+	UINT16 hasdepthmask;
 };
 
 //

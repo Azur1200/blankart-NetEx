@@ -49,6 +49,9 @@ skin_t * multivoiceskins[MAXSKINS];
 
 INT32 skinsorted[MAXSKINS];
 
+INT32 numvehicles = 0;
+vehicle_t vehicles[MAXVEHICLES];
+
 // FIXTHIS: don't work because it must be inistilised before the config load
 //#define SKINVALUES
 #ifdef SKINVALUES
@@ -84,7 +87,7 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 		return 0;
 
 	while (!skin->sprites[spr2].numframes
-		&& spr2 != SPR2_STIL
+		&& spr2 != SPR2_STIN
 		&& ++i < 32) // recursion limiter
 	{
 		if (spr2 & FF_SPR2SUPER)
@@ -308,6 +311,7 @@ void R_InitSkins(void)
 		if (i == MAINWAD_CHARS)
 			R_IHateThatHedgehog((UINT16)i);
 		R_AddSkins((UINT16)i);
+		R_AddVehicles((UINT16)i);
 		if (!wadfiles[i]->compatmode)
 			R_PatchSkins((UINT16)i);
 		R_LoadSpriteInfoLumps(i, wadfiles[i]->numlumps);
@@ -592,6 +596,26 @@ static INT32 GetPlayerDefaultSkin(INT32 playernum)
 	return 0;
 }
 
+// we don't care about unlockable vehicles (yet)
+boolean R_VehicleUsable(INT32 playernum, INT32 vehiclenum)
+{
+	(void)playernum, (void)vehiclenum;
+	return true;
+}
+
+UINT16 R_VehicleAvailable(const char *name)
+{
+	INT32 i;
+
+	for (i = 0; i < numvehicles; i++)
+	{
+		// search in the skin list
+		if (stricmp(vehicles[i].name,name)==0)
+			return i;
+	}
+	return UINT16_MAX;
+}
+
 // network code calls this when a 'skin change' is received
 void SetPlayerSkin(INT32 playernum, const char *skinname)
 {
@@ -789,6 +813,56 @@ void R_ApplySkinOnly(mobj_t *mo, skin_t *skin)
 	mo->skin = skin;
 }
 
+void SetPlayerVehicle(INT32 playernum, const char *vehiclename)
+{
+	UINT16 i = R_VehicleAvailable(vehiclename);
+	player_t *player = &players[playernum];
+
+	if ((i != UINT16_MAX) && R_VehicleUsable(playernum, i))
+	{
+		SetPlayerVehicleByNum(playernum, i);
+		return;
+	}
+
+	if (P_IsLocalPlayer(player))
+		CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' not found.\n"), vehiclename);
+	else if (server || IsPlayerAdmin(consoleplayer))
+		CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
+
+	SetPlayerVehicleByNum(playernum, 0);
+}
+
+void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum)
+{
+	player_t *player = &players[playernum];
+	vehicle_t *vehicle = &vehicles[vehiclenum];
+	//UINT16 newcolor = 0;
+	//UINT8 i;
+
+	if (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum)) // Make sure it exists!
+	{
+		player->vehicle = vehiclenum;
+
+		if (player->mo)
+			player->mo->vehicle = vehicle;
+
+		// for replays: We have changed our skin mid-game; let the game know so it can do the same in the replay!
+		demo_extradata[playernum] |= DXD_SKIN;
+
+		return;
+	}
+
+	if (P_IsLocalPlayer(player))
+		CONS_Alert(CONS_WARNING, M_GetText("Requested vehicle %d not found\n"), vehiclenum);
+	else if (server || IsPlayerAdmin(consoleplayer))
+		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
+
+	if (numvehicles == 0)
+		I_Error("No vehicles loaded!?");
+
+	SetPlayerVehicleByNum(playernum, 0); // not found, put in the default vehicle
+}
+
 //
 // Add skins from a pwad, each skin preceded by 'S_SKIN' marker
 //
@@ -840,6 +914,23 @@ static UINT16 W_CheckForPatchSkinMarkerInPwad(UINT16 wadid, UINT16 startlump)
 		lump_p = wadfiles[wadid]->lumpinfo + startlump;
 		for (i = startlump; i < wadfiles[wadid]->numlumps; i++, lump_p++)
 			if (memcmp(lump_p->name,P_SKIN,6)==0)
+				return i;
+	}
+	return INT16_MAX; // not found
+}
+
+static UINT16 W_CheckForVehicleMarkerInPwad(UINT16 wadid, UINT16 startlump)
+{
+	UINT16 i;
+	const char *S_SKIN = "S_KART";
+	lumpinfo_t *lump_p;
+
+	// scan forward, start at <startlump>
+	if (startlump < wadfiles[wadid]->numlumps)
+	{
+		lump_p = wadfiles[wadid]->lumpinfo + startlump;
+		for (i = startlump; i < wadfiles[wadid]->numlumps; i++, lump_p++)
+			if (memcmp(lump_p->name,S_SKIN,6)==0)
 				return i;
 	}
 	return INT16_MAX; // not found
@@ -1000,6 +1091,32 @@ static void R_LoadSkinSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, ski
 		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
 }
 #undef NUMKARTFRAMES
+
+static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, vehicle_t *vehicle)
+{
+	UINT16 newlastlump;
+	UINT8 sprite2;
+
+	*lump += 1; // start after S_SKIN
+	*lastlump = W_CheckNumForNamePwad("S_END",wadnum,*lump); // stop at S_END
+
+	// old wadding practices die hard -- stop at S_SKIN (or P_SKIN) or S_START if they come before S_END.
+	newlastlump = W_FindNextEmptyInPwad(wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+	newlastlump = W_CheckForVehicleMarkerInPwad(wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+	//newlastlump = W_CheckForPatchSkinMarkerInPwad(wadnum,*lump);
+	//if (newlastlump < *lastlump) *lastlump = newlastlump;
+	newlastlump = W_CheckNumForNamePwad("S_START",wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+
+	// load all sprite sets we are aware of... for normal stuff.
+	for (sprite2 = 0; sprite2 < free_spr2; sprite2++)
+		R_AddSingleSpriteDef(spr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
+
+	if (vehicle->sprites[0].numframes == 0)
+		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+}
 
 static void R_IHateThatHedgehog(UINT16 wadnum)
 {
@@ -1634,6 +1751,129 @@ void R_PatchSkins(UINT16 wadnum)
 		R_FlushTranslationColormapCache();
 
 		CONS_Printf(M_GetText("Patched skin '%s'\n"), skin->name);
+	}
+	return;
+}
+
+//
+// Find skin sprites, sounds & optional status bar face, & add them
+//
+void R_AddVehicles(UINT16 wadnum)
+{
+	UINT16 lump, lastlump = 0;
+	char *buf;
+	char *buf2;
+	char *stoken;
+	char *value;
+	size_t size;
+	vehicle_t *vehicle;
+	boolean realname;
+
+	//
+	// search for all vehicle markers in pwad
+	//
+
+	while ((lump = W_CheckForVehicleMarkerInPwad(wadnum, lastlump)) != INT16_MAX)
+	{
+		// advance by default
+		lastlump = lump + 1;
+
+		if (numvehicles >= MAXSKINS)
+		{
+			CONS_Debug(DBG_RENDER, "ignored vehicle (%d vehicles maximum)\n", MAXSKINS);
+			continue; // so we know how many vehicles couldn't be added
+		}
+		buf = W_CacheLumpNumPwad(wadnum, lump, PU_CACHE);
+		size = W_LumpLengthPwad(wadnum, lump);
+
+		// for strtok
+		buf2 = malloc(size+1);
+		if (!buf2)
+			I_Error("R_AddVehicles: No more free memory\n");
+		memcpy(buf2,buf,size);
+		buf2[size] = '\0';
+
+		// set defaults
+		vehicle = &vehicles[numvehicles];
+		memset(vehicle, 0, sizeof(*vehicle));
+		// TODO Sk_SetDefaultValue
+		vehicle->wadnum = wadnum;
+		realname = false;
+		// parse
+		stoken = strtok (buf2, "\r\n= ");
+		while (stoken)
+		{
+			if ((stoken[0] == '/' && stoken[1] == '/')
+				|| (stoken[0] == '#'))// skip comments
+			{
+				stoken = strtok(NULL, "\r\n"); // skip end of line
+				goto next_token;              // find the real next token
+			}
+
+			value = strtok(NULL, "\r\n= ");
+
+			if (!value)
+				I_Error("R_AddVehicles: syntax error in S_SKIN lump# %d(%s) in WAD %s\n", lump, W_CheckNameForNumPwad(wadnum,lump), wadfiles[wadnum]->filename);
+
+			// Some of these can't go in R_ProcessPatchableFields because they have side effects for future lines.
+			// Others can't go in there because we don't want them to be patchable.
+			if (!stricmp(stoken, "name"))
+			{
+				INT32 vehiclenum = R_SkinAvailable(value);
+				strlwr(value);
+				if (vehiclenum == -1)
+					STRBUFCPY(vehicle->name, value);
+				// the vehicle name must uniquely identify a single vehicle
+				// if the name is already used I make the name 'namex'
+				// using the default vehicle name's number set above
+				else
+				{
+					const size_t stringspace =
+						strlen(value) + sizeof (numvehicles) + 1;
+					char *value2 = Z_Malloc(stringspace, PU_STATIC, NULL);
+					snprintf(value2, stringspace,
+						"%s%d", value, numvehicles);
+					value2[stringspace - 1] = '\0';
+					if (R_SkinAvailable(value2) == -1)
+						// I'm lazy so if NEW name is already used I leave the 'vehicle x'
+						// default vehicle name set in Sk_SetDefaultValue
+						STRBUFCPY(vehicle->name, value2);
+					Z_Free(value2);
+				}
+
+				// copy to hudname and fullname as a default.
+				if (!realname)
+				{
+					STRBUFCPY(vehicle->realname, vehicle->name);
+					SYMBOLCONVERT(vehicle->realname);
+				}
+			}
+			else if (!stricmp(stoken, "realname"))
+			{ // Display name (eg. "Knuckles")
+				realname = true;
+				STRBUFCPY(vehicle->realname, value);
+				SYMBOLCONVERT(vehicle->realname)
+			}
+			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
+				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);
+
+next_token:
+			stoken = strtok(NULL, "\r\n= ");
+		}
+		free(buf2);
+
+		// Add sprites
+		R_LoadVehicleSprites(wadnum, &lump, &lastlump, vehicle);
+		//ST_LoadFaceGraphics(numvehicles); -- nah let's do this elsewhere
+
+		CONS_Printf(M_GetText("Added vehicle '%s'\n"), vehicle->name);
+
+#ifdef HWRENDER
+		//if (rendermode == render_opengl)
+			//HWR_AddPlayerModel(numskins);
+#endif
+
+		numvehicles++;
 	}
 	return;
 }

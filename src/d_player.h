@@ -576,6 +576,7 @@ struct player_t
 
 	INT32 skin;
 	UINT16 voice_id;
+	UINT16 vehicle;
 	UINT8 availabilities[MAXAVAILABILITY];
 
 	UINT8 kartspeed; // Kart speed stat between 1 and 9

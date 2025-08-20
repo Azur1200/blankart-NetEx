@@ -6920,6 +6920,7 @@ static void P_PlayerSMonitorOverlay(mobj_t *thing)
 	thing->tics = -1;
 	thing->renderflags = (thing->target->renderflags & ~RF_TRANSMASK)|P_GetTranslucencyForSMonitor(thing->target);
 	thing->skin = thing->target->skin;
+	thing->vehicle = thing->target->vehicle;
 	thing->standingslope = thing->target->standingslope;
 
 	thing->sprxoff = thing->target->sprxoff;
@@ -12505,6 +12506,8 @@ void P_SpawnPlayer(INT32 playernum)
 		// This should prevent bots from always having Sonic's voice.
 		mobj->voice = &skins[p->skin].voices[p->voice_id];
 	}
+
+	mobj->vehicle = &vehicles[p->vehicle];
 
 	mobj->health = 1;
 	p->playerstate = PST_LIVE;

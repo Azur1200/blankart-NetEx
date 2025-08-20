@@ -9826,6 +9826,7 @@ UINT16 P_PartialAddWadFile(const char *wadfilename, wadcompat_t compat, boolean 
 	{
 		R_AddSkins(wadnum); // faB: wadfile index in wadfiles[]
 		R_PatchSkins(wadnum); // toast: PATCH PATCH
+		R_AddVehicles(wadnum);
 	}
 
 	//

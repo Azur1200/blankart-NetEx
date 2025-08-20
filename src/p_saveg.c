@@ -514,6 +514,7 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].skincolor);
 		SYNC(players[i].skin);
 		SYNC(players[i].voice_id);
+		SYNC(players[i].vehicle);
 
 		for (j = 0; j < MAXAVAILABILITY; j++)
 		{
@@ -1967,6 +1968,7 @@ enum mobj_diff_t
 	MD3_EXTVAL3,
 	MD3_LIFETIME,
 	MD3_VOICE,
+	MD3_VEHICLE,
 
 	MD__MAX
 };
@@ -2130,6 +2132,7 @@ static void DiffMobj(const mobj_t *mobj, UINT32 diff[])
 	DIFF(mobj->extravalue3, MD3_EXTVAL3);
 	DIFF(mobj->mobjlifetime, MD3_LIFETIME);
 	DIFF(mobj->voice, MD3_VOICE);
+	DIFF(mobj->vehicle, MD3_VEHICLE);
 }
 
 boolean MobjIsNetSynced(mobj_t *mobj)
@@ -2483,6 +2486,14 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 
 			mobj->voice = &((skin_t *)(mobj->skin))->voices[savedvoice];
 		}
+	}
+
+	if (GETB(MD3_VEHICLE) && mobj->vehicle != NULL)
+	{
+		if (save->write)
+			WRITEUINT16(save->p, (UINT16)(mobj->vehicle - vehicles));
+		else
+			mobj->vehicle = &vehicles[READUINT16(save->p)];
 	}
 
 	if (!save->write)

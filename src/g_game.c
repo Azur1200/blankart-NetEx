@@ -2958,6 +2958,7 @@ void G_PlayerReborn(INT32 player, boolean betweenmaps)
 	UINT16 skincolor;
 	INT32 skin;
 	UINT16 voice;
+	UINT16 vehicle;
 	UINT8 availabilities[MAXAVAILABILITY];
 
 	tic_t jointime;
@@ -3043,6 +3044,7 @@ void G_PlayerReborn(INT32 player, boolean betweenmaps)
 	skincolor = players[player].skincolor;
 	skin = players[player].skin;
 	voice = players[player].voice_id;
+	vehicle = players[player].vehicle;
 
 	// SRB2kart
 	kartspeed = players[player].kartspeed;
@@ -3311,6 +3313,7 @@ void G_PlayerReborn(INT32 player, boolean betweenmaps)
 	p->skincolor = skincolor;
 	p->skin = skin;
 	p->voice_id = voice;
+	p->vehicle = vehicle;
 	p->kartspeed = kartspeed;
 	p->kartweight = kartweight;
 

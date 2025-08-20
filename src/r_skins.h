@@ -113,6 +113,26 @@ struct skin_t
 	spriteinfo_t sprinfo[NUMPLAYERSPRITES*2];
 };
 
+struct vehicle_t
+{
+	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the vehicle
+	UINT16 wadnum;
+	skinflags_t flags;
+
+	char realname[SKINNAMESIZE+1]; // Display name for level completion.
+
+	// Definable color translation table
+	UINT8 starttranscolor;
+
+	fixed_t highresscale; // scale of highres, default is 0.5
+
+	// specific sounds per skin
+	sfxenum_t soundsid[NUMSKINSOUNDS]; // sound # in S_sfx table
+
+	// DOES NOT contain super versions too
+	spritedef_t sprites[NUMPLAYERSPRITES];
+};
+
 enum facepatches {
 	FACE_RANK = 0,
 	FACE_WANTED,
@@ -143,6 +163,9 @@ extern INT32 skinsorted[MAXSKINS];
 
 extern CV_PossibleValue_t Forceskin_cons_t[];
 
+extern INT32 numvehicles;
+extern vehicle_t vehicles[MAXVEHICLES];
+
 extern const UINT8 kart2spr2[26][2];
 
 /// Function prototypes
@@ -152,13 +175,18 @@ INT32 FindSortedSkinIndex(INT32 skinnum);
 
 void SetPlayerSkin(INT32 playernum,const char *skinname);
 void SetPlayerSkinByNum(INT32 playernum,INT32 skinnum); // Tails 03-16-2002
+void SetPlayerVehicle(INT32 playernum, const char *vehiclename);
+void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum);
 boolean R_SkinUsable(INT32 playernum, INT32 skinnum);
 UINT8 *R_GetSkinAvailabilities(void);
 INT32 R_SkinAvailable(const char *name);
+boolean R_VehicleUsable(INT32 playernum, INT32 vehiclenum);
+UINT16 R_VehicleAvailable(const char *name);
 void R_PatchSkins(UINT16 wadnum);
 void R_AddSkins(UINT16 wadnum);
 void R_ApplySkin(mobj_t *mo, skin_t *skin);
 void R_ApplySkinOnly(mobj_t *mo, skin_t *skin);
+void R_AddVehicles(UINT16 wadnum);
 
 UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player);
 UINT8 P_KartFrameToSprite2(skin_t *skin, UINT8 inframe, UINT8 *outframe);

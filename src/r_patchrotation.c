@@ -292,7 +292,7 @@ patch_t *Patch_GetRotated(patch_t *patch, INT32 angle, boolean flip)
 			ypivot = patch->topoffset;
 		}
 		
-		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip);
+		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip, NULL);
 	}
 
 	return rotsprite->patches[angle];
@@ -302,14 +302,14 @@ patch_t *Patch_GetRotatedSprite(
 	spriteframe_t *sprite,
 	size_t frame, size_t spriteangle,
 	boolean flip, boolean adjustfeet,
-	void *info, INT32 rotationangle)
+	void *info, INT32 rotationangle, spriteframe_t *vehicle)
 {
 	rotsprite_t *rotsprite;
 	spriteinfo_t *sprinfo = (spriteinfo_t *)info;
 	INT32 idx = rotationangle;
 	UINT8 type = (adjustfeet ? 1 : 0);
 
-	if (rotationangle < 1 || rotationangle >= ROTANGLES)
+	if (rotationangle < (vehicle ? 0 : 1) || rotationangle >= ROTANGLES)
 		return NULL;
 
 	rotsprite = sprite->rotated[type][spriteangle];
@@ -350,7 +350,16 @@ patch_t *Patch_GetRotatedSprite(
 			ypivot = patch->height / 2;
 		}
 
-		RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip);
+		if (vehicle && sprite->hasdepthmask & 1<<spriteangle && vehicle->hasdepthmask & 1<<spriteangle)
+		{
+			layerstuff_t depth;
+			depth.depth = W_CachePatchNum(sprite->lumppat[spriteangle] + 1, PU_SPRITE);
+			depth.vehicle = W_CachePatchNum(vehicle->lumppat[spriteangle], PU_SPRITE);
+			depth.vehicledepth = W_CachePatchNum(vehicle->lumppat[spriteangle] + 1, PU_SPRITE);
+			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, &depth);
+		}
+		else
+			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL);
 
 		//BP: we cannot use special tric in hardware mode because feet in ground caused by z-buffer
 		if (adjustfeet)
@@ -370,7 +379,7 @@ void Patch_Rotate(patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boole
 {
 	if (patch->rotated == NULL)
 		patch->rotated = RotatedPatch_Create(ROTANGLES);
-	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip);
+	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip, NULL);
 }
 
 rotsprite_t *RotatedPatch_Create(INT32 numangles)
@@ -403,7 +412,7 @@ static void RotatedPatch_CalculateDimensions(
 	*newheight = max(height, max(h1, h2));
 }
 
-void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip)
+void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {
 	patch_t *rotated;
 	UINT16 *rawdst, *rawconv;
@@ -424,9 +433,10 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	INT32 dx, dy;
 	INT32 ox, oy;
 	INT32 minx, miny, maxx, maxy;
+	INT32 vofsx, vofsy;
 
 	// Don't cache angle = 0
-	if (angle < 1 || angle >= ROTANGLES)
+	if (angle < (layers ? 0 : 1) || angle >= ROTANGLES)
 		return;
 
 	if (flip)
@@ -438,6 +448,24 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 
 	if (rotsprite->patches[idx])
 		return;
+
+	if (layers)
+	{
+		if (patch->leftoffset != layers->depth->leftoffset || patch->topoffset != layers->depth->topoffset)
+			I_Error("Skin patch offsets do not match depth mask offsets!");
+		if (layers->vehicle->leftoffset != layers->vehicledepth->leftoffset || layers->vehicle->topoffset != layers->vehicledepth->topoffset)
+			I_Error("Vehicle patch offsets do not match depth mask offsets!");
+
+		width = max(width, layers->vehicle->width);
+		height = max(height, layers->vehicle->height);
+
+		// correct the vehicle's patch offsets
+		vofsy = layers->vehicle->topoffset - patch->topoffset;
+		if (flip)
+			vofsx = (layers->vehicle->width - layers->vehicle->leftoffset) - (patch->width - patch->leftoffset);
+		else
+			vofsx = layers->vehicle->leftoffset - patch->leftoffset;
+	}
 
 	// Find the dimensions of the rotated patch.
 	RotatedPatch_CalculateDimensions(width, height, ca, sa, &newwidth, &newheight);
@@ -466,6 +494,11 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	{
 		for (dx = 0; dx < newwidth; dx++)
 		{
+			if (dx == 0 || dx == newwidth-1 || dy == 0 || dy == newheight-1)
+			{
+				rawdst[(dy * newwidth) + dx] = 0xFF00 | 99;
+				continue;
+			}
 			x = (dx - (newwidth / 2)) * FRACUNIT;
 			y = (dy - (newheight / 2)) * FRACUNIT;
 			sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
@@ -474,21 +507,40 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 			sx >>= FRACBITS;
 			sy >>= FRACBITS;
 
-			if (sx >= 0 && sy >= 0 && sx < width && sy < height)
+			if (layers || (sx >= 0 && sy >= 0 && sx < width && sy < height))
 			{
-				void *input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy, bflip);
-				if (input != NULL)
+				UINT8 *input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy, bflip);
+				if (layers != NULL)
 				{
-					rawdst[(dy * newwidth) + dx] = (0xFF00 | (*(UINT8 *)input));
-					if (dx < minx)
-						minx = dx;
-					if (dy < miny)
-						miny = dy;
-					if (dx > maxx)
-						maxx = dx;
-					if (dy > maxy)
-						maxy = dy;
+					UINT8 *inputd = Picture_GetPatchPixel(layers->depth, PICFMT_PATCH, sx, sy, bflip);
+					UINT8 *inputv = Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + vofsx, sy + vofsy, bflip);
+					UINT8 *inputvd = Picture_GetPatchPixel(layers->vehicledepth, PICFMT_PATCH, sx + vofsx, sy + vofsy, bflip);
+
+					if (input != NULL && inputv != NULL && inputd != NULL && inputvd != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | (*inputd >= *inputvd ? *input : *inputv);
+					else if (input != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *input;
+					else if (inputv != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *inputv;
+					else
+						continue;
 				}
+				else
+				{
+					if (input != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *input;
+					else
+						continue;
+				}
+
+				if (dx < minx)
+					minx = dx;
+				if (dy < miny)
+					miny = dy;
+				if (dx > maxx)
+					maxx = dx;
+				if (dy > maxy)
+					maxy = dy;
 			}
 		}
 	}
