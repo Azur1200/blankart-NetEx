@@ -352,10 +352,34 @@ patch_t *Patch_GetRotatedSprite(
 
 		if (vehicle && sprite->hasdepthmask & 1<<spriteangle && vehicle->hasdepthmask & 1<<spriteangle)
 		{
-			layerstuff_t depth;
+			layerstuff_t depth = {};
 			depth.depth = W_CachePatchNum(sprite->lumppat[spriteangle] + 1, PU_SPRITE);
 			depth.vehicle = W_CachePatchNum(vehicle->lumppat[spriteangle], PU_SPRITE);
 			depth.vehicledepth = W_CachePatchNum(vehicle->lumppat[spriteangle] + 1, PU_SPRITE);
+			switch (sprinfo->vibrate)
+			{
+			case 1: // still
+				depth.vibrate = frame & 1 ? 1 : 0;
+				break;
+			case 2: // kart slow
+				depth.vibrate = frame & 1 ? 2 : 0;
+				break;
+			case 3: // kart drift L
+				depth.vibrate = frame & 1 ? 3 : 0;
+				break;
+			case 4: // kart drift R
+				depth.vibrate = frame & 1 ? 4 : 0;
+				break;
+			case 5: // RR slow
+				depth.vibrate = frame & 1 ? 5 : 0;
+				break;
+			case 6: // RR drift L
+				depth.vibrate = frame & 1 ? (frame & 2 ? 6 : 7) : 0;
+				break;
+			case 7: // RR drift R
+				depth.vibrate = frame & 1 ? (frame & 2 ? 7 : 6) : 0;
+				break;
+			}
 			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, &depth);
 		}
 		else
@@ -499,6 +523,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 				rawdst[(dy * newwidth) + dx] = 0xFF00 | 99;
 				continue;
 			}
+
 			x = (dx - (newwidth / 2)) * FRACUNIT;
 			y = (dy - (newheight / 2)) * FRACUNIT;
 			sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
@@ -506,6 +531,41 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 
 			sx >>= FRACBITS;
 			sy >>= FRACBITS;
+
+			// i don't even care anymore, please just let me not dupe all these sprite frames in the PK3
+			if (layers != NULL) switch (layers->vibrate)
+			{
+			case 1:
+				if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1, bflip) != NULL
+				                          || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + vofsx, sy+1 + vofsy, bflip) != NULL))
+					sy += 1;
+				break;
+			case 2:
+				sy += 1;
+				break;
+			case 3:
+				sx -= 2;
+				break;
+			case 4:
+				sx += 2;
+				break;
+			case 5:
+				if ((sx & 1) == (sy & 1))
+					sy += 3;
+				break;
+			case 6:
+				sx -= 6;
+				if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy, bflip) != NULL
+				            || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx+6 + vofsx, sy + vofsy, bflip) != NULL))
+					sx += 3;
+				break;
+			case 7:
+				sx += 6;
+				if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy, bflip) != NULL
+				            || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx-6 + vofsx, sy + vofsy, bflip) != NULL))
+					sx -= 3;
+				break;
+			}
 
 			if (layers || (sx >= 0 && sy >= 0 && sx < width && sy < height))
 			{

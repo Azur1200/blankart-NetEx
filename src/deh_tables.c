@@ -1120,6 +1120,7 @@ struct int_const_s const INT_CONST[] = {
 	{"SF_HIRES",0},
 	{"SF_MACHINE",SF_MACHINE},
 	{"SF_OLDDEATH",SF_OLDDEATH},
+	{"SF_COMPOSITE",SF_COMPOSITE},
 
 	// Sound flags
 	{"SF_TOTALLYSINGLE",SF_TOTALLYSINGLE},

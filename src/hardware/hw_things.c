@@ -1691,7 +1691,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
 #endif
-		if (thing->vehicle)
+		if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
 			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
 	}
 	else if (thing->sprite == SPR_ITEM)

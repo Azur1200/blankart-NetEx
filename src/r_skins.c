@@ -1089,6 +1089,9 @@ static void R_LoadSkinSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, ski
 
 	if (skin->sprites[0].numframes == 0)
 		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+
+	if (skin->flags & SF_COMPOSITE)
+		R_GenerateVehicleSprites(skin->sprites);
 }
 #undef NUMKARTFRAMES
 
@@ -1115,7 +1118,9 @@ static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, 
 		R_AddSingleSpriteDef(spr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
 
 	if (vehicle->sprites[0].numframes == 0)
-		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+		return;//I_Error("R_LoadVehicleSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+
+	R_GenerateVehicleSprites(vehicle->sprites);
 }
 
 static void R_IHateThatHedgehog(UINT16 wadnum)
@@ -1331,6 +1336,7 @@ static boolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value)
 	GETFLAG(MACHINE)
 	GETFLAG(OLDDEATH)
 	GETFLAG(NOCOMPATROTATE)
+	GETFLAG(COMPOSITE)
 #undef GETFLAG
 
 #define GETPATCH(field) else if (compat && fasticmp(stoken, #field)) strncpy(skin->field, value, 8);
@@ -1778,7 +1784,7 @@ void R_AddVehicles(UINT16 wadnum)
 		// advance by default
 		lastlump = lump + 1;
 
-		if (numvehicles >= MAXSKINS)
+		if (numvehicles >= MAXVEHICLES)
 		{
 			CONS_Debug(DBG_RENDER, "ignored vehicle (%d vehicles maximum)\n", MAXSKINS);
 			continue; // so we know how many vehicles couldn't be added
@@ -1813,7 +1819,7 @@ void R_AddVehicles(UINT16 wadnum)
 			value = strtok(NULL, "\r\n= ");
 
 			if (!value)
-				I_Error("R_AddVehicles: syntax error in S_SKIN lump# %d(%s) in WAD %s\n", lump, W_CheckNameForNumPwad(wadnum,lump), wadfiles[wadnum]->filename);
+				I_Error("R_AddVehicles: syntax error in S_KART lump# %d(%s) in WAD %s\n", lump, W_CheckNameForNumPwad(wadnum,lump), wadfiles[wadnum]->filename);
 
 			// Some of these can't go in R_ProcessPatchableFields because they have side effects for future lines.
 			// Others can't go in there because we don't want them to be patchable.

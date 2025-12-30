@@ -347,6 +347,88 @@ void R_AddKartItemSprites(kartitem_t *item)
 	memcpy(spritedef->spriteframes, sprtemp, maxframe*sizeof (spriteframe_t));
 }
 
+static UINT8 R_GetSprite2(spritedef_t spritedefs[128], UINT8 spr2)
+{
+	UINT8 super = 0, i = 0;
+
+	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+		return 0;
+
+	while (!spritedefs[spr2].numframes
+		&& spr2 != SPR2_STIN
+		&& ++i < 32) // recursion limiter
+	{
+		if (spr2 & FF_SPR2SUPER)
+		{
+			super = FF_SPR2SUPER;
+			spr2 &= ~FF_SPR2SUPER;
+			continue;
+		}
+
+		switch(spr2)
+		{
+			// Normal special cases.
+			// (none in kart)
+
+			// Use the handy list, that's what it's there for!
+			default:
+				spr2 = spr2defaults[spr2];
+				break;
+		}
+
+		spr2 |= super;
+	}
+
+	if (i >= 32) // probably an infinite loop...
+		return 0;
+
+	return spr2;
+}
+
+
+static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
+{
+	if (src->numframes == 0)
+		return;
+
+	spriteframe_t *frame = &src->spriteframes[std::min(dst->numframes, src->numframes-1)];
+	for (size_t i = 0; i < 8; i++)
+	{
+		spritecachedinfo[numspritelumps].width = spritecachedinfo[frame->lumpid[i]].width;
+		spritecachedinfo[numspritelumps].offset = spritecachedinfo[frame->lumpid[i]].offset;
+		spritecachedinfo[numspritelumps].topoffset = spritecachedinfo[frame->lumpid[i]].topoffset;
+		spritecachedinfo[numspritelumps].height = spritecachedinfo[frame->lumpid[i]].height;
+
+		lumpnum_t lumpnum = frame->lumppat[i];
+		R_InstallSpriteLump(WADFILENUM(lumpnum), LUMPNUM(lumpnum), numspritelumps, 0, i+1, frame->flip & (1<<i));
+		R_IncrementSpriteLumps();
+	}
+
+	dst->spriteframes = static_cast<spriteframe_t *>(Z_Realloc(dst->spriteframes, (dst->numframes+1)*sizeof(*dst->spriteframes), PU_STATIC, NULL));
+	memcpy(&dst->spriteframes[dst->numframes], &sprtemp[0], sizeof(*dst->spriteframes));
+	dst->numframes++;
+}
+
+void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
+{
+#define COPY(spr2, count) { UINT8 src2 = R_GetSprite2(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+	COPY(SPR2_STIN, 2)
+	COPY(SPR2_STIL, 2)
+	COPY(SPR2_STIR, 2)
+	COPY(SPR2_SLWN, 2)
+	COPY(SPR2_SLWL, 2)
+	COPY(SPR2_SLWR, 2)
+	COPY(SPR2_FSTN, 2)
+	COPY(SPR2_FSTL, 2)
+	COPY(SPR2_FSTR, 2)
+	COPY(SPR2_DRLN, 2)
+	COPY(SPR2_DRLO, 2)
+	COPY(SPR2_DRLI, 4)
+	COPY(SPR2_DRRN, 2)
+	COPY(SPR2_DRRO, 2)
+	COPY(SPR2_DRRI, 4)
+}
+
 // Install a single sprite, given its identifying name (4 chars)
 //
 // (originally part of R_AddSpriteDefs)
@@ -2219,7 +2301,7 @@ static void R_ProjectSprite(mobj_t *thing)
 #endif
 			frame = thing->frame&FF_FRAMEMASK;
 		}
-		else if (thing->vehicle)
+		else if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
 		{
 			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
 		}
