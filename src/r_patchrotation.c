@@ -436,6 +436,9 @@ static void RotatedPatch_CalculateDimensions(
 	*newheight = max(height, max(h1, h2));
 }
 
+// Debug: draws a blue bounding box around rotated/composited sprites
+//#define DRAWROTSPRITEBOUNDINGBOX
+
 void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {
 	patch_t *rotated;
@@ -525,11 +528,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	{
 		for (dx = 0; dx < newwidth; dx++)
 		{
+#ifdef DRAWROTSPRITEBOUNDINGBOX
 			if (dx == 0 || dx == newwidth-1 || dy == 0 || dy == newheight-1)
 			{
 				rawdst[(dy * newwidth) + dx] = 0xFF00 | 99;
 				continue;
 			}
+#endif
 
 			x = (dx - (newwidth / 2)) * FRACUNIT;
 			y = (dy - (newheight / 2)) * FRACUNIT;
