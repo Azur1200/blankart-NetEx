@@ -320,7 +320,7 @@ patch_t *Patch_GetRotatedSprite(
 		sprite->rotated[type][spriteangle] = rotsprite;
 	}
 
-	if (flip)
+	if (flip && (!vehicle))
 		idx += rotsprite->angles;
 
 	if (rotsprite->patches[idx] == NULL)
@@ -463,7 +463,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	if (angle < (layers ? 0 : 1) || angle >= ROTANGLES)
 		return;
 
-	if (flip)
+	if (flip && (!layers))
 	{
 		idx += rotsprite->angles;
 		xpivot = width - xpivot;
@@ -479,6 +479,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 			I_Error("Skin patch offsets do not match depth mask offsets!");
 		if (layers->vehicle->leftoffset != layers->vehicledepth->leftoffset || layers->vehicle->topoffset != layers->vehicledepth->topoffset)
 			I_Error("Vehicle patch offsets do not match depth mask offsets!");
+
+
+		// All vehicle rotations should be handled through affines; you are doing something
+		// VERY WRONG if they aren't.
+		// The "rotation angle" is reinterpreted to be used for strictly vehicle types!
+		ca = FRACUNIT;
+		sa = 0;
 
 		width = max(width, layers->vehicle->width);
 		height = max(height, layers->vehicle->height);

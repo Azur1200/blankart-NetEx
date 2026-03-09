@@ -2349,7 +2349,7 @@ void *W_CachePatchNameRotated(const char *name, INT32 rotationangle, INT32 tag)
 		xpivot = ptr->width / 2;
 		ypivot = ptr->height / 2;
 
-		RotatedPatch_DoRotation(rspr, ptr, rotationangle, xpivot, ypivot, false, nullptr);
+		RotatedPatch_DoRotation(rspr, ptr, rotationangle, xpivot, ypivot, false, NULL);
 	}
 
 	return rspr->patches[idx];

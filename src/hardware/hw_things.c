@@ -1797,6 +1797,23 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	{
 		rollangle = R_GetRollAngle(papersprite == vflip
 				? spriterotangle : InvAngle(spriterotangle));
+
+		if (affinesprite)
+		{
+			// If we're affine, and down here, use no rotation angle, ever.
+
+			if ((thing->player != NULL) && vehicle)
+			{
+				// If we're players, we're technically "not using rotation angles"
+				// Instead, the "rollangle" is actually our current vehicle.
+				rollangle = thing->player->vehicle;
+			}
+			else
+			{
+				rollangle = 0;
+			}
+		}
+
 		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle);
 
 		if (rotsprite != NULL)
