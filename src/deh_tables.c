@@ -889,6 +889,7 @@ struct menu_drawer_s const MENU_DRAWERS[] = {
 struct odds_func_s const USEODDS_FUNCS[] = {
 	{ "SMONITORODDS", &KO_SMonitorOdds },
 	{ "SPBRACEODDS", &KO_SPBRaceOdds },
+	{ "GROWRACEODDS",  &KO_GrowRaceOdds },
 	{ NULL, NULL }
 };
 
@@ -1577,6 +1578,10 @@ struct int_const_s const INT_CONST[] = {
 	{"GC_DIRECTOR",gc_director},
 	{"GC_HORNCODE",gc_horncode},
 	{"GC_FREELOOK",gc_freelook},
+	{"GC_FLICKSTICK_LEFT", gc_flickstick_left},
+	{"GC_FLICKSTICK_RIGHT", gc_flickstick_right},
+	{"GC_FLICKSTICK_FORWARD", gc_flickstick_forward},
+	{"GC_FLICKSTICK_BACK", gc_flickstick_back},
 	{"NUM_GAMECONTROLS",num_gamecontrols},
 
 	// screen.h constants
@@ -1636,6 +1641,7 @@ struct int_const_s const INT_CONST[] = {
 	{"KRF_NOTFORBOTTOM",KRF_NOTFORBOTTOM},
 	{"KRF_RUNNERAUGMENT",KRF_RUNNERAUGMENT},
 	{"KRF_HIDEFROMSPB",KRF_HIDEFROMSPB},
+	{"KRF_DONTCHANGERESULT", KRF_DONTCHANGERESULT},
 
 	// kartspinoutflags_t
 	{"KSPIN_THRUST",KSPIN_THRUST},
@@ -1932,6 +1938,11 @@ struct int_const_s const INT_CONST[] = {
 	{"PBUMP_STANDARD", PBUMP_STANDARD},
 	{"PBUMP_GNDONLY", PBUMP_GNDONLY},
 	{"PBUMP_NONE", PBUMP_NONE},
+
+	// karmamode_e
+	{"KARMAMODE_DEFAULT", KARMAMODE_DEFAULT},
+	{"KARMAMODE_ITEM", KARMAMODE_ITEM},
+	{"KARMAMODE_EGGMAN", KARMAMODE_EGGMAN},
 
 	{NULL,0}
 };

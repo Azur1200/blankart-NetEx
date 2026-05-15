@@ -2412,7 +2412,12 @@ void P_MovePlayer(player_t *player)
 
 	if (K_AltShrinkArrowBulletCondition(player))
 	{
+		player->inarrowbullet = true;
 		K_SpawnNormalSpeedLines(player);
+	}
+	else
+	{
+		player->inarrowbullet = false;
 	}
 #undef MINAURAPCT
 #undef AURA_DIFF
@@ -2985,7 +2990,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 	angle_t angle = 0, focusangle = 0, focusaiming = 0, pitch = 0;
 	fixed_t x, y, z, dist, distxy, distz, viewpointx, viewpointy, camspeed, camdist, camheight, pviewheight;
 	fixed_t pan, xpan, ypan;
-	INT32 camrotate;
+	INT32 camrotate, camfreelookrotate = 0;
 	boolean camstill, lookback, lookbackdown;
 	UINT8 timeover;
 	mobj_t *mo;
@@ -3111,7 +3116,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		focusaiming = player->aiming;
 	}
 
-	if (abs(thiscam->freelook_held) >= 2*TICRATE)
+	if (thiscam->freelook_held)
 	{
 		focusaiming += FixedAngle(CLAMP(thiscam->freelook_pitch + thiscam->freelook_pitch_add, -45*FRACUNIT, 45*FRACUNIT) * P_MobjFlip(mo));
 	}
@@ -3127,6 +3132,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 	camspeed = cv_cam_speed[num].value;
 	camstill = cv_cam_still[num].value;
 	camrotate = cv_cam_rotate[num].value;
+	camfreelookrotate = thiscam->freelook_yaw + thiscam->freelook_yaw_add;
 	camdist = FixedMul(cv_cam_dist[num].value, mapobjectscale);
 	camheight = FixedMul(cv_cam_height[num].value, mapobjectscale);
 
@@ -3238,18 +3244,18 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		camspeed = FRACUNIT;
 
 	if (timeover)
-		angle = mo->angle + FixedAngle(camrotate*FRACUNIT);
+		angle = mo->angle + FixedAngle(camrotate*FRACUNIT) + FixedAngle(camfreelookrotate);
 	else if (leveltime < introtime)
-		angle = focusangle + FixedAngle(camrotate*FRACUNIT);
+		angle = focusangle + FixedAngle(camrotate*FRACUNIT) + FixedAngle(camfreelookrotate);
 	else if (camstill || resetcalled || player->playerstate == PST_DEAD)
 		angle = thiscam->angle;
 	else
 	{
 		if (camspeed == FRACUNIT)
-			angle = focusangle + FixedAngle(camrotate<<FRACBITS);
+			angle = focusangle + FixedAngle(camrotate<<FRACBITS) + FixedAngle(camfreelookrotate);
 		else
 		{
-			angle_t input = focusangle + FixedAngle(camrotate<<FRACBITS) - thiscam->angle;
+			angle_t input = focusangle + FixedAngle(camrotate<<FRACBITS) + FixedAngle(camfreelookrotate) - thiscam->angle;
 			boolean invert = (input > ANGLE_180);
 			if (invert)
 				input = InvAngle(input);

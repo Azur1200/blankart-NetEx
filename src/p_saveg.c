@@ -615,6 +615,7 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].distancetofinishprev);
 		RSYNC(players[i].currentwaypoint);
 		RSYNC(players[i].nextwaypoint);
+		SYNCBOOLEAN(players[i].onbadwaypoint);
 		SYNC(players[i].bigwaypointgap);
 		SYNC(players[i].airtime);
 		SYNC(players[i].startboost);
@@ -760,6 +761,7 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].growshrinktimer);
 		SYNC(players[i].growcancel);
 		SYNC(players[i].altshrinktimeshit);
+		SYNCBOOLEAN(players[i].inarrowbullet);
 		RSYNC(players[i].arrowbullet);
 
 		SYNC(players[i].rocketsneakertimer);
@@ -876,6 +878,9 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].keepstuff.maxsmonitortime);
 		SYNC(players[i].keepstuff.growshrinktimer);
 		SYNC(players[i].keepstuff.flametimer);
+
+		SYNC(players[i].itemreservetype);
+		SYNC(players[i].itemreserveamount);
 	}
 	TracyCZoneEnd(__zone);
 }

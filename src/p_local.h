@@ -138,11 +138,16 @@ struct camera_t
 	
 	boolean reset_aiming;	// camera aiming needs to be reset from chase camera
 	
-	// Hold up/down to pan the camera vertically
-	SINT8 freelook_held;
+	boolean freelook_held;
+	// pitch freelook
 	// between -45 deg and 45 deg
 	fixed_t freelook_pitch;
+	// added influence from relative control methods (gyro)
 	fixed_t freelook_pitch_add;
+	// yaw freelook
+	fixed_t freelook_yaw;
+	// added influence from relative control methods (gyro)
+	fixed_t freelook_yaw_add;
 
 	// Interpolation data
 	fixed_t old_x, old_y, old_z;
@@ -620,6 +625,7 @@ typedef enum
 	PICKUPITEM_EGGMAN,
 	PICKUPITEM_FLOATING,
 	PICKUPITEM_EGGMINE,
+	PICKUPITEM_RESERVE,
 } pickupitem_e;
 
 boolean P_CanPickupItem(player_t *player, UINT8 weapon);

@@ -415,6 +415,7 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(growcancel) \
 	X(squishedtimer) \
 	X(arrowbullet) \
+	X(inarrowbullet) \
 	X(rocketsneakertimer) \
 	X(invincibilitytimer) \
 	X(smonitortimer) \
@@ -471,7 +472,9 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(nulldrift) \
 	X(nulldrifttime) \
 	X(karttilt) \
-	X(karttiltmomentum)
+	X(karttiltmomentum) \
+	X(itemreservetype) \
+	X(itemreserveamount)
 
 enum player_e
 {
@@ -794,6 +797,12 @@ static int player_get(lua_State *L)
 	case player_itemamount:
 		lua_pushinteger(L, plr->itemamount);
 		break;
+	case player_itemreservetype:
+		lua_pushinteger(L, plr->itemreservetype);
+		break;
+	case player_itemreserveamount:
+		lua_pushinteger(L, plr->itemreserveamount);
+		break;
 	case player_equippeditem:
 		lua_pushinteger(L, plr->equippeditem);
 		break;
@@ -916,6 +925,9 @@ static int player_get(lua_State *L)
 		break;
 	case player_arrowbullet:
 		LUA_PushUserdata(L, plr->arrowbullet, META_MOBJ);
+		break;
+	case player_inarrowbullet:
+		lua_pushboolean(L, plr->inarrowbullet);
 		break;
 	case player_rocketsneakertimer:
 		lua_pushinteger(L, plr->rocketsneakertimer);
@@ -1613,6 +1625,12 @@ static int player_set(lua_State *L)
 	case player_itemamount:
 		plr->itemamount = luaL_checkinteger(L, 3);
 		break;
+	case player_itemreservetype:
+		plr->itemreservetype = luaL_checkinteger(L, 3);
+		break;
+	case player_itemreserveamount:
+		plr->itemreserveamount = luaL_checkinteger(L, 3);
+		break;
 	case player_itemusecooldown:
 		plr->itemusecooldown = luaL_checkinteger(L, 3);
 		break;
@@ -1739,6 +1757,9 @@ static int player_set(lua_State *L)
 	}
 	case player_arrowbullet:
 		return NOSET;
+	case player_inarrowbullet:
+		plr->inarrowbullet = luaL_checkboolean(L, 3);
+		break;
 	case player_rocketsneakertimer:
 		plr->rocketsneakertimer = luaL_checkinteger(L, 3);
 		break;

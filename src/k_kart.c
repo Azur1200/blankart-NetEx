@@ -445,7 +445,9 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartinvindamage);
 	CV_RegisterVar(&cv_kartinvintheme);
 
-    CV_RegisterVar(&cv_kartsmonitordist);
+	CV_RegisterVar(&cv_kartsmonitordist);
+	CV_RegisterVar(&cv_kartsmonitor_congadist);
+
 	CV_RegisterVar(&cv_kartsmonitor_decaydist);
 	CV_RegisterVar(&cv_kartsmonitor_decaytime);
 
@@ -461,6 +463,7 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartattraction_aoeemp);
 	CV_RegisterVar(&cv_kartaltshrink_arrowbullet);
 	CV_RegisterVar(&cv_kartaltshrink_arrowbulletthres);
+	CV_RegisterVar(&cv_kartaltshrink_runneranger);
 
 	CV_RegisterVar(&cv_kartairsquish);
 
@@ -5773,15 +5776,31 @@ void K_DropItems(player_t *player)
 {
 	K_DropHnextList(player);
 
-	if (player->mo && !P_MobjWasRemoved(player->mo) && player->itemamount > 0 && player->itemtype != MAXKARTITEMS)	// don't drop KITEM_SAD
+	if (player->mo && !P_MobjWasRemoved(player->mo))
 	{
-		mobj_t *drop = K_CreatePaperItem(
-			player->mo->x, player->mo->y, player->mo->z + player->mo->height/2,
-			player->mo->angle + ANGLE_90, P_MobjFlip(player->mo),
-			player->itemtype, player->itemamount
-		);
+		mobj_t *drop = NULL;
+		// don't drop undroppable items and KITEM_SAD
+		if (player->itemamount > 0 && !((K_GetItemFlags(player->itemtype) & KIF_DESTROYONDROP) || player->itemtype == MAXKARTITEMS))
+		{
+			drop = K_CreatePaperItem(
+				player->mo->x, player->mo->y, player->mo->z + player->mo->height/2,
+				player->mo->angle + ANGLE_90, P_MobjFlip(player->mo),
+				player->itemtype, player->itemamount
+			);
 
-		K_FlipFromObject(drop, player->mo);
+			K_FlipFromObject(drop, player->mo);
+		}
+		// drop reserve item too
+		if (player->itemreserveamount > 0 && !((K_GetItemFlags(player->itemreservetype) & KIF_DESTROYONDROP) || player->itemreservetype == MAXKARTITEMS))
+		{
+			drop = K_CreatePaperItem(
+				player->mo->x, player->mo->y, player->mo->z + player->mo->height/2,
+				player->mo->angle - ANGLE_90, P_MobjFlip(player->mo),
+				player->itemreservetype, player->itemreserveamount
+			);
+
+			K_FlipFromObject(drop, player->mo);
+		}
 	}
 
 	K_StripItems(player);
@@ -7675,6 +7694,8 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 	if (player->growshrinktimer != 0)
 	{
+		INT16 lastgrowshrink = player->growshrinktimer;
+
 		if (player->growshrinktimer > 0)
 			player->growshrinktimer--;
 		if (player->growshrinktimer < 0)
@@ -7682,7 +7703,16 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 		// Back to normal
 		if (player->growshrinktimer == 0)
+		{
+			if (player->inarrowbullet)
+			{
+				// 1.5 seconds of i-frames for better gamefeel
+				player->flashing = 3 * TICRATE / 2;
+			}
+
+			player->inarrowbullet = false;
 			K_RemoveGrowShrink(player);
+		}
 	}
 
 	if (player->superring)
@@ -8187,6 +8217,8 @@ void K_KartPlayerAfterThink(player_t *player)
 		player->attractionboost = 0;
 		player->attractionattack_hipower = false;
 	}
+
+	K_TransferPlayerReserveItem(player);
 
 	TracyCZoneEnd(__zone);
 }
@@ -8963,6 +8995,9 @@ static boolean K_SafeRespawnWaypoint(waypoint_t *waypoint)
 		return false;
 
 	if (!K_GetWaypointIsSpawnpoint(waypoint))
+		return false;
+
+	if (waypoint->respawnstatus == WPSTATUS_BADWAYPOINT)
 		return false;
 
 	return K_SafeRespawnPosition(waypoint->mobj);
@@ -10321,9 +10356,28 @@ static UINT32 K_UndoMapScaling(UINT32 distance)
 
 static boolean K_CheckBestRankForCluster(player_t *player, UINT32 pingame)
 {
+
 	if (pingame > 6)
 	{
-		if (!K_IsPlayerLosing(player))
+		if (K_LegacyOddsMode())
+		{
+			if (pingame > 11 && (!K_IsPlayerLosing(player)))
+			{
+				return false; // Ignore winning players to prevent sandbagging.
+			}
+			else
+			{
+				const UINT32 podium = (pingame > 7) ? 3 : 2;
+				if (player->position <= podium)
+				{
+					// Ignore the top players.
+					// Also to prevent sandbagging, but in non-standard
+					// lobbies, we can afford to be lenient.
+					return false;
+				}
+			}
+		}
+		else if (!K_IsPlayerLosing(player))
 		{
 			return false; // Ignore winning players to prevent sandbagging.
 		}
@@ -10897,6 +10951,8 @@ void K_StripItems(player_t *player)
 	player->itemtype = KITEM_NONE;
 	player->equippeditem = KITEM_NONE;
 	player->itemamount = 0;
+	player->itemreservetype = KITEM_NONE;
+	player->itemreserveamount = 0;
 	player->itemflags &= ~IF_EGGMANOUT;
 	K_DisableSeekingReticule(player);
 	K_UnsetItemOut(player);
@@ -11240,7 +11296,7 @@ void K_MoveKartPlayer(player_t *player, boolean onground)
 			{
 				mobj_t *newitem;
 
-				if (player->karmamode == 1)
+				if (player->karmamode == KARMAMODE_ITEM)
 				{
 					newitem = P_SpawnMobj(player->mo->x, player->mo->y, player->mo->z, MT_RANDOMITEM);
 					newitem->threshold = 69; // selected "randomly".
@@ -11260,7 +11316,7 @@ void K_MoveKartPlayer(player_t *player, boolean onground)
 				newitem->flags2 = (player->mo->flags2 & MF2_OBJECTFLIP);
 				newitem->fuse = 15*TICRATE; // selected randomly.
 
-				player->karmamode = 0;
+				player->karmamode = KARMAMODE_DEFAULT;
 				player->karmadelay = comebacktime;
 				S_StartSound(player->mo, sfx_s254);
 			}
@@ -11457,69 +11513,69 @@ void K_MoveKartPlayer(player_t *player, boolean onground)
 		}
 	}
 
-		// No more!
-		if (!player->itemamount)
+	// No more!
+	if (!player->itemamount)
+	{
+		// really really shitty hack
+		if (!(player->itemflags &= ~IF_PASSIVESEEKING))
 		{
-			// really really shitty hack
-			if (!(player->itemflags &= ~IF_PASSIVESEEKING))
-			{
-				K_DisableSeekingReticule(player);
-			}
-			player->itemflags &= ~IF_ITEMOUT;
-			player->itemtype = KITEM_NONE;
-			if (K_GetShieldFromPlayer(player) != KSHIELD_NONE && K_GetShieldFromPlayer(player) != KSHIELD_FLAME)
-				P_RemoveMobj(player->shieldtracer);
+			K_DisableSeekingReticule(player);
 		}
+		player->itemflags &= ~IF_ITEMOUT;
+		player->itemtype = KITEM_NONE;
+		if (K_GetShieldFromPlayer(player) != KSHIELD_NONE && K_GetShieldFromPlayer(player) != KSHIELD_FLAME)
+			P_RemoveMobj(player->shieldtracer);
+	}
 
-		if (player->growshrinktimer == 0)
+	if (player->growshrinktimer == 0)
+	{
+		player->altshrinktimeshit = 0;
+
+		if (player->arrowbullet && (!P_MobjWasRemoved(player->arrowbullet)))
 		{
-			player->altshrinktimeshit = 0;
-
-			if (player->arrowbullet && (!P_MobjWasRemoved(player->arrowbullet)))
-			{
-				P_SetTarget(&player->arrowbullet->target, NULL);
-				P_RemoveMobj(player->arrowbullet);
-				P_SetTarget(&player->arrowbullet, NULL);
-			}
+			P_SetTarget(&player->arrowbullet->target, NULL);
+			P_RemoveMobj(player->arrowbullet);
+			P_SetTarget(&player->arrowbullet, NULL);
 		}
+	}
 
-		if (player->growshrinktimer <= 0)
-			player->growcancel = -1;
+	if (player->growshrinktimer <= 0)
+		player->growcancel = -1;
 
-		if (player->hyudorotimer > 0)
+	if (player->hyudorotimer > 0)
+	{
+		INT32 hyu = hyudorotime;
+
+		if (leveltime & 1)
 		{
-			INT32 hyu = hyudorotime;
-
-			if (leveltime & 1)
-			{
-				player->mo->renderflags |= RF_DONTDRAW;
-			}
+			player->mo->renderflags |= RF_DONTDRAW;
+		}
+		else
+		{
+			if (player->hyudorotimer >= (TICRATE/2) && player->hyudorotimer <= hyu-(TICRATE/2))
+				player->mo->renderflags &= ~K_GetPlayerDontDrawFlag(player);
 			else
-			{
-				if (player->hyudorotimer >= (TICRATE/2) && player->hyudorotimer <= hyu-(TICRATE/2))
-					player->mo->renderflags &= ~K_GetPlayerDontDrawFlag(player);
-				else
-					player->mo->renderflags &= ~RF_DONTDRAW;
-			}
-
-			player->flashing = player->hyudorotimer; // We'll do this for now, let's people know about the invisible people through subtle hints
-		}
-		else if (player->hyudorotimer == 0)
-		{
-			player->mo->renderflags &= ~RF_DONTDRAW;
+				player->mo->renderflags &= ~RF_DONTDRAW;
 		}
 
-		if ((gametypes[gametype]->rules & GTR_BUMPERS) && player->bumper <= 0) // dead in match? you da bomb
-		{
-			K_DropItems(player); //K_StripItems(player);
-			K_StripOther(player);
-			player->mo->renderflags |= RF_GHOSTLY;
-			player->flashing = player->karmadelay;
-		}
-		else if ((player->bumper > 0) || ((gametypes[gametype]->rules & GTR_CIRCUIT) && !(gametypes[gametype]->rules & GTR_BUMPERS)))
-		{
-			player->mo->renderflags &= ~(RF_TRANSMASK|RF_BRIGHTMASK);
-		}
+		player->flashing = player->hyudorotimer; // We'll do this for now, let's people know about the invisible people through subtle hints
+	}
+	else if (player->hyudorotimer == 0)
+	{
+		player->mo->renderflags &= ~RF_DONTDRAW;
+	}
+
+	if ((gametypes[gametype]->rules & GTR_BUMPERS) && player->bumper <= 0) // dead in match? you da bomb
+	{
+		K_DropItems(player); //K_StripItems(player);
+		K_StripOther(player);
+		player->mo->renderflags |= RF_GHOSTLY;
+		player->flashing = player->karmadelay;
+	}
+	else if ((player->bumper > 0) || ((gametypes[gametype]->rules & GTR_CIRCUIT) && !(gametypes[gametype]->rules & GTR_BUMPERS)))
+	{
+		player->mo->renderflags &= ~(RF_TRANSMASK|RF_BRIGHTMASK);
+	}
 
 	K_AdjustPlayerFriction(player);
 
