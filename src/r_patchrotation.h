@@ -19,6 +19,7 @@ extern "C" {
 typedef struct
 {
 	patch_t *depth, *vehicle, *vehicledepth;
+	boolean flipvehicle;
 	UINT8 vibrate;
 } layerstuff_t;
 

@@ -2378,8 +2378,15 @@ static void R_ProjectSprite(mobj_t *thing)
 			rot = 2; // F3 slot
 		else if (sprframe->rotate & SRF_3DGE) // 16-angle mode
 		{
-			rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
-			rot = ((rot & 1)<<3)|(rot>>1);
+			if (vehicle != nullptr && !(vehicle->rotate & SRF_3DGE))
+			{
+				rot = (ang+ANGLE_202h)>>29;
+			}
+			else
+			{
+				rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
+				rot = ((rot & 1)<<3)|(rot>>1);
+			}
 		}
 		else // Normal behaviour
 			rot = (ang+ANGLE_202h)>>29;
