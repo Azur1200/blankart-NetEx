@@ -140,7 +140,7 @@ static void R_InstallSpriteLump(UINT16 wad,            // graphics patch
 	char cn = R_Frame2Char(frame, wadfiles[wad]->compatmode), cr = R_Rotation2Char(rotation); // for debugging
 
 	// a depth mask, perhaps?
-	boolean depthmask = lump+1 != wadfiles[wad]->numlumps && !memcmp(wadfiles[wad]->lumpinfo[lump+1].name, "_DEPTH", 6);
+	boolean depthmask = lump+1 != wadfiles[wad]->numlumps && !memcmp(wadfiles[wad]->lumpinfo[lump+1].name, "_DPTH", 5);
 
 	INT32 r;
 	lumpnum_t lumppat = wad;
