@@ -447,7 +447,7 @@ static void RotatedPatch_CalculateDimensions(
 }
 
 // Debug: draws a blue bounding box around rotated/composited sprites
-//#define DRAWROTSPRITEBOUNDINGBOX
+// #define DRAWROTSPRITEBOUNDINGBOX
 
 void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {
@@ -510,18 +510,23 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 			layerofsx = (layers->vehicle->width - layers->vehicle->leftoffset) - (patch->width - patch->leftoffset);
 		else
 			layerofsx = layers->vehicle->leftoffset - patch->leftoffset;
+		
+		newwidth = width;
+		newheight = height;
+		xcenter = (xpivot * FRACUNIT);
+		ycenter = (ypivot * FRACUNIT);
 	}
-
-	// Find the dimensions of the rotated patch.
-	RotatedPatch_CalculateDimensions(width, height, ca, sa, &newwidth, &newheight);
-
-	xcenter = (xpivot * FRACUNIT);
-	ycenter = (ypivot * FRACUNIT);
-
-	if (xpivot != width / 2 || ypivot != height / 2)
+	else
 	{
-		newwidth *= 2;
-		newheight *= 2;
+		// Find the dimensions of the rotated patch.
+		RotatedPatch_CalculateDimensions(width, height, ca, sa, &newwidth, &newheight);
+		xcenter = (xpivot * FRACUNIT);
+		ycenter = (ypivot * FRACUNIT);
+		if (xpivot != width / 2 || ypivot != height / 2)
+		{
+			newwidth *= 2;
+			newheight *= 2;
+		}
 	}
 
 	minx = newwidth;
@@ -547,47 +552,58 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 			}
 #endif
 
-			x = (dx - (newwidth / 2)) * FRACUNIT;
-			y = (dy - (newheight / 2)) * FRACUNIT;
-			sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
-			sy = -FixedMul(x, sa) + FixedMul(y, ca) + ycenter;
-
-			sx >>= FRACBITS;
-			sy >>= FRACBITS;
-
 			// i don't even care anymore, please just let me not dupe all these sprite frames in the PK3
-			if (layers != NULL) switch (layers->vibrate)
+			if (layers != NULL) 
 			{
-			case 1:
-				if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1, bflip) != NULL
-				                          || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy+1 + layerofsy, layerflip) != NULL))
+				sx = ((dx - (newwidth / 2)) * FRACUNIT) + xcenter;
+				sy = ((dy - (newheight / 2)) * FRACUNIT) + ycenter;
+
+				sx >>= FRACBITS;
+				sy >>= FRACBITS;
+
+				switch (layers->vibrate)
+				{
+				case 1:
+					if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1, bflip) != NULL
+											|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy+1 + layerofsy, layerflip) != NULL))
+						sy += 1;
+					break;
+				case 2:
 					sy += 1;
-				break;
-			case 2:
-				sy += 1;
-				break;
-			case 3:
-				sx -= 2;
-				break;
-			case 4:
-				sx += 2;
-				break;
-			case 5:
-				if ((sx & 1) == (sy & 1))
-					sy += 3;
-				break;
-			case 6:
-				sx -= 6;
-				if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy, bflip) != NULL
-				            || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx+6 + layerofsx, sy + layerofsy, layerflip) != NULL))
-					sx += 3;
-				break;
-			case 7:
-				sx += 6;
-				if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy, bflip) != NULL
-				            || Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx-6 + layerofsx, sy + layerofsy, layerflip) != NULL))
-					sx -= 3;
-				break;
+					break;
+				case 3:
+					sx -= 2;
+					break;
+				case 4:
+					sx += 2;
+					break;
+				case 5:
+					if ((sx & 1) == (sy & 1))
+						sy += 3;
+					break;
+				case 6:
+					sx -= 6;
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy, bflip) != NULL
+								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx+6 + layerofsx, sy + layerofsy, layerflip) != NULL))
+						sx += 3;
+					break;
+				case 7:
+					sx += 6;
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy, bflip) != NULL
+								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx-6 + layerofsx, sy + layerofsy, layerflip) != NULL))
+						sx -= 3;
+					break;
+				}
+			}
+			else
+			{
+				x = (dx - (newwidth / 2)) * FRACUNIT;
+				y = (dy - (newheight / 2)) * FRACUNIT;
+				sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
+				sy = -FixedMul(x, sa) + FixedMul(y, ca) + ycenter;
+
+				sx >>= FRACBITS;
+				sy >>= FRACBITS;
 			}
 
 			if (layers || (sx >= 0 && sy >= 0 && sx < width && sy < height))
