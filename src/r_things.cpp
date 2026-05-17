@@ -347,45 +347,6 @@ void R_AddKartItemSprites(kartitem_t *item)
 	memcpy(spritedef->spriteframes, sprtemp, maxframe*sizeof (spriteframe_t));
 }
 
-static UINT8 R_GetSprite2(spritedef_t spritedefs[128], UINT8 spr2)
-{
-	UINT8 super = 0, i = 0;
-
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
-		return 0;
-
-	while (!spritedefs[spr2].numframes
-		&& spr2 != SPR2_STIN
-		&& ++i < 32) // recursion limiter
-	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
-
-		switch(spr2)
-		{
-			// Normal special cases.
-			// (none in kart)
-
-			// Use the handy list, that's what it's there for!
-			default:
-				spr2 = spr2defaults[spr2];
-				break;
-		}
-
-		spr2 |= super;
-	}
-
-	if (i >= 32) // probably an infinite loop...
-		return 0;
-
-	return spr2;
-}
-
-
 static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 {
 	if (src->numframes == 0)
@@ -409,25 +370,42 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 	dst->numframes++;
 }
 
-// TODO: smarter mapping of vehicle sprites (do these *really* need so many duplicates?)
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 {
-#define COPY(spr2, count) { UINT8 src2 = R_GetSprite2(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+#define COPY(spr2, count) { UINT8 src2 = P_GetVehicleSprite2(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
 	COPY(SPR2_STIN, 2)
 	COPY(SPR2_STIL, 2)
 	COPY(SPR2_STIR, 2)
+	COPY(SPR2_STGL, 2)
+	COPY(SPR2_STGR, 2)
+	COPY(SPR2_STLL, 2)
+	COPY(SPR2_STLR, 2)
+
 	COPY(SPR2_SLWN, 2)
 	COPY(SPR2_SLWL, 2)
 	COPY(SPR2_SLWR, 2)
+	COPY(SPR2_SLGL, 2)
+	COPY(SPR2_SLGR, 2)
+	COPY(SPR2_SLLL, 2)
+	COPY(SPR2_SLLR, 2)
+
 	COPY(SPR2_FSTN, 2)
 	COPY(SPR2_FSTL, 2)
 	COPY(SPR2_FSTR, 2)
+	COPY(SPR2_FSGL, 2)
+	COPY(SPR2_FSGR, 2)
+	COPY(SPR2_FSLL, 2)
+	COPY(SPR2_FSLR, 2)
+
 	COPY(SPR2_DRLN, 2)
 	COPY(SPR2_DRLO, 2)
 	COPY(SPR2_DRLI, 4)
+
 	COPY(SPR2_DRRN, 2)
 	COPY(SPR2_DRRO, 2)
 	COPY(SPR2_DRRI, 4)
+
+	COPY(SPR2_SPIN, 1)
 }
 
 // Install a single sprite, given its identifying name (4 chars)

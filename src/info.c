@@ -84,6 +84,51 @@ playersprite_t spr2defaults[NUMPLAYERSPRITES] = {
 	0, // SPR2_KART
 };
 
+playersprite_t spr2vehicledefaults[NUMPLAYERSPRITES] = {
+	0, // SPR2_STIN
+	SPR2_STIN, // SPR2_STIL
+	SPR2_STIN, // SPR2_STIR
+	SPR2_STIN, // SPR2_STGL
+	SPR2_STIN, // SPR2_STGR
+	SPR2_STGL, // SPR2_STLL
+	SPR2_STGR, // SPR2_STLR
+
+	SPR2_STIN, // SPR2_SLWN
+	SPR2_SLWN, // SPR2_SLWL
+	SPR2_SLWN, // SPR2_SLWR
+	SPR2_SLWN, // SPR2_SLGL
+	SPR2_SLWN, // SPR2_SLGR
+	SPR2_SLGL, // SPR2_SLLL
+	SPR2_SLGR, // SPR2_SLLR
+
+	SPR2_SLWN, // SPR2_FSTN
+	SPR2_FSTN, // SPR2_FSTL
+	SPR2_FSTN, // SPR2_FSTR
+	SPR2_FSTN, // SPR2_FSGL
+	SPR2_FSTN, // SPR2_FSGR
+	SPR2_FSGL, // SPR2_FSLL
+	SPR2_FSGR, // SPR2_FSLR
+
+	SPR2_FSTN, // SPR2_DRLN
+	SPR2_DRLN, // SPR2_DRLO
+	SPR2_DRLN, // SPR2_DRLI
+
+	SPR2_FSTN, // SPR2_DRRN
+	SPR2_DRRN, // SPR2_DRRO
+	SPR2_DRRN, // SPR2_DRRI
+
+	SPR2_STIN, // SPR2_SPIN
+	0, // SPR2_DEAD
+
+	0, // SPR2_SIGN
+	0, // SPR2_XTRA
+
+	0, // SPR2_PCSS
+	0, // SPR2_PSEL
+
+	0, // SPR2_KART
+};
+
 // Doesn't work with g++, needs actionf_p1 (don't modify this comment)
 state_t states[NUMSTATES] = {0};
 UINT16 numstates;
