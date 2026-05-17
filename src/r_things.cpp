@@ -409,6 +409,7 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 	dst->numframes++;
 }
 
+// TODO: smarter mapping of vehicle sprites (do these *really* need so many duplicates?)
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 {
 #define COPY(spr2, count) { UINT8 src2 = R_GetSprite2(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }

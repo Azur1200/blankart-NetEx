@@ -1283,6 +1283,48 @@ static boolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value)
 		}
 	}
 
+#define PROCESSANIM(field) \
+else if (fasticmp(stoken, #field)) \
+{ \
+	size_t len = strlen(value); \
+	size_t i; \
+	char buf[4] = {0}; \
+	UINT8 pos = 0; \
+	UINT8 numframes = 0; \
+	for (i = 0; i <= len; i++) \
+	{ \
+		if (numframes >= SKINCSSFRAMES) \
+		{ \
+			break; \
+		} \
+		if (value[i] == ',' || i == len) \
+		{ \
+			if (pos == 0) \
+				continue; \
+				\
+			skin->field[numframes] = atoi(buf); \
+			numframes++; \
+			if (i == len) \
+				break; \
+			for (; pos > 0; pos--) \
+			{ \
+				buf[pos] = '\0'; \
+			} \
+			continue; \
+		} \
+		if (pos > 3) \
+		{ \
+			CONS_Alert(CONS_ERROR, "Error parsing CSS idle animation timing for %s\n", skin->name); \
+			break; \
+		} \
+		buf[pos] = value[i]; \
+		pos++; \
+	} \
+}
+	PROCESSANIM(cssidleanimtimes)
+	PROCESSANIM(cssposeanimtimes)
+#undef PROCESSANIM
+
 	// custom translation table
 	else if (fasticmp(stoken, "startcolor"))
 		skin->starttranscolor = compat ? R_GetPaletteRemap(atoi(value)) : atoi(value);

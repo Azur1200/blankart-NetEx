@@ -23,4 +23,7 @@ _(DEAD) // Dead
 _(SIGN) // Finish signpost
 _(XTRA) // Three Faces of Darkness
 
+_(PCSS) // CSS Idle
+_(PSEL) // CSS Select
+
 _(KART) // Extra frames from Kart skins

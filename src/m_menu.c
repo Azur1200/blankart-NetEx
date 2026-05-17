@@ -1179,7 +1179,8 @@ static void M_HandleMenuPresState(menutype_t newMenuType)
 // BASIC MENU HANDLING
 // =========================================================================
 
-static UINT8      multi_spr2;
+static UINT8 multi_spr2, multi_frame;
+static void M_GetPlayerState(INT32 skinnum, bool select);
 static void M_GetFollowerState(void);
 
 static void M_ResetCvar(menuitem_t *item)
@@ -1212,8 +1213,8 @@ static void M_ChangeCvar(menuitem_t *item, SINT8 direction)
 	else
 		CV_AddValue(cv, amount);
 
-	if (cv == &cv_chooseskin)
-		multi_spr2 = P_GetSkinSprite2(&skins[cv->value], SPR2_FSTN, NULL);
+	if (cv == &cv_chooseskin && (!gridcss_active))
+		M_GetPlayerState(cv->value, false);
 	else if (cv == &cv_dummyfollower)
 		M_GetFollowerState();	// update follower state
 }
@@ -7737,33 +7738,74 @@ void MD_DrawCssCharacter(void)
 	multi_tics -= renderdeltatics;
 	if (multi_tics <= 0)
 	{
-		st = multi_state->nextstate;
-		if (st != S_NULL)
-			multi_state = &states[st];
-
-		if (multi_state->tics <= -1)
-			multi_tics += 15*FRACUNIT;
+		if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL)
+		{
+			UCHAR frametime, nextframetime;
+			if (multi_frame + 1 >= SKINCSSFRAMES)
+			{
+				multi_frame = 0;
+				frametime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame] : skins[skintodisplay].cssposeanimtimes[multi_frame];
+				multi_tics += frametime * FRACUNIT;
+			}
+			else
+			{
+				frametime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame] : skins[skintodisplay].cssposeanimtimes[multi_frame];
+				nextframetime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame + 1] : skins[skintodisplay].cssposeanimtimes[multi_frame + 1];
+				if (frametime == UCHAR_MAX)
+				{
+					multi_tics = 15*FRACUNIT;
+				}
+				else if (nextframetime == 0)
+				{
+					multi_frame = 0;
+					frametime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[0] : skins[skintodisplay].cssposeanimtimes[0];
+					multi_tics += frametime * FRACUNIT;
+				}
+				else
+				{
+					multi_frame++;
+					frametime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame] : skins[skintodisplay].cssposeanimtimes[multi_frame];
+					multi_tics += frametime * FRACUNIT;
+				}
+			}
+		}
 		else
-			multi_tics += multi_state->tics * FRACUNIT;
+		{
+			st = multi_state->nextstate;
+			if (st != S_NULL)
+				multi_state = &states[st];
+	
+			if (multi_state->tics <= -1)
+				multi_tics += 15*FRACUNIT;
+			else
+				multi_tics += multi_state->tics * FRACUNIT;
+		}
 	}
 
 	// skin 0 is default player sprite
 	sprdef = &skins[skintodisplay].sprites[multi_spr2];
 
+	// draw box around guy
+	V_DrawFill(mx + 43 - (charw/2), my+65, charw, 84, 159);
+
 	if (!sprdef->numframes) // No frames ??
 		return; // Can't render!
 
-	frame = multi_state->frame & FF_FRAMEMASK;
-	if (frame >= sprdef->numframes) // Walking animation missing
-		frame = 0; // Try to use standing frame
+	if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL)
+	{
+		frame = multi_frame & FF_FRAMEMASK;
+	}
+	else
+	{
+		frame = multi_state->frame & FF_FRAMEMASK;
+		if (frame >= sprdef->numframes) // Walking animation missing
+			frame = 0; // Try to use standing frame
+	}
 
 	sprframe = &sprdef->spriteframes[frame];
 	patch = W_CachePatchNum(sprframe->lumppat[1], PU_CACHE);
 	if (sprframe->flip & 2) // Only for first sprite
 		flags |= V_FLIP; // This sprite is left/right flipped!
-
-	// draw box around guy
-	V_DrawFill(mx + 43 - (charw/2), my+65, charw, 84, 159);
 
 	V_SetClipRect((mx + 43 - (charw/2)) * FRACUNIT, (my+65) * FRACUNIT, charw * FRACUNIT, 84 * FRACUNIT, 0);
 	// draw player sprite
@@ -8071,6 +8113,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		{
 			gridcss_active = true;
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(gridcss_skinmemory, false);
 			return true;
 		}
 		if (choice == KEY_LEFTARROW || choice == KEY_RIGHTARROW)
@@ -8113,6 +8156,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 					gridcss_skinydrag++;
 			}
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], !gridcss_active);
 			break;
 		case KEY_UPARROW:
 			if (gridcss_column == 0)
@@ -8135,6 +8179,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 					gridcss_skinydrag--;
 			}
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], !gridcss_active);
 			break;
 		case KEY_LEFTARROW:
 			if (gridcss_row == 0)
@@ -8157,6 +8202,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 				gridcss_row--;
 			}
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 			break;
 		case KEY_RIGHTARROW:
 			if ((gridcss_row + 1 == SKINGRIDWIDTH) || (MapGridSelectToSkin(gridcss_row + 1, gridcss_column) > (numskins - 1)))
@@ -8175,6 +8221,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 				gridcss_row++;
 			}
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 			break;
 		case KEY_PGDN:
 			if (gridcss_column <= (numskins - 1) / SKINGRIDWIDTH)
@@ -8190,6 +8237,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 				gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 				S_StartSound(NULL, sfx_menu1);
+				M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 			}
 			break;
 		case KEY_PGUP:
@@ -8198,6 +8246,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 				gridcss_column = max(gridcss_column - SKINGRIDHEIGHT + 1, 0);
 				gridcss_skinydrag = max(gridcss_column, 0);
 				S_StartSound(NULL, sfx_menu1);
+				M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 			}
 			break;
 		case KEY_ENTER:
@@ -8222,9 +8271,12 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 				S_StartSound(NULL, sfx_s221);
 				if (voice != NULL)
 					S_StartSound(NULL, R_GetLegacySkinSound(voice, sfx_kslow));
+
+				M_GetPlayerState(gridcss_skinmemory, true); 
 			}
 			break;
 		case KEY_ESCAPE:
+			skin_t *skin = &skins[gridcss_skinmemory];
 			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
 			gridcss_row = sortedIndex % SKINGRIDWIDTH;
@@ -8235,6 +8287,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 			gridcss_active = false;
 
 			S_StartSound(NULL, sfx_menu1);
+			M_GetPlayerState(gridcss_skinmemory, true); 
 			break;
 		default:
 			return false;
@@ -8242,6 +8295,38 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 
 	CV_SetValue(&cv_chooseskin, skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)]);
 	return true;
+}
+
+static void M_GetPlayerState(INT32 skinnum, bool select)
+{
+	skin_t *skin = &skins[skinnum];
+	
+	if (skinnum <= -1) // yikes, there's none!
+		return;
+
+	multi_frame = 0;
+	if (select)
+	{
+		multi_spr2 = P_GetSkinSprite2(skin, SPR2_PSEL, NULL);
+	}
+	else
+	{
+		multi_spr2 = P_GetSkinSprite2(skin, SPR2_PCSS, NULL);
+	}
+
+	if (multi_spr2 == SPR2_PSEL)
+	{
+		multi_tics = skin->cssposeanimtimes[multi_frame] * FRACUNIT;
+	}
+	else if (multi_spr2 == SPR2_PCSS)
+	{
+		multi_tics = skin->cssidleanimtimes[multi_frame] * FRACUNIT;
+	}
+	else
+	{
+		multi_state = &states[mobjinfo[MT_PLAYER].seestate];
+		multi_tics = multi_state->tics * FRACUNIT;
+	}
 }
 
 // follower state update. This is its own function so that it's at least somewhat clean
@@ -8273,8 +8358,8 @@ INT32 MR_SetupMultiPlayer(INT32 arg)
 	setupplayer = arg;
 	M_PatchSkinNameTable();
 
-	multi_state = &states[mobjinfo[MT_PLAYER].seestate];
-	multi_tics = multi_state->tics * FRACUNIT;
+	// multi_state = &states[mobjinfo[MT_PLAYER].seestate];
+	// multi_tics = multi_state->tics * FRACUNIT;
 
 	CV_Set(&cv_dummyname, cv_playername[arg].string);
 	CV_SetValue(&cv_chooseskin, R_SkinAvailable(cv_skin[arg].string));
@@ -8287,6 +8372,7 @@ INT32 MR_SetupMultiPlayer(INT32 arg)
 
 	Skinsort_option_Onchange();
 
+	M_GetPlayerState(gridcss_skinmemory, false); // update player state
 	M_GetFollowerState();	// update follower state
 
 	// disable skin changes if we can't actually change skins

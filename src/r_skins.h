@@ -30,6 +30,7 @@ extern "C" {
 #define VOICENAMESIZE 32
 #define VOICEARRAYSIZE 2
 #define SKINRIVALS 3
+#define SKINCSSFRAMES 16
 // should be all lowercase!! S_SKIN processing does a strlwr
 #define DEFAULTSKIN "sonic"
 #define DEFAULTSKIN2 "tails" // secondary player
@@ -103,6 +104,9 @@ struct skin_t
 
 	kartvoicenum_t numvoices;
 
+	UCHAR cssidleanimtimes[SKINCSSFRAMES]; // 16 animation frame delay entries for CSS animations, 0 marks the end of the loop, 255 holds the frame indefinitely
+	UCHAR cssposeanimtimes[SKINCSSFRAMES];
+
 	// Proxy value for the (now removed) soundsid array.
 	// This is ONLY used in a Lua context.
 	// It doesn't actually have anything and will never actually have anything.
@@ -120,6 +124,7 @@ struct vehicle_t
 	skinflags_t flags;
 
 	char realname[SKINNAMESIZE+1]; // Display name for level completion.
+	char vehicleiconsmall[9], vehicleiconbig[9]; // Arbitrarily named patch lumps
 
 	// Definable color translation table
 	UINT8 starttranscolor;
@@ -127,9 +132,9 @@ struct vehicle_t
 	fixed_t highresscale; // scale of highres, default is 0.5
 
 	// specific sounds per skin
-	sfxenum_t soundsid[NUMSKINSOUNDS]; // sound # in S_sfx table
+	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table
 
-	// DOES NOT contain super versions too
+	// DOES NOT contain super versions
 	spritedef_t sprites[NUMPLAYERSPRITES];
 };
 
