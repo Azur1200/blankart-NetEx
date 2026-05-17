@@ -104,8 +104,8 @@ struct skin_t
 
 	kartvoicenum_t numvoices;
 
-	UCHAR cssidleanimtimes[SKINCSSFRAMES]; // 16 animation frame delay entries for CSS animations, 0 marks the end of the loop, 255 holds the frame indefinitely
-	UCHAR cssposeanimtimes[SKINCSSFRAMES];
+	UINT8 cssidleanimtimes[SKINCSSFRAMES]; // 16 animation frame delay entries for CSS animations, 0 marks the end of the loop, 255 holds the frame indefinitely
+	UINT8 cssposeanimtimes[SKINCSSFRAMES];
 
 	// Proxy value for the (now removed) soundsid array.
 	// This is ONLY used in a Lua context.

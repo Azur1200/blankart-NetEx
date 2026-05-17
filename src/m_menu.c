@@ -7740,7 +7740,7 @@ void MD_DrawCssCharacter(void)
 	{
 		if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL)
 		{
-			UCHAR frametime, nextframetime;
+			UINT8 frametime, nextframetime;
 			if (multi_frame + 1 >= SKINCSSFRAMES)
 			{
 				multi_frame = 0;
@@ -7751,7 +7751,7 @@ void MD_DrawCssCharacter(void)
 			{
 				frametime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame] : skins[skintodisplay].cssposeanimtimes[multi_frame];
 				nextframetime = (multi_spr2 == SPR2_PCSS) ? skins[skintodisplay].cssidleanimtimes[multi_frame + 1] : skins[skintodisplay].cssposeanimtimes[multi_frame + 1];
-				if (frametime == UCHAR_MAX)
+				if (frametime == UINT8_MAX)
 				{
 					multi_tics = 15*FRACUNIT;
 				}
