@@ -2054,6 +2054,7 @@ UINT8 CanChangeSkin(INT32 playernum)
 
 boolean CanChangeVehicle(INT32 playernum)
 {
+	(void)playernum;
 	// yes we can!
 	return true;
 }

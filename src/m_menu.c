@@ -8276,7 +8276,8 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 			}
 			break;
 		case KEY_ESCAPE:
-			skin_t *skin = &skins[gridcss_skinmemory];
+		{
+			//skin_t *skin = &skins[gridcss_skinmemory];
 			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
 			gridcss_row = sortedIndex % SKINGRIDWIDTH;
@@ -8289,6 +8290,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 			S_StartSound(NULL, sfx_menu1);
 			M_GetPlayerState(gridcss_skinmemory, true); 
 			break;
+		}
 		default:
 			return false;
 	}
