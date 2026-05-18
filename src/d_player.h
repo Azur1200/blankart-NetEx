@@ -45,6 +45,14 @@ typedef enum
 	// free up to and including 1<<31
 } skinflags_t;
 
+// treated as a value in vehicle_t, but as flags in skin_t
+typedef enum
+{
+	VC_KART_SMALL 	= 1,
+	VC_KART_MEDIUM 	= 1<<1,
+	VC_KART_LARGE 	= 1<<2,
+} vehicleclass_t;
+
 // Splits are per-lap in Blankart, but let's keep this as-is.
 // mine: pedantic; isn't MAX_LAPS = 99 here?
 #define MAXRACESPLITS 32

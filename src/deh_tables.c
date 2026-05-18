@@ -1122,6 +1122,11 @@ struct int_const_s const INT_CONST[] = {
 	{"SF_MACHINE",SF_MACHINE},
 	{"SF_OLDDEATH",SF_OLDDEATH},
 	{"SF_COMPOSITE",SF_COMPOSITE},
+	
+	// Vehicle classes
+	{"VC_KART_SMALL",VC_KART_SMALL},
+	{"VC_KART_MEDIUM",VC_KART_MEDIUM},
+	{"VC_KART_LARGE",VC_KART_LARGE},
 
 	// Sound flags
 	{"SF_TOTALLYSINGLE",SF_TOTALLYSINGLE},
@@ -1231,6 +1236,11 @@ struct int_const_s const INT_CONST[] = {
 	{"SKSKSLOW",8}, // Overtake taunt
 	{"SKSKHITM",9}, // Hit confirm taunt
 	{"SKSKPOWR",10}, // Power item taunt
+	{"SKSKGOOD",11}, // Upper rank finish quote
+	{"SKSKKILL",12}, // DNF death scream
+	{"SKSKTALK",13}, // Talk
+	{"SKSKCSEL",14}, // CSS Select quote
+	{"SKSKFAST",15}, // Cannon launcher
 
 	// 3D Floor/Fake Floor/FOF/whatever flags
 	{"FOF_EXISTS",FOF_EXISTS},                   ///< Always set, to check for validity.

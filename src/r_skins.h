@@ -77,6 +77,7 @@ struct skin_t
 	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the skin
 	UINT16 wadnum;
 	skinflags_t flags;
+	vehicleclass_t vehicleclass;
 
 	char realname[SKINNAMESIZE+1]; // Display name for level completion.
 	char facerank[9], facewant[9], facemmap[9]; // Arbitrarily named patch lumps
@@ -121,15 +122,13 @@ struct vehicle_t
 {
 	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the vehicle
 	UINT16 wadnum;
-	skinflags_t flags;
+	vehicleclass_t vehicleclass;
 
 	char realname[SKINNAMESIZE+1]; // Display name for level completion.
 	char vehicleiconsmall[9], vehicleiconbig[9]; // Arbitrarily named patch lumps
 
 	// Definable color translation table
 	UINT8 starttranscolor;
-
-	fixed_t highresscale; // scale of highres, default is 0.5
 
 	// specific sounds per skin
 	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table

@@ -1929,6 +1929,10 @@ void R_AddVehicles(UINT16 wadnum)
 				STRBUFCPY(vehicle->realname, value);
 				SYMBOLCONVERT(vehicle->realname)
 			}
+			else if (!stricmp(stoken, "vehicleclass"))
+			{
+				//??
+			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);
 
