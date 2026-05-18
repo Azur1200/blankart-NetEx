@@ -358,7 +358,7 @@ patch_t *Patch_GetRotatedSprite(
 				depth.depth = W_CachePatchNum(sprite->lumppat[spriteangle] + 1, PU_SPRITE);
 				depth.vehicle = W_CachePatchNum(vehicle->lumppat[spriteangle], PU_SPRITE);
 				depth.vehicledepth = W_CachePatchNum(vehicle->lumppat[spriteangle] + 1, PU_SPRITE);
-				depth.flipvehicle = (vehicle->flip & 1<<spriteangle) && (!flip);
+				depth.flipvehicle = (vehicle->flip & 1<<spriteangle);
 				switch (sprinfo->vibrate)
 				{
 				case 1: // still
@@ -455,7 +455,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	UINT16 *rawdst, *rawconv;
 	size_t size;
 	pictureflags_t bflip = (flip) ? PICFLAGS_XFLIP : 0;
-	pictureflags_t layerflip = 0;
+	pictureflags_t layerflip = ((layers != NULL) && layers->flipvehicle) ? PICFLAGS_XFLIP : 0;
 
 	INT32 width = patch->width;
 	INT32 height = patch->height;
@@ -474,10 +474,10 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	INT32 layerofsx, layerofsy;
 
 	// Don't cache angle = 0
-	if (angle < (layers ? 0 : 1) || angle >= ROTANGLES)
+	if (angle < ((layers != NULL) ? 0 : 1) || angle >= ROTANGLES)
 		return;
 
-	if (flip && (!layers))
+	if (flip && ((layers == NULL)))
 	{
 		idx += rotsprite->angles;
 		xpivot = width - xpivot;
@@ -487,14 +487,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	if (rotsprite->patches[idx])
 		return;
 
-	if (layers)
+	if (layers != NULL)
 	{
 		if (patch->leftoffset != layers->depth->leftoffset || patch->topoffset != layers->depth->topoffset)
 			I_Error("Skin patch offsets do not match depth mask offsets!");
 		if (layers->vehicle->leftoffset != layers->vehicledepth->leftoffset || layers->vehicle->topoffset != layers->vehicledepth->topoffset)
 			I_Error("Vehicle patch offsets do not match depth mask offsets!");
-			
-		layerflip = layers->flipvehicle;
+
 		// All vehicle rotations should be handled through affines; you are doing something
 		// VERY WRONG if they aren't.
 		// The "rotation angle" is reinterpreted to be used for strictly vehicle types!
@@ -606,7 +605,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 				sy >>= FRACBITS;
 			}
 
-			if (layers || (sx >= 0 && sy >= 0 && sx < width && sy < height))
+			if ((layers != NULL) || (sx >= 0 && sy >= 0 && sx < width && sy < height))
 			{
 				UINT8 *input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy, bflip);
 				if (layers != NULL)
