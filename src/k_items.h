@@ -185,6 +185,46 @@ extern kartresult_t kartresults[MAXKARTRESULTS];
 extern UINT8 numkartresults;
 extern UINT8 oddstablemax[MAXODDSTABLES];
 
+typedef void (itemthinkfunc_f)(player_t *player);
+typedef void (itemusefunc_f)(player_t *player, boolean itemjustdown, boolean onground, boolean force, boolean nohyudoro);
+// item usage functions
+itemusefunc_f K_UseItem_Sneaker;
+itemusefunc_f K_UseItem_RocketSneaker;
+itemusefunc_f K_UseItem_Invincibility;
+itemusefunc_f K_UseItem_SMonitor;
+itemusefunc_f K_UseItem_Banana;
+itemusefunc_f K_UseItem_Eggman;
+itemusefunc_f K_UseItem_EggMine;
+itemusefunc_f K_UseItem_Orbinaut;
+itemusefunc_f K_UseItem_Jawz;
+itemusefunc_f K_UseItem_Mine;
+itemusefunc_f K_UseItem_LandMine;
+itemusefunc_f K_UseItem_Ballhog;
+itemusefunc_f K_UseItem_SPB;
+itemusefunc_f K_UseItem_Grow;
+itemusefunc_f K_UseItem_Shrink;
+itemusefunc_f K_UseItem_Mini;
+itemusefunc_f K_UseItem_ThunderShield;
+itemusefunc_f K_UseItem_AttractionShield;
+	itemusefunc_f K_HoldUseItem_AttractionShield;
+	itemusefunc_f K_ReleaseUseItem_AttractionShield;
+itemusefunc_f K_UseItem_BubbleShield;
+	itemusefunc_f K_ReleaseUseItem_BubbleShield;
+itemusefunc_f K_UseItem_FlameShield;
+	itemusefunc_f K_HoldUseItem_FlameShield;
+	itemusefunc_f K_ReleaseUseItem_FlameShield;
+itemusefunc_f K_UseItem_Hyudoro;
+itemusefunc_f K_UseItem_PogoSpring;
+itemusefunc_f K_UseItem_SuperRing;
+itemusefunc_f K_UseItem_KitchenSink;
+itemusefunc_f K_UseItem_EggBrick;
+itemusefunc_f K_UseItem_Sad;
+// item thinker functions
+itemthinkfunc_f K_ItemThink_ThunderShield;
+itemthinkfunc_f K_ItemThink_AttractionShield;
+itemthinkfunc_f K_ItemThink_BubbleShield;
+itemthinkfunc_f K_ItemThink_BonusRoll;
+
 void K_RegisterItem(kartitemtype_e itemtype);
 kartresult_t *K_RegisterResult(const char *name, boolean alternate);
 kartresult_t *K_GetKartResultAlt(const char *name, boolean alternate);
@@ -201,12 +241,17 @@ patch_t *K_GetCachedItemPatchEx(kartitemtype_e type, boolean tiny, UINT8 amount,
 boolean K_DontDoubleMyItems(kartresult_t *res);
 
 void K_SetItemOut(player_t *player, kartitemtype_e itemtype, itemflags_t flags);
-void K_UnsetItemOut(player_t *player);
+void K_UnsetItemOutEx(player_t *player, itemflags_t flags);
+#define K_UnsetItemOut(player) K_UnsetItemOutEx(player, IF_ITEMOUT|IF_EGGMANOUT)
 
 mobj_t *K_SpawnEquippedItem(player_t *player, kartitemequip_e equipstyle, mobjtype_t type, INT32 moloop, mobj_t *prev);
+void K_RemoveEquippedItem(mobj_t *equipmo);
+
+void K_DecrementAndCheckCurrentItem(player_t *player);
 
 void K_AddPlayerReserveItem(player_t *player, kartitemtype_e type, UINT8 amount);
 void K_AwardPlayerItem(player_t *player, kartitemtype_e type, UINT8 amount, boolean nodoubles, kartitemblink_e blink);
+void K_AwardPlayerItemOrReserve(player_t *player, kartitemtype_e type, UINT8 amount, boolean nodoubles, kartitemblink_e blink);
 void K_TransferPlayerReserveItem(player_t *player);
 void K_UpdateMobjItemOverlay(mobj_t *part, kartitemtype_e itemType, UINT8 itemCount);
 void K_UpdateItemCooldown(void);
@@ -224,6 +269,8 @@ INT32 K_GetRollingRouletteItemOffset(player_t *player, INT16 offset, INT32 anims
 UINT8* K_GetRollableItems(void);
 void K_KartItemRoulette(player_t *player, ticcmd_t *cmd);
 void K_StartRoulette(player_t *player, kartroulettetype_e roulettetype);
+
+void K_AwardPlayerResult(player_t *player, kartresult_t *result, kartitemblink_e blink);
 
 void K_SetPlayerItemCooldown(player_t *player, tic_t timer, boolean force);
 

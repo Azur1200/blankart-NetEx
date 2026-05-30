@@ -260,7 +260,6 @@ static void Got_Removal(UINT8 **cp, INT32 playernum);
 static void Command_Verify_f(void);
 static void Command_RemoveAdmin_f(void);
 static void Command_MotD_f(void);
-static void Got_MotD_f(UINT8 **cp, INT32 playernum);
 
 static void Command_ShowScores_f(void);
 static void Command_ShowTime_f(void);
@@ -668,12 +667,19 @@ static CV_PossibleValue_t airdrop_cons_t[] = {{AIRDROP_NONE, "Off"},
 						{0, NULL}};
 consvar_t cv_kartairdrop = CVAR_INIT ("kartairdrop", "Off", CV_NETVAR|CV_CALL|CV_NOINIT|CV_GUARD, airdrop_cons_t, KartAirDrop_OnChange);
 
-consvar_t cv_kartairthrust = CVAR_INIT ("kartairthrust", "No", CV_NETVAR|CV_CALL|CV_NOINIT|CV_GUARD, CV_YesNo, KartAirThrust_OnChange);
+static CV_PossibleValue_t airthrust_cons_t[] = {{AIRTHRUST_NONE, "Off"},
+						{AIRTHRUST_BURST, "Burst"},
+						{AIRTHRUST_FLASH, "Flash"},
+						{0, NULL}};
+consvar_t cv_kartairthrust = CVAR_INIT ("kartairthrust", "Off", CV_NETVAR|CV_CALL|CV_NOINIT|CV_GUARD, airthrust_cons_t, KartAirThrust_OnChange);
 consvar_t cv_kartairthrust_reductionrate = CVAR_INIT ("kartairthrust_reductionrate", "0.5", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
+consvar_t cv_kartairthrust_flashreductionrate = CVAR_INIT ("kartairthrust_reductionrate_flash", "1.5", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartairthrust_power1 = CVAR_INIT ("kartairthrust_power1", "0.2", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartairthrust_power2 = CVAR_INIT ("kartairthrust_power2", "0.35", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartairthrust_power3 = CVAR_INIT ("kartairthrust_power3", "0.5", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartairthrust_power4 = CVAR_INIT ("kartairthrust_power4", "0.75", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
+
+consvar_t cv_kartairsuperring_reductionrate = CVAR_INIT ("kartairsuperring_reductionrate", "0.6", CV_NETVAR|CV_FLOAT|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
 
 consvar_t cv_kartwaterskiplock = CVAR_INIT ("kartwaterskiplock", "Yes", CV_NETVAR|CV_CALL|CV_NOINIT|CV_GUARD, CV_YesNo, KartWaterSkipLock_OnChange);
 
@@ -978,7 +984,6 @@ const char *netxcmdnames[MAXNETXCMD - 1] =
 	"RANDOMSEED", // XD_RANDOMSEED
 	"RUNSOC", // XD_RUNSOC
 	"REQADDFILE", // XD_REQADDFILE
-	"SETMOTD", // XD_SETMOTD
 	"RESPAWN", // XD_RESPAWN
 	"DEMOTED", // XD_DEMOTED
 	"LUACMD", // XD_LUACMD
@@ -1068,7 +1073,6 @@ void D_RegisterServerCommands(void)
 	RegisterNetXCmd(XD_DEMOTED, Got_Removal);
 
 	COM_AddCommand("motd", Command_MotD_f);
-	RegisterNetXCmd(XD_SETMOTD, Got_MotD_f); // For remote admin
 
 	RegisterNetXCmd(XD_TEAMCHANGE, Got_Teamchange);
 	COM_AddCommand("serverchangeteam", Command_ServerTeamChange_f);
@@ -5826,24 +5830,26 @@ static void Command_MotD_f(void)
 		return;
 	}
 
-	if (!(server || (IsPlayerAdmin(consoleplayer))))
+	// TODO: make PT_ServerInfoUpdate support external admin players.
+	if (!(server /*|| (IsPlayerAdmin(consoleplayer))*/))
 	{
-		CONS_Printf(M_GetText("Only the server or a remote admin can use this.\n"));
+		//CONS_Printf(M_GetText("Only the server or a remote admin can use this.\n"));
+		CONS_Printf(M_GetText("Only the server can use this.\n"));
 		return;
 	}
 
-	mymotd = Z_Malloc(sizeof(motd), PU_STATIC, NULL);
+	mymotd = Z_Malloc(MAXSERVERMOTD, PU_STATIC, NULL);
 
 	if (!mymotd)
 		return;
 		//I_Error("Command_MotD_f: Out of memory!\n"); // idk if this aint a bit too much lel
 
-	strlcpy(mymotd, COM_Argv(1), sizeof(motd));
+	strlcpy(mymotd, COM_Argv(1), MAXSERVERMOTD);
 
 	for (i = 2; i < j; i++)
 	{
-		strlcat(mymotd, " ", sizeof(motd));
-		strlcat(mymotd, COM_Argv(i), sizeof(motd));
+		strlcat(mymotd, " ", MAXSERVERMOTD);
+		strlcat(mymotd, COM_Argv(i), MAXSERVERMOTD);
 	}
 
 	// Disallow non-printing characters and semicolons.
@@ -5852,47 +5858,13 @@ static void Command_MotD_f(void)
 		if (!isprint(mymotd[i]) || mymotd[i] == ';')
 		{
 			Z_Free(mymotd);
+			CONS_Alert(CONS_WARNING, M_GetText("Invalid characters in message of the day.\n"));
 			return;
 		}
 	}
 
-	if ((netgame || multiplayer) && client)
-	{
-		SendNetXCmd(XD_SETMOTD, mymotd, i); // send the actual size of the motd string, not the full buffer's size
-	}
-	else
-	{
-		strcpy(motd, mymotd);
-		CONS_Printf(M_GetText("Message of the day set.\n"));
-	}
-
-	Z_Free(mymotd);
-}
-
-static void Got_MotD_f(UINT8 **cp, INT32 playernum)
-{
-	char *mymotd = Z_Malloc(sizeof(motd), PU_STATIC, NULL);
-	INT32 i;
-	boolean kick = false;
-
-	READSTRINGN(*cp, mymotd, sizeof(motd));
-
-	// Disallow non-printing characters and semicolons.
-	for (i = 0; mymotd[i] != '\0'; i++)
-		if (!isprint(mymotd[i]) || mymotd[i] == ';')
-			kick = true;
-
-	if ((playernum != serverplayer && !IsPlayerAdmin(playernum)) || kick)
-	{
-		CONS_Alert(CONS_WARNING, M_GetText("Illegal motd change received from %s\n"), player_names[playernum]);
-		if (server)
-			SendKick(playernum, KICK_MSG_CON_FAIL);
-		Z_Free(mymotd);
-		return;
-	}
-
-	strcpy(motd, mymotd);
-
+	strcpy(connectedservermotd, mymotd);
+	ServerInfoUpdateSend();
 	CONS_Printf(M_GetText("Message of the day set.\n"));
 
 	Z_Free(mymotd);
@@ -9767,28 +9739,16 @@ static void KartAirThrust_OnChange(void)
 		return;
 	}
 
-	if (!K_AirThrustActive() && cv_kartairthrust.value)
+	if (K_AirThrustActive() != cv_kartairthrust.value)
 	{
 		if (leveltime < starttime)
 		{
-			airthrustactive = true;
-			CONS_Printf(M_GetText("Air Thrust has been turned \"On\".\n"));
+			airthrustactive = cv_kartairthrust.value;
+			CONS_Printf(M_GetText("Air Thrust has been set to \"%s\".\n"), cv_kartairthrust.string);
 		}
 		else
 		{
-			CONS_Printf(M_GetText("Air Thrust will be turned \"On\" Next Round.\n"));
-		}
-	}
-	else if (K_AirThrustActive() && !cv_kartairthrust.value)
-	{
-		if (leveltime < starttime)
-		{
-			airthrustactive = false;
-			CONS_Printf(M_GetText("Air Thrust has been turned \"Off\".\n"));
-		}
-		else
-		{
-			CONS_Printf(M_GetText("Air Thrust will be turned \"Off\" next round.\n"));
+			CONS_Printf(M_GetText("Air Thrust will be set to \"%s\" next round.\n"), cv_kartairthrust.string);
 		}
 	}
 }

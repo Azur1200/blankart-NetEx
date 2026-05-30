@@ -345,6 +345,7 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(aizdriftturn) \
 	X(slipdashcharge) \
 	X(slipdashdir) \
+	X(airthrustdir) \
 	X(offroad) \
 	X(pogospring) \
 	X(brakestop) \
@@ -389,6 +390,8 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(ringboost) \
 	X(ringtime) \
 	X(superring) \
+	X(superringleeway) \
+	X(superringdrag) \
 	X(nextringaward) \
 	X(ringvolume) \
 	X(ringtransparency) \
@@ -710,6 +713,9 @@ static int player_get(lua_State *L)
 	case player_slipdashdir:
 		lua_pushinteger(L, plr->slipdashdir);
 		break;
+	case player_airthrustdir:
+		lua_pushinteger(L, plr->airthrustdir);
+		break;
 	case player_offroad:
 		lua_pushinteger(L, plr->offroad);
 		break;
@@ -847,6 +853,12 @@ static int player_get(lua_State *L)
 		break;
 	case player_superring:
 		lua_pushinteger(L, plr->superring);
+		break;
+	case player_superringleeway:
+		lua_pushinteger(L, plr->superringleeway);
+		break;
+	case player_superringdrag:
+		lua_pushfixed(L, plr->superringdrag);
 		break;
 	case player_nextringaward:
 		lua_pushinteger(L, plr->nextringaward);
@@ -1538,6 +1550,9 @@ static int player_set(lua_State *L)
 	case player_slipdashdir:
 		plr->slipdashdir = luaL_checkinteger(L, 3);
 		break;
+	case player_airthrustdir:
+		plr->airthrustdir = luaL_checkinteger(L, 3);
+		break;
 	case player_offroad:
 		plr->offroad = luaL_checkinteger(L, 3);
 		break;
@@ -1672,6 +1687,12 @@ static int player_set(lua_State *L)
 		break;
 	case player_superring:
 		plr->superring = luaL_checkinteger(L, 3);
+		break;
+	case player_superringleeway:
+		plr->superringleeway = luaL_checkinteger(L, 3);
+		break;
+	case player_superringdrag:
+		plr->superringdrag = luaL_checkfixed(L, 3);
 		break;
 	case player_nextringaward:
 		plr->nextringaward = luaL_checkinteger(L, 3);

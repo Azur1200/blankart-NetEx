@@ -694,6 +694,7 @@ struct player_t
 	INT32 aizdriftturn;
 	fixed_t slipdashcharge;	// charge up a dash with a sliptide!
 	SINT8 slipdashdir;		// no snaking allowed :^)
+	SINT8 airthrustdir;		// player->drift before airthrust was released
 
 	fixed_t offroad;		// In Super Mario Kart, going offroad has lee-way of about 1 second before you start losing speed
 	UINT8 pogospring;		// Pogo spring bounce effect
@@ -755,6 +756,8 @@ struct player_t
 	UINT16 ringboost;	// Ring boost timer
 	UINT16 ringtime;	// The current Ring boost timer if it wasn't capped. Used for spam prevention measures.
 	UINT16 superring;	// Spawn rings on top of you every tic!
+	UINT8 superringleeway; // how long can you be on the ground before airdrag is reset.
+	fixed_t superringdrag; // Slow down the superring boost when doing ground to air (ie ramp).
 	UINT8 nextringaward;	// When should we spawn our next superring ring?
 	UINT8 ringvolume;		// When consuming lots of rings, lower the sound a little.
 	UINT8 ringtransparency; // When consuming lots of rings, fade out the rings again.

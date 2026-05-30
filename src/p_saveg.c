@@ -655,6 +655,7 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].aizdriftturn);
 		SYNC(players[i].slipdashcharge);
 		SYNC(players[i].slipdashdir);
+		SYNC(players[i].airthrustdir);
 
 		SYNC(players[i].offroad);
 		SYNC(players[i].tiregrease);
@@ -714,6 +715,8 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].ringboost);
 		SYNC(players[i].ringtime);
 		SYNC(players[i].superring);
+		SYNC(players[i].superringleeway);
+		SYNC(players[i].superringdrag);
 		SYNC(players[i].nextringaward);
 		SYNC(players[i].ringvolume);
 		SYNC(players[i].ringtransparency);
@@ -4358,7 +4361,7 @@ static boolean P_NetSyncMisc(savebuffer_t *save, boolean resending)
 	SYNCBOOLEAN(purpledriftactive);
 	SYNCBOOLEAN(slopeboostactive);
 	SYNCBOOLEAN(draftingactive);
-	SYNCBOOLEAN(airthrustactive);
+	SYNC(airthrustactive);
 	SYNCBOOLEAN(recoverydashactive);
 	SYNCBOOLEAN(keepstuffactive);
 	SYNCBOOLEAN(waterskipbricks);

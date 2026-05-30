@@ -166,7 +166,7 @@ boolean purpledriftactive;
 boolean slopeboostactive;
 boolean draftingactive;
 UINT8	airdropactive;
-boolean airthrustactive;
+UINT8 airthrustactive;
 boolean recoverydashactive;
 boolean keepstuffactive;
 boolean waterskipbricks;
@@ -8249,7 +8249,7 @@ static void P_InitLevelSettings(boolean reloadinggamestate)
 	slopeboostactive = false;
 	draftingactive = false;
 	airdropactive = 0;
-	airthrustactive = false;
+	airthrustactive = AIRTHRUST_NONE;
 	recoverydashactive = false;
 	keepstuffactive = false;
 	waterskipbricks = false;
@@ -8284,8 +8284,7 @@ static void P_InitLevelSettings(boolean reloadinggamestate)
 
 	airdropactive = (UINT8)cv_kartairdrop.value;
 
-	if (cv_kartairthrust.value)
-		airthrustactive = true;
+	airthrustactive = cv_kartairthrust.value;
 
 	if (cv_kartrecoverydash.value)
 		recoverydashactive = true;
@@ -8334,8 +8333,7 @@ static void P_InitLevelSettings(boolean reloadinggamestate)
 	memset(&quake,0,sizeof(struct quake));
 
 	// song credit init
-	Z_Free(cursongcredit.text);
-	memset(&cursongcredit,0,sizeof(struct cursongcredit));
+	S_StopMusicCredit();
 	cursongcredit.trans = NUMTRANSMAPS;
 
 	for (i = 0; i < MAXPLAYERS; i++)
