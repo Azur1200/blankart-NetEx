@@ -64,6 +64,8 @@
 #include "k_items.h"
 #include "g_party.h"
 
+#include "radio_finish.h"
+
 #include "m_easing.h" // Arrow Bullet aura
 
 #include "acs/interface.h"
@@ -1320,6 +1322,10 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 		{
 			player->exiting = raceexittime+2;
 			K_UpdateAllPlayerPositions();
+
+			if (!modeattacking)
+				RR_addPlayerToFinshTicker(player);
+
 			losing = K_IsPlayerLosing(player); // HEY!!!! Set it AFTER K_UpdateAllPlayerPositions!!!!
 
 			if (cv_kartvoices.value)

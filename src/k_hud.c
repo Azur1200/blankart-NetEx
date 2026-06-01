@@ -20,6 +20,7 @@
 #include "k_director.h"
 #include "k_items.h"
 #include "p_mobj.h"
+#include "p_setup.h"
 #include "screen.h"
 #include "doomtype.h"
 #include "doomdef.h"
@@ -45,6 +46,8 @@
 #include "h_timers.h"
 #include "k_bot.h" // K_DrawBotDebugger
 #include "k_waypoint.h"
+
+#include "radio_finish.h"
 
 #define NUMPOSNUMS 10
 #define NUMPOSFRAMES 7 // White, three blues, three reds
@@ -155,7 +158,7 @@ static patch_t *kp_bumperstickerwide[2];
 static patch_t *kp_karmasticker[2];
 static patch_t *kp_timeoutsticker[2];
 
-static patch_t *kp_splitlapflag;
+patch_t *kp_splitlapflag;
 static patch_t *kp_splitkarmabomb;
 
 static patch_t *kp_startcountdown[20];
@@ -312,6 +315,9 @@ void K_RegisterKartHUDStuff(void)
 
 	// k_hud_track.cpp
 	CV_RegisterVar(&cv_kartdebughudtracker);
+
+	// radio_finish.cpp
+	CV_RegisterVar(&cv_show_riders_finish_ticker);
 }
 
 void K_LoadKartHUDGraphics(void)
@@ -4610,6 +4616,7 @@ static void K_drawKartMinimap(void)
 	INT32 splitflags = 0;
 	UINT16 skin = 0;
 	UINT8 *colormap = NULL;
+	skincolornum_t minimapcolor;
 	SINT8 localplayers[MAXSPLITSCREENPLAYERS];
 	SINT8 numlocalplayers = 0;
 	mobj_t *mobj, *next;	// for SPB drawing (or any other item(s) we may wanna draw, I dunno!)
@@ -4688,10 +4695,43 @@ static void K_drawKartMinimap(void)
 
 	minimaptrans = ((10-minimaptrans)<<FF_TRANSSHIFT);
 
+
+	UINT8 bestplayer = MAXPLAYERS;
+	if (mapnamespace != MNS_SRB2KART)
+	{
+		// Really looking forward to never writing this loop again
+		for (i = 0; i < MAXPLAYERS; i++)
+		{
+			if (!playeringame[i])
+				continue;
+			if (players[i].spectator)
+				continue;
+			if (players[i].position == 1)
+				bestplayer = i;
+		}
+	}
+
+	if (bestplayer == MAXPLAYERS || leveltime < starttime) // Countdown / no players
+		minimapcolor = SKINCOLOR_WHITE;
+	else if (players[bestplayer].laps >= numlaps) // Final lap
+		minimapcolor = K_RainbowColor(leveltime);
+	else // Standard: color to leader
+		minimapcolor =  players[bestplayer].skincolor;
+
 	if (encoremode)
-		V_DrawScaledPatch(x+minimapinfo.minimap_pic->width, y, splitflags|minimaptrans|V_FLIP, minimapinfo.minimap_pic);
+		V_DrawFixedPatch((x+minimapinfo.minimap_pic->width) * FRACUNIT,
+			(y)* FRACUNIT,
+			FRACUNIT,
+			splitflags|minimaptrans|V_FLIP,
+			minimapinfo.minimap_pic,
+			mapnamespace == MNS_SRB2KART ? NULL : R_GetTranslationColormap(TC_DEFAULT, minimapcolor, GTC_CACHE));
 	else
-		V_DrawScaledPatch(x, y, splitflags|minimaptrans, minimapinfo.minimap_pic);
+		V_DrawFixedPatch((x) * FRACUNIT,
+			(y) * FRACUNIT,
+			FRACUNIT,
+			splitflags|minimaptrans,
+			minimapinfo.minimap_pic,
+			mapnamespace == MNS_SRB2KART ? NULL : R_GetTranslationColormap(TC_DEFAULT, minimapcolor, GTC_CACHE));
 
 	// let offsets transfer to the heads, too!
 	if (encoremode)
@@ -6668,6 +6708,8 @@ void K_drawKartHUD(void)
 		}
 
 		islonesome = K_drawKartPositionFaces();
+
+		RR_drawRidersFinishTicker();
 	}
 
 	if (!stplyr->spectator && !freecam) // Bottom of the screen elements, don't need in spectate mode
