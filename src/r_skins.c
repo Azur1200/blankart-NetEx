@@ -128,7 +128,7 @@ UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 	spr2 = spr2playertovehicle[maskedspr2];
 
 	while (!spritedefs[spr2].numframes
-		&& spr2 != SPR2_STIN
+		&& spr2 != SPR2_VSTN
 		&& ++i < 32) // recursion limiter
 	{
 		if (spr2 & FF_SPR2SUPER)
@@ -138,6 +138,33 @@ UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 			continue;
 		}
 		spr2 = spr2vehicledefaults[spr2];
+		spr2 |= super;
+	}
+
+	if (i >= 32) // probably an infinite loop...
+		return 0;
+
+	return spr2;
+}
+
+UINT8 P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2)
+{
+	UINT8 super = 0, i = 0;
+
+	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+		return 0;
+
+	while (!spritedefs[spr2].numframes
+		&& spr2 != SPR2_STIN
+		&& ++i < 32) // recursion limiter
+	{
+		if (spr2 & FF_SPR2SUPER)
+		{
+			super = FF_SPR2SUPER;
+			spr2 &= ~FF_SPR2SUPER;
+			continue;
+		}
+		spr2 = spr2defaults[spr2];
 		spr2 |= super;
 	}
 

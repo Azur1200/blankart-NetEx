@@ -372,7 +372,7 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 {
-#define COPY(spr2, count) { UINT8 src2 = P_GetVehicleSprite2(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+#define COPY(spr2, count) { UINT8 src2 = P_GetPlayerSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
 	COPY(SPR2_STIN, 2)
 	COPY(SPR2_STIL, 2)
 	COPY(SPR2_STIR, 2)

@@ -194,6 +194,7 @@ void R_AddVehicles(UINT16 wadnum);
 
 UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player);
 UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2);
+UINT8 P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2);
 UINT8 P_KartFrameToSprite2(skin_t *skin, UINT8 inframe, UINT8 *outframe);
 
 INT32 R_FindIDForVoice(skin_t *skin, const char *voicename);
