@@ -119,10 +119,13 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 
 UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 {
-	UINT8 super = 0, i = 0;
+	UINT8 super = 0, i = 0, maskedspr2 = (spr2 & ~FF_SPR2SUPER);
 
 	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
 		return 0;
+	
+	//start by mapping player sprite to vehicle sprite
+	spr2 = spr2playertovehicle[maskedspr2];
 
 	while (!spritedefs[spr2].numframes
 		&& spr2 != SPR2_STIN
