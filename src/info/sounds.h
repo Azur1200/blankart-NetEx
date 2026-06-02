@@ -934,6 +934,11 @@ _(kbost2)
 _(kslow)
 _(khitem)
 _(kgloat)
+_(ktalk)
+_(kfast)
+_(kgood)
+_(kdnf)
+_(kcsel)
 
 // Relocated 2.2 sounds to fix magic numbers in v1 maps
 _(ambmac)

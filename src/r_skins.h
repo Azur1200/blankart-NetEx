@@ -69,6 +69,11 @@ struct kartvoice_t
     sfxenum_t overtake;
     sfxenum_t hitem;
     sfxenum_t power;
+    sfxenum_t talk;
+    sfxenum_t fast;
+    sfxenum_t good;
+    sfxenum_t dnf;
+    sfxenum_t select;
 };
 
 /// The skin_t struct

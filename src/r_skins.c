@@ -276,6 +276,12 @@ static size_t R_ParseVoiceSoundKey(kartvoice_t *voice, const char *name, sfxenum
 	S1(HITEM, hitem);
 	S1(HITCONFIRM, hitem);
 	S1(GLOAT, power);
+	S1(TALK, talk);
+	S1(FAST, fast);
+	S1(GOOD, good);
+	S1(DNF, dnf);
+	S1(CSEL, select);
+	S1(SELECT, select);
 #undef S
 
 	return 0;
@@ -304,6 +310,28 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 			return voice->hitem;
 		case sfx_kgloat: // Power item taunt
 			return voice->power;
+		case sfx_ktalk: // Talk
+			return voice->talk;
+		case sfx_kfast: // Launched
+			if (!voice->fast)
+			{
+				return voice->win;
+			}
+			return voice->boost[0];
+		case sfx_kgood: // OK rank placement
+			if (!voice->good)
+			{
+				return voice->win;
+			}
+			return voice->good;
+		case sfx_kdnf: // Killed by DNF
+			return voice->dnf;
+		case sfx_kcsel: // CSS select
+			if (!voice->select)
+			{
+				return voice->overtake;
+			}
+			return voice->select;
 		default:
 			return sfx_thok;
 	}
@@ -1507,14 +1535,11 @@ else if (fasticmp(stoken, #field)) \
 	}
 	else // let's check if it's a legacy skinsound, otherwise error out
 	{
-		if (fasticmp(stoken, "DSKTALK"))
-			return true; // SILENCE!
-
 		sfxenum_t i;
-		for (i = sfx_kwin; i <= sfx_kgloat; i++)
+		for (i = sfx_kwin; i <= sfx_kcsel; i++)
 			if (fasticmp(stoken+2, S_sfx[i].name))
 				break;
-		if (i > sfx_kgloat)
+		if (i > sfx_kcsel)
 			return false;
 
 		if (allocvoice == NULL)
@@ -1540,6 +1565,11 @@ else if (fasticmp(stoken, #field)) \
 			"SLOW",
 			"HITEM",
 			"GLOAT",
+			"TALK",
+			"FAST",
+			"GOOD",
+			"DNF",
+			"SELECT",
 		};
 
 		sfxenum_t *voicearray;

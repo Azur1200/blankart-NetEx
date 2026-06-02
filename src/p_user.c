@@ -1337,7 +1337,7 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 
 				if (playervoice)
 				{
-					S_StartSound(player->mo, (losing ? playervoice->lose : playervoice->win));
+					S_StartSound(player->mo, (losing ? playervoice->lose : (player->position <= 1 ? playervoice->win : playervoice->good)));
 				}
 			}
 

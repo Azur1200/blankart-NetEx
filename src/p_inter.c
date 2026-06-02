@@ -2047,6 +2047,11 @@ static boolean P_KillPlayer(player_t *player, mobj_t *inflictor, mobj_t *source,
 				player->mo->flags |= (MF_NOGRAVITY|MF_NOCLIP);
 				player->mo->renderflags |= RF_DONTDRAW;
 			}
+			// don't play this if you get completely vapourised when dying (via old death)
+			else if (cv_kartvoices.value)
+			{
+				S_StartSound(player->mo, sfx_kdnf);
+			}
 		}
 
 		K_DestroyBumpers(player, player->bumper);

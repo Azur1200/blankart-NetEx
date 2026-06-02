@@ -1249,9 +1249,9 @@ struct int_const_s const INT_CONST[] = {
 	{"SKSKSLOW",8}, // Overtake taunt
 	{"SKSKHITM",9}, // Hit confirm taunt
 	{"SKSKPOWR",10}, // Power item taunt
-	{"SKSKGOOD",11}, // Upper rank finish quote
-	{"SKSKKILL",12}, // DNF death scream
-	{"SKSKTALK",13}, // Talk
+	{"SKSKTALK",11}, // Talk
+	{"SKSKGOOD",12}, // Upper rank finish quote
+	{"SKSKDNF",13}, // DNF death scream
 	{"SKSKCSEL",14}, // CSS Select quote
 	{"SKSKFAST",15}, // Cannon launcher
 
