@@ -104,11 +104,13 @@ extern state_t states[NUMSTATES];
 extern UINT16 numstates;
 extern char sprnames[NUMSPRITES + 1][5];
 extern char spr2names[NUMPLAYERSPRITES][5];
+extern char vehiclespr2names[NUMPLAYERSPRITES][5];
 extern playersprite_t spr2defaults[NUMPLAYERSPRITES];
 extern vehiclesprite_t spr2vehicledefaults[NUMPLAYERSPRITES];
 extern vehiclesprite_t spr2playertovehicle[NUMPLAYERSPRITES];
 extern state_t *astate;
 extern playersprite_t free_spr2;
+extern vehiclesprite_t free_vspr2;
 
 typedef enum mobj_type
 {
