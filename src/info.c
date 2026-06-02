@@ -113,10 +113,10 @@ vehiclesprite_t spr2vehicledefaults[NUMPLAYERSPRITES] = {
 	SPR2_VDRN, // SPR2_VDRO
 	SPR2_VDRN, // SPR2_VDRI
 
-	SPR2_VSTN, // SPR2_SPIN
+	SPR2_VSTN, // SPR2_VDMG
 
-	0, // SPR2_DEAD
-	0, // SPR2_TYRE
+	0, // SPR2_VDED
+	0, // SPR2_VTYR
 };
 
 vehiclesprite_t spr2playertovehicle[NUMPLAYERSPRITES] = {
