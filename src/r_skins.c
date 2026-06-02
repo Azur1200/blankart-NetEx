@@ -1145,7 +1145,7 @@ static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, 
 
 	// load all sprite sets we are aware of... for normal stuff.
 	for (sprite2 = 0; sprite2 < free_spr2; sprite2++)
-		R_AddSingleSpriteDef(spr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
+		R_AddSingleSpriteDef(vehiclespr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
 
 	if (vehicle->sprites[0].numframes == 0)
 		return;//I_Error("R_LoadVehicleSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
