@@ -1144,7 +1144,7 @@ static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, 
 	if (newlastlump < *lastlump) *lastlump = newlastlump;
 
 	// load all sprite sets we are aware of... for normal stuff.
-	for (sprite2 = 0; sprite2 < free_spr2; sprite2++)
+	for (sprite2 = 0; sprite2 < free_vspr2; sprite2++)
 		R_AddSingleSpriteDef(vehiclespr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
 
 	if (vehicle->sprites[0].numframes == 0)
