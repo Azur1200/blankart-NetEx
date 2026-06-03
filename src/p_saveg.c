@@ -2074,7 +2074,7 @@ static void DiffMobj(const mobj_t *mobj, UINT32 diff[])
 	DIFF((statenum_t)(mobj->state-states) != mobj->info->spawnstate, MD_STATE);
 	DIFF(mobj->tics != mobj->state->tics, MD_TICS);
 	DIFF(mobj->sprite != mobj->state->sprite, MD_SPRITE);
-	DIFF(mobj->sprite == SPR_PLAY && mobj->sprite2 != (mobj->state->frame&FF_FRAMEMASK), MD_SPRITE);
+	DIFF((mobj->sprite == SPR_PLAY || mobj->sprite == SPR_VCHL) && mobj->sprite2 != (mobj->state->frame&FF_FRAMEMASK), MD_SPRITE);
 	DIFF(mobj->frame != mobj->state->frame, MD_FRAME);
 	DIFF(mobj->anim_duration != (UINT16)mobj->state->var2, MD_FRAME);
 	DIFF(mobj->eflags, MD_EFLAGS);
@@ -2307,7 +2307,7 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 	SYNCDEF(MD_STATE, mobj->state, &states[mobj->info->spawnstate]);
 	SYNCDEF(MD_TICS, mobj->tics, mobj->state->tics);
 	SYNCDEF(MD_SPRITE, mobj->sprite, mobj->state->sprite);
-	if (mobj->sprite == SPR_PLAY)
+	if (mobj->sprite == SPR_PLAY || mobj->sprite == SPR_VCHL)
 		SYNCDEF(MD_SPRITE, mobj->sprite2, mobj->state->frame & FF_FRAMEMASK);
 	SYNCDEF(MD_FRAME, mobj->frame, mobj->state->frame);
 	SYNCDEF(MD_FRAME, mobj->anim_duration, (UINT16)mobj->state->var2);

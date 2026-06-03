@@ -2301,6 +2301,69 @@ static void R_ProjectSprite(mobj_t *thing)
 			frame = thing->frame&FF_FRAMEMASK;
 		}
 	}
+	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
+	{
+		if (thing->vehicle == NULL)
+		{
+			// this is super ugly and bad c'est d'la marde estie
+			switch (frame)
+			{
+				case SPR2_VDED:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					frame = 1;
+					break;
+				case SPR2_VTYR:
+					sprdef = &sprites[SPR_TIRE];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_TIRE];
+		#endif
+					frame = 1;
+					break;
+				default:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					frame = 0;
+					break;
+			}
+
+			if (frame >= sprdef->numframes)
+			{
+				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid sprite frame %s/%s for SPR_KART\n"),
+					sizeu1(frame), sizeu2(sprdef->numframes));
+				if (thing->sprite == thing->state->sprite && thing->frame == thing->state->frame)
+				{
+					thing->state->sprite = states[S_UNKNOWN].sprite;
+					thing->state->frame = states[S_UNKNOWN].frame;
+				}
+				thing->sprite = states[S_UNKNOWN].sprite;
+				thing->frame = states[S_UNKNOWN].frame;
+				sprdef = &sprites[thing->sprite];
+				sprinfo = &spriteinfo[thing->sprite];
+				frame = thing->frame&FF_FRAMEMASK;
+			}
+		}
+		else
+		{
+			sprdef = &thing->vehicle->sprites[thing->sprite2];
+			sprinfo = &spriteinfo[SPR_VCHL];
+
+			if (frame >= sprdef->numframes) {
+				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), vehiclespr2names[(thing->sprite2 & ~FF_SPR2SUPER)], sizeu5(frame));
+				thing->sprite = states[S_UNKNOWN].sprite;
+				thing->frame = states[S_UNKNOWN].frame;
+				sprdef = &sprites[thing->sprite];
+	#ifdef ROTSPRITE
+				sprinfo = &spriteinfo[thing->sprite];
+	#endif
+				frame = thing->frame&FF_FRAMEMASK;
+			}
+		}
+	}
 	else
 	{
 		sprdef = &sprites[thing->sprite];

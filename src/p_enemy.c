@@ -12076,6 +12076,7 @@ void A_KartGibs(void *thing)
 	if (LUA_CallAction(A_KARTGIBS, actor))
 		return;
 
+	//todo: different counts defined in soc
 	for (i = 0; i < 4; i++, tireangle += ANGLE_45)
 	{
 		if (i == 2) tireangle += ANGLE_90;
@@ -12083,6 +12084,7 @@ void A_KartGibs(void *thing)
 		mobj_t *tire = P_SpawnMobjFromMobj(actor, 0, 0, 0, MT_KART_TIRE);
 		tire->fuse = 3*TICRATE;
 		tire->angle = tireangle;
+		tire->vehicle = actor->vehicle;
 		if (i == 0 || i == 3)
 			P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
 		P_InstaThrust(tire, tireangle, 3 * tire->scale);

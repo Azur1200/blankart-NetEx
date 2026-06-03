@@ -1702,6 +1702,42 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		sprinfo = &spriteinfo[SPR_ITEM];
 #endif
 	}
+	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
+	{
+		if (thing->vehicle == NULL)
+		{
+			// this is super ugly and bad c'est d'la marde estie
+			switch (rot)
+			{
+				case SPR2_VDED:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					thing->frame = 1;
+					break;
+				case SPR2_VTYR:
+					sprdef = &sprites[SPR_TIRE];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_TIRE];
+		#endif
+					thing->frame = 1;
+					break;
+				default:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					thing->frame = 0;
+					break;
+			}
+		}
+		else
+		{
+			sprdef = &thing->vehicle->sprites[thing->sprite2];
+			sprinfo = &spriteinfo[SPR_VCHL];
+		}
+	}
 	else
 	{
 		sprdef = &sprites[thing->sprite];

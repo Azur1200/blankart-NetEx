@@ -1636,6 +1636,7 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, UINT8 damaget
 
 			if (kart && !P_MobjWasRemoved(kart))
 			{
+				kart->vehicle = target->vehicle;
 				kart->angle = target->angle;
 				kart->color = target->color;
 				kart->extravalue1 = target->player->kartweight;

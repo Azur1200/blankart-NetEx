@@ -9,6 +9,7 @@ _(THOK) // Thok! mobj
 _(PLAY)
 _(KART)
 _(TIRE)
+_(VCHL) // Separate vehicle (above two are used as fallbacks)
 
 // Enemies
 _(POSS) // Crawla (Blue)
