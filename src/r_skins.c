@@ -76,39 +76,22 @@ kartvoiceinfo_t localvoicedata[MAXSPLITSCREENPLAYERS] = {
 
 UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 {
-	UINT8 super = 0, i = 0;
+	UINT8 i = 0;
 
 	(void)player;
 
 	if (!skin)
 		return 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 
 	while (!skin->sprites[spr2].numframes
 		&& spr2 != SPR2_STIN
 		&& ++i < 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
-
-		switch(spr2)
-		{
-			// Normal special cases.
-			// (none in kart)
-
-			// Use the handy list, that's what it's there for!
-			default:
-				spr2 = spr2defaults[spr2];
-				break;
-		}
-
-		spr2 |= super;
+		// Use the handy list, that's what it's there for!
+		spr2 = spr2defaults[spr2];
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -119,26 +102,19 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 
 UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 {
-	UINT8 super = 0, i = 0, maskedspr2 = (spr2 & ~FF_SPR2SUPER);
+	UINT8 i = 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 	
 	//start by mapping player sprite to vehicle sprite
-	spr2 = spr2playertovehicle[maskedspr2];
+	spr2 = spr2playertovehicle[spr2];
 
 	while (!spritedefs[spr2].numframes
 		&& spr2 != SPR2_VSTN
 		&& ++i < 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
 		spr2 = spr2vehicledefaults[spr2];
-		spr2 |= super;
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -149,23 +125,16 @@ UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 
 UINT8 P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2)
 {
-	UINT8 super = 0, i = 0;
+	UINT8 i = 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 
 	while (!spritedefs[spr2].numframes
 		&& spr2 != SPR2_STIN
 		&& ++i < 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
 		spr2 = spr2defaults[spr2];
-		spr2 |= super;
 	}
 
 	if (i >= 32) // probably an infinite loop...

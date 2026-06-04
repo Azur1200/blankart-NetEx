@@ -346,8 +346,10 @@ void LoadModelSprite2(model_t *model, modeltype_t modeltype)
 
 		if (!spr2frames)
 			spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES*2, PU_STATIC, NULL);
+#if 0
 		if (super)
 			spr2idx |= FF_SPR2SUPER;
+#endif
 
 		if (framechars[0])
 		{

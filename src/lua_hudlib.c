@@ -510,7 +510,7 @@ static int libd_getSprite2Patch(lua_State *L)
 	UINT8 angle = 0;
 	spritedef_t *sprdef;
 	spriteframe_t *sprframe;
-	boolean super = false; // add FF_SPR2SUPER to sprite2 if true
+	// boolean super = false; // add FF_SPR2SUPER to sprite2 if true
 	HUDONLY
 
 	// get skin first!
@@ -537,11 +537,13 @@ static int libd_getSprite2Patch(lua_State *L)
 	if (lua_isnumber(L, 1)) // sprite number given, e.g. SPR2_STIL
 	{
 		j = lua_tonumber(L, 1);
+#if 0
 		if (j & FF_SPR2SUPER) // e.g. SPR2_STIL|FF_SPR2SUPER
 		{
 			super = true;
 			j &= ~FF_SPR2SUPER; // remove flag so the next check doesn't fail
 		}
+#endif
 		if (j >= free_spr2)
 			return 0;
 	}
@@ -558,6 +560,7 @@ static int libd_getSprite2Patch(lua_State *L)
 	else
 		return 0;
 
+#if 0
 	if (lua_isboolean(L, 2)) // optional boolean for superness
 	{
 		super = lua_toboolean(L, 2); // note: this can override FF_SPR2SUPER from sprite number
@@ -567,6 +570,7 @@ static int libd_getSprite2Patch(lua_State *L)
 
 	if (super)
 		j |= FF_SPR2SUPER;
+#endif
 
 	j = P_GetSkinSprite2(&skins[i], j, NULL); // feed skin and current sprite2 through to change sprite2 used if necessary
 

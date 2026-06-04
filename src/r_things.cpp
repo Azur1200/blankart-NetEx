@@ -2271,7 +2271,7 @@ static void R_ProjectSprite(mobj_t *thing)
 		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
 #endif
 		if (frame >= sprdef->numframes) {
-			CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid skins[\"%s\"].sprites[%sSPR2_%s] frame %s\n"), ((skin_t *)thing->skin)->name, ((thing->sprite2 & FF_SPR2SUPER) ? "FF_SPR2SUPER|": ""), spr2names[(thing->sprite2 & ~FF_SPR2SUPER)], sizeu5(frame));
+			CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid skins[\"%s\"].sprites[SPR2_%s] frame %s\n"), ((skin_t *)thing->skin)->name, spr2names[thing->sprite2], sizeu5(frame));
 			thing->sprite = states[S_UNKNOWN].sprite;
 			thing->frame = states[S_UNKNOWN].frame;
 			sprdef = &sprites[thing->sprite];
@@ -2353,7 +2353,7 @@ static void R_ProjectSprite(mobj_t *thing)
 			sprinfo = &spriteinfo[SPR_VCHL];
 
 			if (frame >= sprdef->numframes) {
-				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), vehiclespr2names[(thing->sprite2 & ~FF_SPR2SUPER)], sizeu5(frame));
+				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), vehiclespr2names[thing->sprite2], sizeu5(frame));
 				thing->sprite = states[S_UNKNOWN].sprite;
 				thing->frame = states[S_UNKNOWN].frame;
 				sprdef = &sprites[thing->sprite];

@@ -1244,20 +1244,13 @@ static UINT8 HWR_GetModelSprite2(md2_t *md2, skin_t *skin, UINT8 spr2, player_t 
 	if (!md2 || !md2->model || !md2->model->spr2frames || !skin)
 		return 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 
 	while (!md2->model->spr2frames[spr2].numframes
 		&& spr2 != SPR2_STIL
 		&& ++i != 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
-
 		switch(spr2)
 		{
 		// Normal special cases.
