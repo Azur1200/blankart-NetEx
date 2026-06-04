@@ -12086,6 +12086,7 @@ void A_KartGibs(void *thing)
 		P_SetMobjState(tire, S_KART_TIRE);
 		tire->fuse = 3*TICRATE;
 		tire->angle = tireangle;
+		tire->extravalue1 = (i % 2) ? 1 : -1;
 		if (i == 0 || i == 3)
 			P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
 		P_InstaThrust(tire, tireangle, 3 * tire->scale);

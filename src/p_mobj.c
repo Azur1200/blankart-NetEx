@@ -7582,6 +7582,9 @@ static void P_MobjSceneryThink(mobj_t *mobj)
 		}
 
 		goto dofuse;
+	case MT_KART_TIRE:
+		mobj->rollangle += ((720 * mobj->extravalue1)/TICRATE)*ANG1;
+		goto dofuse;
 	case MT_SMOLDERING:
 		if (leveltime % 2 == 0)
 		{
