@@ -1737,7 +1737,6 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		}
 		else
 		{
-			CONS_Debug(DBG_PLAYER, "projecting SPRV_%s frame %s\n", sprVnames[thing->sprite2], sizeu5(rot));
 			sprdef = &thing->vehicle->sprites[thing->sprite2];
 			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
 		}

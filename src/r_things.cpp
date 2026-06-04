@@ -2384,7 +2384,7 @@ static void R_ProjectSprite(mobj_t *thing)
 			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
 	#endif
 			if (frame >= sprdef->numframes) {
-				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), sprVnames[thing->sprite2], sizeu5(frame));
+				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPRV_%s] frame %s\n"), sprVnames[thing->sprite2], sizeu5(frame));
 				thing->sprite = states[S_UNKNOWN].sprite;
 				thing->frame = states[S_UNKNOWN].frame;
 				sprdef = &sprites[thing->sprite];
