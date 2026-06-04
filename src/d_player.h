@@ -48,9 +48,17 @@ typedef enum
 // treated as a value in vehicle_t, but as flags in skin_t
 typedef enum
 {
-	VC_KART_SMALL 	= 1,
+	VC_NONE 		= 0,
+
+	VC_KART_SMALL 	= 1<<0,
 	VC_KART_MEDIUM 	= 1<<1,
 	VC_KART_LARGE 	= 1<<2,
+
+	VC_SADD_SMALL 	= 1<<3,
+	VC_SADD_MEDIUM 	= 1<<4,
+	VC_SADD_LARGE 	= 1<<5,
+
+	VC_STAND	 	= 1<<6
 } vehicleclass_t;
 
 // Splits are per-lap in Blankart, but let's keep this as-is.

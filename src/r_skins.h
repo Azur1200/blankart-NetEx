@@ -82,6 +82,7 @@ struct skin_t
 	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the skin
 	UINT16 wadnum;
 	skinflags_t flags;
+	// treated as flags in skins
 	vehicleclass_t vehicleclass;
 
 	char realname[SKINNAMESIZE+1]; // Display name for level completion.
@@ -127,6 +128,7 @@ struct vehicle_t
 {
 	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the vehicle
 	UINT16 wadnum;
+	// treated as a single value in vehicles
 	vehicleclass_t vehicleclass;
 
 	char realname[SKINNAMESIZE+1]; // Display name for level completion.
@@ -139,8 +141,8 @@ struct vehicle_t
 	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table
 
 	// DOES NOT contain super versions
-	spritedef_t sprites[NUMPLAYERSPRITES];
-	spriteinfo_t sprinfo[NUMPLAYERSPRITES];
+	spritedef_t sprites[NUMVEHICLESPRITES];
+	spriteinfo_t sprinfo[NUMVEHICLESPRITES];
 };
 
 enum facepatches {

@@ -683,11 +683,14 @@ static INT32 GetPlayerDefaultSkin(INT32 playernum)
 	return 0;
 }
 
-// we don't care about unlockable vehicles (yet)
+// only allow vehicles that the player skin can fit in
 boolean R_VehicleUsable(INT32 playernum, INT32 vehiclenum)
 {
-	(void)playernum, (void)vehiclenum;
-	return true;
+	player_t *player = &players[playernum];
+	skin_t *skin = &skins[player->skin];
+	vehicle_t *vehicle = &vehicles[vehiclenum];
+
+	return (skin->vehicleclass & vehicle->vehicleclass) == vehicle->vehicleclass;
 }
 
 UINT16 R_VehicleAvailable(const char *name)
@@ -911,10 +914,20 @@ void SetPlayerVehicle(INT32 playernum, const char *vehiclename)
 		return;
 	}
 
-	if (P_IsLocalPlayer(player))
-		CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' not found.\n"), vehiclename);
-	else if (server || IsPlayerAdmin(consoleplayer))
-		CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
+	if (i != UINT16_MAX)
+	{
+		if (P_IsLocalPlayer(player))
+			CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' is not supported by your skin.\n"), vehiclename);
+		else if (server || IsPlayerAdmin(consoleplayer))
+			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' can't be used by their skin\n"), playernum, player_names[playernum], vehiclename);
+	}
+	else
+	{
+		if (P_IsLocalPlayer(player))
+			CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' not found.\n"), vehiclename);
+		else if (server || IsPlayerAdmin(consoleplayer))
+			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
+	}
 
 	SetPlayerVehicleByNum(playernum, 0);
 }
@@ -1420,6 +1433,7 @@ else if (fasticmp(stoken, #field)) \
 	// character type identification
 	FULLPROCESS(flags)
 	FULLPROCESS(followitem)
+	FULLPROCESS(vehicleclass)
 #undef FULLPROCESS
 
 #define GETSKINCOLOR(field) else if (fasticmp(stoken, #field)) \
@@ -1993,7 +2007,24 @@ void R_AddVehicles(UINT16 wadnum)
 			}
 			else if (!stricmp(stoken, "vehicleclass"))
 			{
-				//??
+				//todo: make this use the constant enum directly(?)
+				static const char *vcname[] = {
+					"VC_KART_SMALL",
+					"VC_KART_MEDIUM",
+					"VC_KART_LARGE",
+					"VC_SADD_SMALL",
+					"VC_SADD_MEDIUM",
+					"VC_SADD_LARGE",
+					"VC_STAND",
+				};
+
+				for (int i = 0; i < 7; i++)
+				{
+					if (fasticmp(vcname[i], value)) {
+						vehicle->vehicleclass = 1<<i;
+						break;
+					}
+				}
 			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);
