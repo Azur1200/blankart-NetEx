@@ -140,6 +140,7 @@ struct vehicle_t
 
 	// DOES NOT contain super versions
 	spritedef_t sprites[NUMPLAYERSPRITES];
+	spriteinfo_t sprinfo[NUMPLAYERSPRITES];
 };
 
 enum facepatches {
@@ -198,8 +199,10 @@ void R_ApplySkinOnly(mobj_t *mo, skin_t *skin);
 void R_AddVehicles(UINT16 wadnum);
 
 UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player);
-UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2);
+UINT8 P_GetVehicleSprite2(vehicle_t *vehicle, UINT8 spr2);
+UINT8 P_GetVehicleSprite2FromPlayer(vehicle_t *vehicle, UINT8 spr2);
 UINT8 P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2);
+UINT8 P_GetVehicleSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2);
 UINT8 P_KartFrameToSprite2(skin_t *skin, UINT8 inframe, UINT8 *outframe);
 
 INT32 R_FindIDForVoice(skin_t *skin, const char *voicename);

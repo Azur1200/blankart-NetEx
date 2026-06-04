@@ -33,6 +33,7 @@ extern "C" {
 
 void R_AddKartFaces(skin_t *skin);
 void R_AddKartItemSprites(kartitem_t *item);
+void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128]);
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128]);
 boolean R_AddSingleSpriteDef(const char *sprname, spritedef_t *spritedef, UINT16 wadnum, UINT16 startlump, UINT16 endlump);
 

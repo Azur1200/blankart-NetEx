@@ -100,7 +100,7 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 	return spr2;
 }
 
-UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
+UINT8 P_GetVehicleSprite2FromPlayer(vehicle_t *vehicle, UINT8 spr2)
 {
 	UINT8 i = 0;
 
@@ -110,7 +110,20 @@ UINT8 P_GetVehicleSprite2(spritedef_t spritedefs[128], UINT8 spr2)
 	//start by mapping player sprite to vehicle sprite
 	spr2 = spr2playertovehicle[spr2];
 
-	while (!spritedefs[spr2].numframes
+	return P_GetVehicleSprite2(vehicle, spr2);
+}
+
+UINT8 P_GetVehicleSprite2(vehicle_t *vehicle, UINT8 spr2)
+{
+	UINT8 i = 0;
+
+	if (!vehicle)
+		return 0;
+
+	if ((vehiclesprite_t)(spr2) >= free_vspr2)
+		return 0;
+
+	while (!vehicle->sprites[spr2].numframes
 		&& spr2 != SPR2_VSTN
 		&& ++i < 32) // recursion limiter
 	{
@@ -135,6 +148,26 @@ UINT8 P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2)
 		&& ++i < 32) // recursion limiter
 	{
 		spr2 = spr2defaults[spr2];
+	}
+
+	if (i >= 32) // probably an infinite loop...
+		return 0;
+
+	return spr2;
+}
+
+UINT8 P_GetVehicleSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2)
+{
+	UINT8 i = 0;
+
+	if ((vehiclesprite_t)(spr2) >= free_vspr2)
+		return 0;
+
+	while (!spritedefs[spr2].numframes
+		&& spr2 != SPR2_VSTN
+		&& ++i < 32) // recursion limiter
+	{
+		spr2 = spr2vehicledefaults[spr2];
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -1145,7 +1178,7 @@ static void R_LoadSkinSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, ski
 		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
 
 	if (skin->flags & SF_COMPOSITE)
-		R_GenerateVehicleSprites(skin->sprites);
+		R_GenerateCompositePlayerSprites(skin->sprites);
 }
 #undef NUMKARTFRAMES
 

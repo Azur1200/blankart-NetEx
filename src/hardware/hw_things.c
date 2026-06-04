@@ -1693,7 +1693,10 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
 #endif
 		if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
-			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
+		{
+			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
+			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[rot];
+		}
 	}
 	else if (thing->sprite == SPR_ITEM)
 	{
@@ -1704,7 +1707,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	}
 	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
 	{
-		if (thing->vehicle == NULL)
+		if (!thing->vehicle)
 		{
 			// this is super ugly and bad c'est d'la marde estie
 			switch (rot)
@@ -1734,8 +1737,9 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		}
 		else
 		{
+			CONS_Debug(DBG_PLAYER, "projecting SPR2_%s frame %s\n", vehiclespr2names[thing->sprite2], sizeu5(rot));
 			sprdef = &thing->vehicle->sprites[thing->sprite2];
-			sprinfo = &spriteinfo[SPR_VCHL];
+			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
 		}
 	}
 	else

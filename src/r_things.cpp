@@ -370,7 +370,7 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 	dst->numframes++;
 }
 
-void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
+void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128])
 {
 #define COPY(spr2, count) { UINT8 src2 = P_GetPlayerSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
 	COPY(SPR2_STIN, 2)
@@ -406,6 +406,32 @@ void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 	COPY(SPR2_DRRI, 4)
 
 	COPY(SPR2_SPIN, 1)
+}
+
+void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
+{
+#define VCOPY(spr2, count) { UINT8 src2 = P_GetVehicleSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+	VCOPY(SPR2_VSTN, 2)
+	VCOPY(SPR2_VSTL, 2)
+	VCOPY(SPR2_VSTR, 2)
+
+	VCOPY(SPR2_VSLN, 2)
+	VCOPY(SPR2_VSLL, 2)
+	VCOPY(SPR2_VSLR, 2)
+	
+	VCOPY(SPR2_VFSN, 2)
+	VCOPY(SPR2_VFSL, 2)
+	VCOPY(SPR2_VFSR, 2)
+	
+	VCOPY(SPR2_VDLN, 2)
+	VCOPY(SPR2_VDLO, 2)
+	VCOPY(SPR2_VDLI, 4)
+
+	VCOPY(SPR2_VDRN, 2)
+	VCOPY(SPR2_VDRO, 2)
+	VCOPY(SPR2_VDRI, 4)
+
+	VCOPY(SPR2_VDMG, 1)
 }
 
 // Install a single sprite, given its identifying name (4 chars)
@@ -2282,7 +2308,8 @@ static void R_ProjectSprite(mobj_t *thing)
 		}
 		else if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
 		{
-			vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
+			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
+			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[frame];
 		}
 	}
 	else if (thing->sprite == SPR_ITEM)
@@ -2303,7 +2330,7 @@ static void R_ProjectSprite(mobj_t *thing)
 	}
 	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
 	{
-		if (thing->vehicle == NULL)
+		if (!thing->vehicle)
 		{
 			// this is super ugly and bad c'est d'la marde estie
 			switch (frame)
@@ -2350,8 +2377,9 @@ static void R_ProjectSprite(mobj_t *thing)
 		else
 		{
 			sprdef = &thing->vehicle->sprites[thing->sprite2];
-			sprinfo = &spriteinfo[SPR_VCHL];
-
+	#ifdef ROTSPRITE
+			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
+	#endif
 			if (frame >= sprdef->numframes) {
 				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), vehiclespr2names[thing->sprite2], sizeu5(frame));
 				thing->sprite = states[S_UNKNOWN].sprite;

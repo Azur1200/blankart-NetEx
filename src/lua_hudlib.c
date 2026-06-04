@@ -455,6 +455,9 @@ static int libd_getSpritePatch(lua_State *L)
 	if (i == SPR_PLAY) // Use getSprite2Patch instead!
 		return 0;
 
+	if (i == SPR_VCHL) // Use getSprite2Patch instead!
+		return 0;
+
 	if (i == SPR_ITEM) // Use... uhhhhh...
 		return 0;
 
