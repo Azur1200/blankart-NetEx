@@ -12082,9 +12082,10 @@ void A_KartGibs(void *thing)
 		if (i == 2) tireangle += ANGLE_90;
 
 		mobj_t *tire = P_SpawnMobjFromMobj(actor, 0, 0, 0, MT_KART_TIRE);
+		tire->vehicle = actor->vehicle;
+		P_SetMobjState(tire, S_KART_TIRE);
 		tire->fuse = 3*TICRATE;
 		tire->angle = tireangle;
-		tire->vehicle = actor->vehicle;
 		if (i == 0 || i == 3)
 			P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
 		P_InstaThrust(tire, tireangle, 3 * tire->scale);
