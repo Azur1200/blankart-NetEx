@@ -411,27 +411,30 @@ void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128])
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 {
 #define VCOPY(spr2, count) { UINT8 src2 = P_GetVehicleSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
-	VCOPY(SPR2_VSTN, 2)
-	VCOPY(SPR2_VSTL, 2)
-	VCOPY(SPR2_VSTR, 2)
+	VCOPY(SPRV_VSTN, 2)
+	VCOPY(SPRV_VSTL, 2)
+	VCOPY(SPRV_VSTR, 2)
 
-	VCOPY(SPR2_VSLN, 2)
-	VCOPY(SPR2_VSLL, 2)
-	VCOPY(SPR2_VSLR, 2)
+	VCOPY(SPRV_VSLN, 2)
+	VCOPY(SPRV_VSLL, 2)
+	VCOPY(SPRV_VSLR, 2)
 	
-	VCOPY(SPR2_VFSN, 2)
-	VCOPY(SPR2_VFSL, 2)
-	VCOPY(SPR2_VFSR, 2)
+	VCOPY(SPRV_VFSN, 2)
+	VCOPY(SPRV_VFSL, 2)
+	VCOPY(SPRV_VFSR, 2)
 	
-	VCOPY(SPR2_VDLN, 2)
-	VCOPY(SPR2_VDLO, 2)
-	VCOPY(SPR2_VDLI, 4)
+	VCOPY(SPRV_VDLN, 2)
+	VCOPY(SPRV_VDLO, 2)
+	VCOPY(SPRV_VDLI, 4)
 
-	VCOPY(SPR2_VDRN, 2)
-	VCOPY(SPR2_VDRO, 2)
-	VCOPY(SPR2_VDRI, 4)
+	VCOPY(SPRV_VDRN, 2)
+	VCOPY(SPRV_VDRO, 2)
+	VCOPY(SPRV_VDRI, 4)
 
-	VCOPY(SPR2_VDMG, 1)
+	VCOPY(SPRV_VDMG, 1)
+
+	VCOPY(SPRV_VDED, 1)
+	VCOPY(SPRV_VTYR, 1)
 }
 
 // Install a single sprite, given its identifying name (4 chars)
@@ -2335,14 +2338,14 @@ static void R_ProjectSprite(mobj_t *thing)
 			// this is super ugly and bad c'est d'la marde estie
 			switch (frame)
 			{
-				case SPR2_VDED:
+				case SPRV_VDED:
 					sprdef = &sprites[SPR_KART];
 		#ifdef ROTSPRITE
 					sprinfo = &spriteinfo[SPR_KART];
 		#endif
 					frame = 1;
 					break;
-				case SPR2_VTYR:
+				case SPRV_VTYR:
 					sprdef = &sprites[SPR_TIRE];
 		#ifdef ROTSPRITE
 					sprinfo = &spriteinfo[SPR_TIRE];
@@ -2381,7 +2384,7 @@ static void R_ProjectSprite(mobj_t *thing)
 			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
 	#endif
 			if (frame >= sprdef->numframes) {
-				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), vehiclespr2names[thing->sprite2], sizeu5(frame));
+				CONS_Alert(CONS_ERROR, M_GetText("R_ProjectSprite: invalid vehicle->sprites[SPR2_%s] frame %s\n"), sprVnames[thing->sprite2], sizeu5(frame));
 				thing->sprite = states[S_UNKNOWN].sprite;
 				thing->frame = states[S_UNKNOWN].frame;
 				sprdef = &sprites[thing->sprite];

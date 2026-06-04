@@ -120,14 +120,14 @@ UINT8 P_GetVehicleSprite2(vehicle_t *vehicle, UINT8 spr2)
 	if (!vehicle)
 		return 0;
 
-	if ((vehiclesprite_t)(spr2) >= free_vspr2)
+	if ((vehiclesprite_t)(spr2) >= free_sprV)
 		return 0;
 
 	while (!vehicle->sprites[spr2].numframes
-		&& spr2 != SPR2_VSTN
+		&& spr2 != SPRV_VSTN
 		&& ++i < 32) // recursion limiter
 	{
-		spr2 = spr2vehicledefaults[spr2];
+		spr2 = sprVdefaults[spr2];
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -160,14 +160,14 @@ UINT8 P_GetVehicleSprite2Direct(spritedef_t spritedefs[128], UINT8 spr2)
 {
 	UINT8 i = 0;
 
-	if ((vehiclesprite_t)(spr2) >= free_vspr2)
+	if ((vehiclesprite_t)(spr2) >= free_sprV)
 		return 0;
 
 	while (!spritedefs[spr2].numframes
-		&& spr2 != SPR2_VSTN
+		&& spr2 != SPRV_VSTN
 		&& ++i < 32) // recursion limiter
 	{
-		spr2 = spr2vehicledefaults[spr2];
+		spr2 = sprVdefaults[spr2];
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -1185,7 +1185,7 @@ static void R_LoadSkinSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, ski
 static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, vehicle_t *vehicle)
 {
 	UINT16 newlastlump;
-	UINT8 sprite2;
+	UINT8 spriteV;
 
 	*lump += 1; // start after S_SKIN
 	*lastlump = W_CheckNumForNamePwad("S_END",wadnum,*lump); // stop at S_END
@@ -1201,11 +1201,11 @@ static void R_LoadVehicleSprites(UINT16 wadnum, UINT16 *lump, UINT16 *lastlump, 
 	if (newlastlump < *lastlump) *lastlump = newlastlump;
 
 	// load all sprite sets we are aware of... for normal stuff.
-	for (sprite2 = 0; sprite2 < free_vspr2; sprite2++)
-		R_AddSingleSpriteDef(vehiclespr2names[sprite2], &vehicle->sprites[sprite2], wadnum, *lump, *lastlump);
+	for (spriteV = 0; spriteV < free_sprV; spriteV++)
+		R_AddSingleSpriteDef(sprVnames[spriteV], &vehicle->sprites[spriteV], wadnum, *lump, *lastlump);
 
 	if (vehicle->sprites[0].numframes == 0)
-		return;//I_Error("R_LoadVehicleSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+		return;//I_Error("R_LoadVehicleSprites: no frames found for sprite SPRV_%s\n", sprVnames[0]);
 
 	R_GenerateVehicleSprites(vehicle->sprites);
 }

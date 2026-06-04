@@ -1712,14 +1712,14 @@ static void HWR_ProjectSprite(mobj_t *thing)
 			// this is super ugly and bad c'est d'la marde estie
 			switch (rot)
 			{
-				case SPR2_VDED:
+				case SPRV_VDED:
 					sprdef = &sprites[SPR_KART];
 		#ifdef ROTSPRITE
 					sprinfo = &spriteinfo[SPR_KART];
 		#endif
 					thing->frame = 1;
 					break;
-				case SPR2_VTYR:
+				case SPRV_VTYR:
 					sprdef = &sprites[SPR_TIRE];
 		#ifdef ROTSPRITE
 					sprinfo = &spriteinfo[SPR_TIRE];
@@ -1737,7 +1737,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		}
 		else
 		{
-			CONS_Debug(DBG_PLAYER, "projecting SPR2_%s frame %s\n", vehiclespr2names[thing->sprite2], sizeu5(rot));
+			CONS_Debug(DBG_PLAYER, "projecting SPR2_%s frame %s\n", sprVnames[thing->sprite2], sizeu5(rot));
 			sprdef = &thing->vehicle->sprites[thing->sprite2];
 			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
 		}

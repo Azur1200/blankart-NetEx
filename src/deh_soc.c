@@ -530,6 +530,49 @@ void readsprite2(MYFILE *f, INT32 num)
 	Z_Free(s);
 }
 
+void readspriteV(MYFILE *f, INT32 num)
+{
+	char *s = Z_Malloc(MAXLINELEN, PU_STATIC, NULL);
+	char *word, *word2;
+	char *tmp;
+
+	do
+	{
+		if (myfgets(s, MAXLINELEN, f))
+		{
+			if (s[0] == '\n')
+				break;
+
+			tmp = strchr(s, '#');
+			if (tmp)
+				*tmp = '\0';
+			if (s == tmp)
+				continue; // Skip comment lines, but don't break.
+
+			word = strtok(s, " ");
+			if (word)
+				strupr(word);
+			else
+				break;
+
+			word2 = strtok(NULL, " = ");
+			if (word2)
+				strupr(word2);
+			else
+				break;
+			if (word2[strlen(word2)-1] == '\n')
+				word2[strlen(word2)-1] = '\0';
+
+			if (fastcmp(word, "DEFAULT"))
+				sprVdefaults[num] = get_number(word2);
+			else
+				deh_warning("SpriteV %s: unknown word '%s'", sprVnames[num], word);
+		}
+	} while (!myfeof(f)); // finish when the line is empty
+
+	Z_Free(s);
+}
+
 // copypasted from readPlayer :]
 void readgametype(MYFILE *f, char *gtname)
 {
@@ -4656,6 +4699,20 @@ playersprite_t get_sprite2(const char *word)
 			return i;
 	deh_warning("Couldn't find sprite named 'SPR2_%s'",word);
 	return SPR2_STIN;
+}
+
+vehiclesprite_t get_spriteV(const char *word)
+{ // Returns the value of SPRV_ enumerations
+	vehiclesprite_t i;
+	if (*word >= '0' && *word <= '9')
+		return atoi(word);
+	if (fastncmp("SPRV_",word,5))
+		word += 5; // take off the SPRV_
+	for (i = 0; i < NUMVEHICLESPRITES; i++)
+		if (!spr2names[i][4] && memcmp(word,sprVnames[i],4)==0)
+			return i;
+	deh_warning("Couldn't find sprite named 'SPRV_%s'",word);
+	return SPRV_VSTN;
 }
 
 sfxenum_t get_sfx(const char *word)
