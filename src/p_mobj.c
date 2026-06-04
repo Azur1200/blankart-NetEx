@@ -472,51 +472,83 @@ boolean P_SetMobjState(mobj_t *mobj, statenum_t state)
 		mobj->state = st;
 		mobj->tics = st->tics;
 
-		// sprite2 animations
-		if (st->sprite == SPR_PLAY || st->sprite == SPR_VCHL)
+		// Player animations
+		if (st->sprite == SPR_PLAY)
 		{
+			skin_t *skin = ((skin_t *)mobj->skin);
 			UINT16 frame = (mobj->frame & FF_FRAMEMASK)+1;
 			UINT8 numframes, spr2;
 
-			if (st->sprite == SPR_PLAY)
+			if (skin)
 			{
-				skin_t *skin = ((skin_t *)mobj->skin);
-				if (skin)
-				{
-					spr2 = P_GetSkinSprite2(skin, st->frame & FF_FRAMEMASK, mobj->player);
-					numframes = skin->sprites[spr2].numframes;
-				}
-				else
-				{
-					spr2 = 0;
-					frame = 0;
-					numframes = 0;
-				}
-			}
-			else if (st->sprite == SPR_VCHL)
-			{
-				vehicle_t *vehicle = mobj->vehicle;
-				if (vehicle)
-				{
-					spr2 = P_GetVehicleSprite2(vehicle, st->frame & FF_FRAMEMASK);
-					numframes = vehicle->sprites[spr2].numframes;
-				}
-				else
-				{
-					spr2 = 0;
-					frame = 0;
-					numframes = 0;
-				}
+				spr2 = P_GetSkinSprite2(skin, st->frame & FF_FRAMEMASK, mobj->player);
+				numframes = skin->sprites[spr2].numframes;
 			}
 			else
 			{
-				mobj->sprite = SPR_PLAY;
 				spr2 = 0;
 				frame = 0;
 				numframes = 0;
 			}
 
-			if (mobj->sprite2 != spr2)
+			if (mobj->sprite != SPR_PLAY)
+			{
+				mobj->sprite = SPR_PLAY;
+				frame = 0;
+			}
+			else if (mobj->sprite2 != spr2)
+			{
+				if ((st->frame & FF_SPR2MIDSTART) && numframes && P_RandomChance(FRACUNIT/2))
+					frame = numframes/2;
+				else
+					frame = 0;
+			}
+
+			if (frame >= numframes)
+			{
+				if (st->frame & FF_SPR2ENDSTATE) // no frame advancement
+				{
+					if (st->var1 == mobj->state-states)
+						frame--;
+					else
+					{
+						if (mobj->frame & FF_FRAMEMASK)
+							mobj->frame--;
+						return P_SetMobjState(mobj, st->var1);
+					}
+				}
+				else
+					frame = 0;
+			}
+
+			mobj->sprite2 = spr2;
+			mobj->frame = frame|(st->frame&~FF_FRAMEMASK);
+		}
+		// Vehicle animations
+		else if (st->sprite == SPR_VCHL)
+		{
+			vehicle_t *vehicle = mobj->vehicle;
+			UINT16 frame = (mobj->frame & FF_FRAMEMASK)+1;
+			UINT8 numframes, spr2;
+
+			if (vehicle)
+			{
+				spr2 = P_GetVehicleSprite2(vehicle, st->frame & FF_FRAMEMASK);
+				numframes = vehicle->sprites[spr2].numframes;
+			}
+			else
+			{
+				spr2 = 0;
+				frame = 0;
+				numframes = 0;
+			}
+
+			if (mobj->sprite != SPR_VCHL)
+			{
+				mobj->sprite = SPR_VCHL;
+				frame = 0;
+			}
+			else if (mobj->sprite2 != spr2)
 			{
 				if ((st->frame & FF_SPR2MIDSTART) && numframes && P_RandomChance(FRACUNIT/2))
 					frame = numframes/2;
