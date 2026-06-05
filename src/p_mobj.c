@@ -303,6 +303,7 @@ boolean P_SetPlayerMobjState(mobj_t *mobj, statenum_t state)
 			break;
 		case S_KART_SPINOUT:
 		case S_KART_DEAD:
+		case S_KART_DNF:
 			player->panim = PA_HURT;
 			break;
 		default:

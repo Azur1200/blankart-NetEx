@@ -3748,6 +3748,11 @@ void P_DoTimeOver(player_t *player)
 	{
 		S_StopSound(player->mo);
 		P_DamageMobj(player->mo, NULL, NULL, 1, DMG_TIMEOVER);
+		
+		if ((!P_MobjWasRemoved(player->mo)) && !(skins[player->skin].flags & SF_OLDDEATH))
+		{
+			P_SetMobjState(player->mo, player->mo->info->xdeathstate);
+		}
 	}
 
 	P_EndingMusic(player);

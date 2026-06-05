@@ -82,6 +82,7 @@ playersprite_t spr2defaults[NUMPLAYERSPRITES] = {
 
 	0, // SPR2_SPIN
 	0, // SPR2_DEAD
+	SPR2_DEAD, // SPR2__DNF
 
 	0, // SPR2_SIGN
 	0, // SPR2_XTRA

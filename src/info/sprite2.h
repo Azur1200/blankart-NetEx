@@ -18,6 +18,7 @@ _(DRRN) _(DRRO) _(DRRI) // Drifting right
 
 _(SPIN) // Spinout
 _(DEAD) // Dead
+_(_DNF) // DNF
 
 _(SIGN) // Finish signpost
 _(XTRA) // Three Faces of Darkness

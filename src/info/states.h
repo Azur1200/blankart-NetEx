@@ -43,6 +43,7 @@ _(KART_DRIFT_R_OUT)
 _(KART_DRIFT_R_IN)
 _(KART_SPINOUT)
 _(KART_DEAD)
+_(KART_DNF)
 _(KART_SIGN)
 
 // technically the player goes here but it's an infinite tic state
