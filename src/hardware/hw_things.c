@@ -1986,7 +1986,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		spriteyscale = 1.0;
 	}
 
-	fixed_t thingyoffset = FixedDiv(interp.spriteyoffset, highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + (rotoffset.y * visoffymul);
+	fixed_t thingyoffset = (FixedDiv(interp.spriteyoffset, highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + ((affinesprite) ? 0 : (rotoffset.y * visoffymul)));
 
 	if (thing->renderflags & RF_ABSOLUTEOFFSETS)
 	{
