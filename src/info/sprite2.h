@@ -23,15 +23,15 @@ _(DEAD) // Dead
 // Sadd.
 _(BSTN) _(BSTL) _(BSTR) // Still
 _(BTGL) _(BTGR) // Still (glance back)
-_(BTLL) _(BTLR) // Still (look back)
+_(BTBL) _(BTBR) // Still (look back)
 
 _(BSLN) _(BSLL) _(BSLR) // Slow driving
 _(BSGL) _(BSGR) // Slow (glance back)
-_(BSLL) _(BSLR) // Slow (look back)
+_(BSBL) _(BSBR) // Slow (look back)
 
 _(BFSN) _(BFSL) _(BFSR) // Fast driving
 _(BFGL) _(BFGR) // Fast (glance back)
-_(BFLL) _(BFLR) // Fast (look back)
+_(BFBL) _(BFBR) // Fast (look back)
 
 _(BDLN) _(BDLO) _(BDLI) // Drifting left
 _(BDRN) _(BDRO) _(BDRI) // Drifting right
@@ -42,15 +42,15 @@ _(BDED) // Dead
 // Stand
 _(RSTN) _(RSTL) _(RSTR) // Still
 _(RTGL) _(RTGR) // Still (glance back)
-_(RTLL) _(RTLR) // Still (look back)
+_(RTBL) _(RTBR) // Still (look back)
 
 _(RSLN) _(RSLL) _(RSLR) // Slow driving
 _(RSGL) _(RSGR) // Slow (glance back)
-_(RSLL) _(RSLR) // Slow (look back)
+_(RSBL) _(RSBR) // Slow (look back)
 
 _(RFSN) _(RFSL) _(RFSR) // Fast driving
 _(RFGL) _(RFGR) // Fast (glance back)
-_(RFLL) _(RFLR) // Fast (look back)
+_(RFBL) _(RFBR) // Fast (look back)
 
 _(RDLN) _(RDLO) _(RDLI) // Drifting left
 _(RDRN) _(RDRO) _(RDRI) // Drifting right

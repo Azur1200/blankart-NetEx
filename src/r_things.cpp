@@ -2219,6 +2219,7 @@ static void R_ProjectSprite(mobj_t *thing)
 #endif
 
 	spriteframe_t *vehicle = nullptr;
+	INT32 vehicleoffset = 0;
 
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
@@ -2313,6 +2314,7 @@ static void R_ProjectSprite(mobj_t *thing)
 		{
 			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
 			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[frame];
+			vehicleoffset = thing->vehicle->heightoffset;
 		}
 	}
 	else if (thing->sprite == SPR_ITEM)
@@ -2513,7 +2515,7 @@ static void R_ProjectSprite(mobj_t *thing)
 			rollangle = R_GetRollAngle(spriterotangle);
 		}
 
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle);
+		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle, vehicleoffset);
 
 		if (rotsprite != NULL)
 		{

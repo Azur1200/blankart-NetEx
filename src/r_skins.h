@@ -137,6 +137,9 @@ struct vehicle_t
 	// Definable color translation table
 	UINT8 starttranscolor;
 
+	// vertical offset of the driver in this vehicle
+	INT32 heightoffset;
+
 	// specific sounds per skin
 	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table
 

@@ -102,8 +102,6 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 
 UINT8 P_GetVehicleSprite2FromPlayer(vehicle_t *vehicle, UINT8 spr2)
 {
-	UINT8 i = 0;
-
 	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 	
@@ -2025,6 +2023,10 @@ void R_AddVehicles(UINT16 wadnum)
 						break;
 					}
 				}
+			}
+			else if (!stricmp(stoken, "heightoffset"))
+			{
+				vehicle->heightoffset = atoi(value);
 			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);

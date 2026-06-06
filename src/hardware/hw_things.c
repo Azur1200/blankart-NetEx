@@ -1563,6 +1563,7 @@ void HWR_AddPrecipitationSprites(void)
 static void HWR_ProjectSprite(mobj_t *thing)
 {
 	gl_vissprite_t *vis;
+	patch_t *patch;
 	float tr_x, tr_y;
 	float tz;
 	float tracertz = 0.0f;
@@ -1614,6 +1615,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 	// Vehicles
 	spriteframe_t *vehicle = NULL;
+	INT32 vehicleoffset = 0;
 
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
@@ -1696,6 +1698,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		{
 			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
 			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[rot];
+			vehicleoffset = thing->vehicle->heightoffset;
 		}
 	}
 	else if (thing->sprite == SPR_ITEM)
@@ -1832,6 +1835,9 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	spr_topoffset = spritecachedinfo[lumpoff].topoffset;
 
 	float base_topoffs = FIXED_TO_FLOAT(spr_topoffset);
+	//Fab: lumppat is the lump number of the patch to use, this is different
+	//     than lumpid for sprites-in-pwad : the graphics are patched
+	patch = (patch_t *)(W_CachePatchNum(sprframe->lumppat[rot], PU_SPRITE));
 
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
@@ -1861,10 +1867,11 @@ static void HWR_ProjectSprite(mobj_t *thing)
 			}
 		}
 
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle);
+		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, sprinfo, rollangle, vehicle, vehicleoffset);
 
 		if (rotsprite != NULL)
 		{
+			patch = rotsprite;
 			spr_width = rotsprite->width << FRACBITS;
 			spr_height = rotsprite->height << FRACBITS;
 			spr_offset = rotsprite->leftoffset << FRACBITS;
@@ -1948,7 +1955,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		if (vflip)
 		{
 			// Flip the upper offset, and use *that* as the pivot
-			y_piv = spr_height - y_piv;
+			y_piv = (patch->height * FRACUNIT) - y_piv;
 		}
 
 		fixed_t sa = FSIN(angle), ca = FCOS(angle);
@@ -1972,15 +1979,20 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		affine_transform.ox = affine_pivot.x - rolloffs_x;
 		affine_transform.oy = y_piv - rolloffs_y;
 
+		affine_pivotoffsetdiff.x *= FIXED_TO_FLOAT(affine_scale.x);
+		affine_pivotoffsetdiff.y *= FIXED_TO_FLOAT(affine_scale.y);
+		
 		spritexscale = 1.0;
 		spriteyscale = 1.0;
 	}
+
+	fixed_t thingyoffset = (FixedDiv(interp.spriteyoffset, highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + ((affinesprite) ? 0 : (rotoffset.y * visoffymul)));
 
 	if (thing->renderflags & RF_ABSOLUTEOFFSETS)
 	{
 		spr_offset = FixedDiv(interp.spritexoffset,highresscale);
 #ifdef ROTSPRITE
-		spr_topoffset = (FixedDiv(interp.spriteyoffset,highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + (rotoffset.y * visoffymul));
+		spr_topoffset = thingyoffset;
 #else
 		spr_topoffset = FixedDiv(interp.spriteyoffset,highresscale);
 #endif
@@ -1994,10 +2006,14 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 		spr_offset += FixedDiv(interp.spritexoffset,highresscale) * flipoffset;
 #ifdef ROTSPRITE
-		spr_topoffset += (FixedDiv(interp.spriteyoffset,highresscale) + FixedDiv((visoffs.y * visoffymul),
-		mapobjectscale) + (rotoffset.y * visoffymul)) * flipoffset;
+		thingyoffset *= flipoffset;
+
+		if (vflip && affinesprite)
+			thingyoffset *= -1;
+
+		spr_topoffset += thingyoffset;
 #else
-		spr_topoffset += FixedDiv(interp.spriteyoffset,highresscale) * flipoffset;
+		spr_topoffset += FixedDiv(interp.spriteyoffset, highresscale) * flipoffset;
 #endif
 	}
 
