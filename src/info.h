@@ -64,7 +64,7 @@ typedef enum playersprite
 #include "info/sprite2.h"
 #undef _
 	SPR2_FIRSTFREESLOT,
-	SPR2_LASTFREESLOT = 0x7f,
+	SPR2_LASTFREESLOT = 0xff,
 	NUMPLAYERSPRITES
 } playersprite_t;
 
@@ -74,7 +74,7 @@ typedef enum vehiclesprite
 #include "info/vehiclesprite2.h"
 #undef _
 	SPRV_FIRSTFREESLOT,
-	SPRV_LASTFREESLOT = 0x7f,
+	SPRV_LASTFREESLOT = 0xff,
 	NUMVEHICLESPRITES
 } vehiclesprite_t;
 

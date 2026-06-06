@@ -316,7 +316,7 @@ void LoadModelSprite2(model_t *model, modeltype_t modeltype)
 			size_t j;
 			spr2idx = SPR2_KART;
 			if (!spr2frames)
-				spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES*2, PU_STATIC, NULL);
+				spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES, PU_STATIC, NULL);
 
 			// i don't care, just iterate the whole array for every model frame
 			for (j = 0; j < sizeof(kart2spr2)/sizeof(*kart2spr2); j++)
@@ -345,7 +345,7 @@ void LoadModelSprite2(model_t *model, modeltype_t modeltype)
 			continue; // not found
 
 		if (!spr2frames)
-			spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES*2, PU_STATIC, NULL);
+			spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES, PU_STATIC, NULL);
 #if 0
 		if (super)
 			spr2idx |= FF_SPR2SUPER;
