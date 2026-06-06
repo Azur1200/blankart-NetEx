@@ -19,6 +19,7 @@ _(DRRN) _(DRRO) _(DRRI) // Drifting right
 
 _(SPIN) // Spinout
 _(DEAD) // Dead
+_(_DNF) // DNF
 
 // Sadd.
 _(BSTN) _(BSTL) _(BSTR) // Still
@@ -38,6 +39,7 @@ _(BDRN) _(BDRO) _(BDRI) // Drifting right
 
 _(BSPN) // Spinout
 _(BDED) // Dead
+_(BDNF) // DNF
 
 // Stand
 _(RSTN) _(RSTL) _(RSTR) // Still
@@ -57,10 +59,9 @@ _(RDRN) _(RDRO) _(RDRI) // Drifting right
 
 _(RSPN) // Spinout
 _(RDED) // Dead
+_(RDNF) // DNF
 
 // Common
-_(_DNF) // DNF (never shows up when skin uses old death anim)
-
 _(SIGN) // Finish signpost
 _(XTRA) // Three Faces of Darkness
 

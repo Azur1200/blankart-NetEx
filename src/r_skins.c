@@ -78,7 +78,23 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 {
 	UINT8 i = 0;
 
-	(void)player;
+	// (void)player;
+
+	if (player != NULL && player->vehicle)
+	{
+		switch (R_GetVehicleKindFromClass(vehicles[player->vehicle].vehicleclass))
+		{
+			case VK_SADD:
+				spr2 += SPR2_BSTN;
+				break;
+			case VK_STAND:
+				spr2 += SPR2_RSTN;
+				break;
+			default:
+				spr2 += SPR2_STIN;
+				break;
+		}
+	}
 
 	if (!skin)
 		return 0;
@@ -2053,3 +2069,16 @@ next_token:
 }
 
 #undef SYMBOLCONVERT
+
+vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass)
+{
+	if (vehicleclass & (VC_SADD_MEDIUM|VC_SADD_LARGE|VC_SADD_SMALL))
+	{
+		return VK_SADD;
+	}
+	else if (vehicleclass & (VC_STAND))
+	{
+		return VK_STAND;
+	}
+	return VK_KART;
+}

@@ -1981,12 +1981,12 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 		affine_pivotoffsetdiff.x *= FIXED_TO_FLOAT(affine_scale.x);
 		affine_pivotoffsetdiff.y *= FIXED_TO_FLOAT(affine_scale.y);
-		
+
 		spritexscale = 1.0;
 		spriteyscale = 1.0;
 	}
 
-	fixed_t thingyoffset = (FixedDiv(interp.spriteyoffset, highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + ((affinesprite) ? 0 : (rotoffset.y * visoffymul)));
+	fixed_t thingyoffset = FixedDiv(interp.spriteyoffset, highresscale) + FixedDiv((visoffs.y * visoffymul), mapobjectscale) + (rotoffset.y * visoffymul);
 
 	if (thing->renderflags & RF_ABSOLUTEOFFSETS)
 	{

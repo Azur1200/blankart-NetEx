@@ -190,13 +190,16 @@ INT32 FindSortedSkinIndex(INT32 skinnum);
 
 void SetPlayerSkin(INT32 playernum,const char *skinname);
 void SetPlayerSkinByNum(INT32 playernum,INT32 skinnum); // Tails 03-16-2002
-void SetPlayerVehicle(INT32 playernum, const char *vehiclename);
-void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum);
 boolean R_SkinUsable(INT32 playernum, INT32 skinnum);
 UINT8 *R_GetSkinAvailabilities(void);
 INT32 R_SkinAvailable(const char *name);
+
+vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass);
 boolean R_VehicleUsable(INT32 playernum, INT32 vehiclenum);
 UINT16 R_VehicleAvailable(const char *name);
+void SetPlayerVehicle(INT32 playernum, const char *vehiclename);
+void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum);
+
 void R_PatchSkins(UINT16 wadnum);
 void R_AddSkins(UINT16 wadnum);
 void R_ApplySkin(mobj_t *mo, skin_t *skin);
