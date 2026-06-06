@@ -1146,6 +1146,11 @@ struct int_const_s const INT_CONST[] = {
 	{"VC_SADD_LARGE",VC_SADD_LARGE},
 	{"VC_STAND",VC_STAND},
 
+	// Vehicle kind
+	{"VK_KART",VK_KART},
+	{"VK_SADD",VK_SADD},
+	{"VK_STAND",VK_STAND},
+
 	// Sound flags
 	{"SF_TOTALLYSINGLE",SF_TOTALLYSINGLE},
 	{"SF_NOMULTIPLESOUND",SF_NOMULTIPLESOUND},

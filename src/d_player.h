@@ -61,6 +61,13 @@ typedef enum
 	VC_STAND	 	= 1<<6
 } vehicleclass_t;
 
+typedef enum
+{
+	VK_KART,
+	VK_SADD,
+	VK_STAND,
+} vehiclekind_e;
+
 // Splits are per-lap in Blankart, but let's keep this as-is.
 // mine: pedantic; isn't MAX_LAPS = 99 here?
 #define MAXRACESPLITS 32
