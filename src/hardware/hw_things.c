@@ -1563,7 +1563,6 @@ void HWR_AddPrecipitationSprites(void)
 static void HWR_ProjectSprite(mobj_t *thing)
 {
 	gl_vissprite_t *vis;
-	patch_t *patch;
 	float tr_x, tr_y;
 	float tz;
 	float tracertz = 0.0f;
@@ -1834,11 +1833,6 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	spr_offset = spritecachedinfo[lumpoff].offset;
 	spr_topoffset = spritecachedinfo[lumpoff].topoffset;
 
-	float base_topoffs = FIXED_TO_FLOAT(spr_topoffset);
-	//Fab: lumppat is the lump number of the patch to use, this is different
-	//     than lumpid for sprites-in-pwad : the graphics are patched
-	patch = (patch_t *)(W_CachePatchNum(sprframe->lumppat[rot], PU_SPRITE));
-
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
 
@@ -1871,7 +1865,6 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 		if (rotsprite != NULL)
 		{
-			patch = rotsprite;
 			spr_width = rotsprite->width << FRACBITS;
 			spr_height = rotsprite->height << FRACBITS;
 			spr_offset = rotsprite->leftoffset << FRACBITS;
@@ -1955,7 +1948,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		if (vflip)
 		{
 			// Flip the upper offset, and use *that* as the pivot
-			y_piv = (patch->height * FRACUNIT) - y_piv;
+			y_piv = spr_height - y_piv;
 		}
 
 		fixed_t sa = FSIN(angle), ca = FCOS(angle);
@@ -1978,9 +1971,6 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 		affine_transform.ox = affine_pivot.x - rolloffs_x;
 		affine_transform.oy = y_piv - rolloffs_y;
-
-		affine_pivotoffsetdiff.x *= FIXED_TO_FLOAT(affine_scale.x);
-		affine_pivotoffsetdiff.y *= FIXED_TO_FLOAT(affine_scale.y);
 
 		spritexscale = 1.0;
 		spriteyscale = 1.0;
@@ -2252,35 +2242,24 @@ nodeterminant:
 
 		if (vflip)
 		{
-			affine_rootpoint.y = (FIXED_TO_FLOAT(interp.z + thing->height) + affine_pivotoffsetdiff.y) - (f_topoffs * this_yscale);
+			affine_rootpoint.y = (FIXED_TO_FLOAT(interp.z + thing->height) + affine_pivotoffsetdiff.y);
 		}
 		else
 		{
-			affine_rootpoint.y = (FIXED_TO_FLOAT(interp.z) - affine_pivotoffsetdiff.y) + (f_topoffs * this_yscale);
+			affine_rootpoint.y = (FIXED_TO_FLOAT(interp.z) - affine_pivotoffsetdiff.y);
 		}
 
 		if (!affinesprite)
 		{
 			if (vflip)
 			{
-				gz = affine_rootpoint.y;
+				gz = affine_rootpoint.y - (f_topoffs * this_yscale);
 				gzt = gz + (FIXED_TO_FLOAT(spr_height) * this_yscale);
 			}
 			else
 			{
-				gzt = affine_rootpoint.y;
+				gzt = affine_rootpoint.y + (f_topoffs * this_yscale);
 				gz = gzt - (FIXED_TO_FLOAT(spr_height) * this_yscale);
-			}
-		}
-		else
-		{
-			if (vflip)
-			{
-				affine_rootpoint.y += (base_topoffs * this_yscale);
-			}
-			else
-			{
-				affine_rootpoint.y -= (base_topoffs * this_yscale);
 			}
 		}
 	}
