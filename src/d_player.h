@@ -42,6 +42,7 @@ typedef enum
 	SF_OLDDEATH			= 1<<1, // Kart V1 styled death animation
 	SF_NOCOMPATROTATE	= 1<<2, // Kart V1 skins that should not be rotated (simple animal, etc)
 	SF_COMPOSITE        = 1<<3, // enables compositing with vehicle sprites
+	SF_OLDPIVOTS        = 1<<4, // skin's sprites pivot from the centre instead of from offsets
 	// free up to and including 1<<31
 } skinflags_t;
 

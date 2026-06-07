@@ -42,7 +42,7 @@ patch_t *Patch_GetRotated(patch_t *patch, INT32 angle, boolean flip);
 patch_t *Patch_GetRotatedSprite(
 	spriteframe_t *sprite,
 	size_t frame, size_t spriteangle,
-	boolean flip, boolean adjustfeet,
+	boolean flip, boolean adjustfeet, boolean offsetspivot,
 	void *info, INT32 rotationangle, spriteframe_t *vehicle, INT32 compositeoffset);
 
 INT32 R_GetRollAngle(angle_t rollangle);

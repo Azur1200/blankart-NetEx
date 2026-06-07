@@ -80,7 +80,7 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 
 	// (void)player;
 
-	if (player != NULL && player->vehicle)
+	if (player != NULL && (skin->flags & SF_COMPOSITE) && player->vehicle)
 	{
 		switch (R_GetVehicleKindFromClass(vehicles[player->vehicle].vehicleclass))
 		{
@@ -89,9 +89,6 @@ UINT8 P_GetSkinSprite2(skin_t *skin, UINT8 spr2, player_t *player)
 				break;
 			case VK_STAND:
 				spr2 += SPR2_RSTN;
-				break;
-			default:
-				spr2 += SPR2_STIN;
 				break;
 		}
 	}
@@ -922,6 +919,12 @@ void SetPlayerVehicle(INT32 playernum, const char *vehiclename)
 	UINT16 i = R_VehicleAvailable(vehiclename);
 	player_t *player = &players[playernum];
 
+	if (!(skins[player->skin].flags & SF_COMPOSITE))
+	{
+		SetPlayerVehicleByNum(playernum, 0);
+		return;
+	}
+
 	if ((i != UINT16_MAX) && R_VehicleUsable(playernum, i))
 	{
 		SetPlayerVehicleByNum(playernum, i);
@@ -950,10 +953,11 @@ void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum)
 {
 	player_t *player = &players[playernum];
 	vehicle_t *vehicle = &vehicles[vehiclenum];
-	//UINT16 newcolor = 0;
-	//UINT8 i;
 
-	if (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum)) // Make sure it exists!
+	if (numvehicles == 0)
+		I_Error("No vehicles loaded!?");
+
+	if ((!(skins[player->skin].flags & SF_COMPOSITE) || vehiclenum == 0) || (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum))) // Make sure it exists!
 	{
 		player->vehicle = vehiclenum;
 
@@ -970,9 +974,6 @@ void SetPlayerVehicleByNum(INT32 playernum, INT32 vehiclenum)
 		CONS_Alert(CONS_WARNING, M_GetText("Requested vehicle %d not found\n"), vehiclenum);
 	else if (server || IsPlayerAdmin(consoleplayer))
 		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
-
-	if (numvehicles == 0)
-		I_Error("No vehicles loaded!?");
 
 	SetPlayerVehicleByNum(playernum, 0); // not found, put in the default vehicle
 }

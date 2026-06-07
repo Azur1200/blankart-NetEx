@@ -301,7 +301,7 @@ patch_t *Patch_GetRotated(patch_t *patch, INT32 angle, boolean flip)
 patch_t *Patch_GetRotatedSprite(
 	spriteframe_t *sprite,
 	size_t frame, size_t spriteangle,
-	boolean flip, boolean adjustfeet,
+	boolean flip, boolean adjustfeet, boolean offsetspivot,
 	void *info, INT32 rotationangle, spriteframe_t *vehicle, INT32 compositeoffset)
 {
 	rotsprite_t *rotsprite;
@@ -344,9 +344,14 @@ patch_t *Patch_GetRotatedSprite(
 			xpivot = sprinfo->pivot[SPRINFO_DEFAULT_PIVOT].x;
 			ypivot = sprinfo->pivot[SPRINFO_DEFAULT_PIVOT].y;
 		}
-		else
+		else if (offsetspivot)
 		{
 			xpivot = patch->leftoffset;
+			ypivot = patch->topoffset;
+		}
+		else
+		{
+			xpivot = patch->width / 2;
 			ypivot = patch->height / 2;
 		}
 
@@ -448,7 +453,7 @@ static void RotatedPatch_CalculateDimensions(
 }
 
 // Debug: draws a blue bounding box around rotated/composited sprites
-// #define DRAWROTSPRITEBOUNDINGBOX
+#define DRAWROTSPRITEBOUNDINGBOX
 
 void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {
@@ -472,7 +477,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 	INT32 dx, dy;
 	INT32 ox, oy;
 	INT32 minx, miny, maxx, maxy;
-	INT32 layerofsx, layerofsy;
+	INT32 layerofsx = 0, layerofsy = 0;
 
 	// Don't cache angle = 0
 	if (angle < ((layers != NULL) ? 0 : 1) || angle >= ROTANGLES)
@@ -514,7 +519,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 		newwidth = width;
 		newheight = height;
 		xcenter = (xpivot * FRACUNIT);
-		ycenter = (ypivot * FRACUNIT) - (layers->compositeoffset * (FRACUNIT/2));
+		ycenter = (ypivot * FRACUNIT) - (layers->compositeoffset * FRACUNIT) - ((ypivot - height/2)*FRACUNIT);
 	}
 	else
 	{
@@ -690,10 +695,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 
 	if (layers != NULL)
 	{
-		// if (layers->compositeoffset < 0)
-		// {
-			oy += layers->compositeoffset/2;
-		// }
+		oy += layers->compositeoffset + (ypivot - height/2);
 	}
 
 	rotated->leftoffset = ox;

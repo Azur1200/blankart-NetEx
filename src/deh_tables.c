@@ -1082,6 +1082,9 @@ struct int_const_s const INT_CONST[] = {
 	{"RF_TRANS90",RF_TRANS90},
 	{"RF_GHOSTLY",RF_GHOSTLY},
 	{"RF_GHOSTLYMASK",RF_GHOSTLYMASK},
+	
+	// More render flags
+	{"RF2_PIVOTATOFFSETS",RF2_PIVOTATOFFSETS},
 
 	// Level flags
 	{"LF_SCRIPTISFILE",LF_SCRIPTISFILE},
@@ -1135,6 +1138,7 @@ struct int_const_s const INT_CONST[] = {
 	{"SF_MACHINE",SF_MACHINE},
 	{"SF_OLDDEATH",SF_OLDDEATH},
 	{"SF_COMPOSITE",SF_COMPOSITE},
+	{"SF_OLDPIVOTS",SF_OLDPIVOTS},
 	
 	// Vehicle classes
 	{"VC_NONE",VC_NONE},
