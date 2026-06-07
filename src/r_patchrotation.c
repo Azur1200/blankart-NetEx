@@ -448,7 +448,7 @@ static void RotatedPatch_CalculateDimensions(
 }
 
 // Debug: draws a blue bounding box around rotated/composited sprites
-#define DRAWROTSPRITEBOUNDINGBOX
+// #define DRAWROTSPRITEBOUNDINGBOX
 
 void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {
@@ -564,7 +564,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 				switch (layers->vibrate)
 				{
 				case 1:
-					if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1, bflip) != NULL
+					if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1 + layers->compositeoffset, bflip) != NULL
 											|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy+1 + layerofsy, layerflip) != NULL))
 						sy += 1;
 					break;
@@ -583,13 +583,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle
 					break;
 				case 6:
 					sx -= 6;
-					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy, bflip) != NULL
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy + layers->compositeoffset, bflip) != NULL
 								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx+6 + layerofsx, sy + layerofsy, layerflip) != NULL))
 						sx += 3;
 					break;
 				case 7:
 					sx += 6;
-					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy, bflip) != NULL
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy + layers->compositeoffset, bflip) != NULL
 								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx-6 + layerofsx, sy + layerofsy, layerflip) != NULL))
 						sx -= 3;
 					break;
