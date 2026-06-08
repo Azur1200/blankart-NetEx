@@ -2249,6 +2249,8 @@ nodeterminant:
 		affine_rootpoint.y = 0;
 
 		const float f_topoffs = (FIXED_TO_FLOAT(spr_topoffset));
+		float ys = FIXED_TO_FLOAT(interp.scale) * FIXED_TO_FLOAT(interp.spriteyscale);
+		float oy = ys * FIXED_TO_FLOAT(interp.spriteyoffset);
 
 		if (vflip)
 		{
@@ -2270,6 +2272,17 @@ nodeterminant:
 			{
 				gzt = affine_rootpoint.y + (f_topoffs * this_yscale);
 				gz = gzt - (FIXED_TO_FLOAT(spr_height) * this_yscale);
+			}
+		}
+		else
+		{
+			if (vflip)
+			{
+				affine_rootpoint.y -= oy;
+			}
+			else
+			{
+				affine_rootpoint.y += oy;
 			}
 		}
 	}

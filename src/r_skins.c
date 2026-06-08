@@ -1964,6 +1964,8 @@ void R_AddVehicles(UINT16 wadnum)
 		memset(vehicle, 0, sizeof(*vehicle));
 		// TODO Sk_SetDefaultValue
 		vehicle->wadnum = wadnum;
+		vehicle->axlewidth = 26;
+		vehicle->axleseparation = 33;
 		realname = false;
 		// parse
 		stoken = strtok (buf2, "\r\n= ");
@@ -2044,6 +2046,14 @@ void R_AddVehicles(UINT16 wadnum)
 			else if (!stricmp(stoken, "heightoffset"))
 			{
 				vehicle->heightoffset = atoi(value);
+			}
+			else if (!stricmp(stoken, "axlewidth"))
+			{
+				vehicle->axlewidth = atoi(value);
+			}
+			else if (!stricmp(stoken, "axleseparation"))
+			{
+				vehicle->axleseparation = atoi(value);
 			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);

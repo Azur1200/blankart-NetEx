@@ -8041,19 +8041,45 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	K_UpdateSPBTimer();
 	
 	if (player->karttilt)
-	{
-		//todo: a way for skins(?) to define the tyre offset
-		// this can look weird depending on camera angle, may be smarter to change pivots instead
-		fixed_t tyredistance = player->mo->info->radius * intsign(player->karttilt);
-		vector2_t tyreoffs = {tyredistance, 0};
+	{	
+		angle_t viewingAngle = R_PointToAnglePlayer(NULL, player->mo->x, player->mo->y);
+		angle_t angleDelta = (viewingAngle - player->drawangle);
 		fixed_t rate = FixedDiv(abs(player->karttilt), 90*FRACUNIT);
 		fixed_t vrate = (-FixedMul(rate * 2 - FRACUNIT, rate * 2 - FRACUNIT)) + FRACUNIT;
+
+		fixed_t tyredistance = player->mo->info->radius;
+		INT32 axlewidth = 26;
+		INT32 axleseparation = 32;
+		vector2_t tyreoffs = {0};
+
+		if (player->mo->vehicle != NULL)
+		{
+			axlewidth = player->mo->vehicle->axlewidth;
+			axleseparation = player->mo->vehicle->axleseparation;
+		}
+		else if (wadfiles[skins[player->skin].wadnum]->compatmode)
+		{
+			// v1 kart
+			axlewidth = 22;
+			axleseparation = 26;
+		}
+		FV2_Load(&tyreoffs, axlewidth*FRACUNIT, axleseparation*FRACUNIT);
+		FV2_Rotate(&tyreoffs, AngleFixed(angleDelta));
+
+		tyreoffs.y = 0;
+		tyreoffs.x = abs(tyreoffs.x);
+		tyredistance = tyreoffs.x;
+		FV2_Rotate(&tyreoffs, abs(player->karttilt));
+
+		player->mo->spritexoffset += (tyredistance - abs(tyreoffs.x)) * intsign(player->karttilt);
+
+		tyreoffs.y = 0;
+		tyreoffs.x = tyredistance;
 		FV2_Rotate(&tyreoffs, 45*FRACUNIT);
-		player->mo->spritexoffset += Easing_Linear(rate, 0, (5*tyredistance/2));
 		player->mo->spriteyoffset += Easing_Linear(vrate, 0, abs(tyreoffs.y/2));
 		
-		// CONS_Debug(DBG_PLAYER, "tyre dist : %4.3f\n", FIXED_TO_FLOAT(tyredistance));
 		// CONS_Debug(DBG_PLAYER, "kart tilt : %4.3f\n", FIXED_TO_FLOAT(player->karttilt));
+		// CONS_Debug(DBG_PLAYER, "tyre dist : %4.3f\n", FIXED_TO_FLOAT(tyredistance));
 		// CONS_Debug(DBG_PLAYER, "spritexoff: %4.3f, y: %4.3f\n", FIXED_TO_FLOAT(player->mo->spritexoffset), FIXED_TO_FLOAT(player->mo->spriteyoffset));
 	}
 
@@ -9684,17 +9710,31 @@ static void K_HandleKartTilt(player_t *player)
 {
 	SINT8 startsign = intsign(player->karttilt);
 	fixed_t lineargravity = max(abs(P_GetMobjGravity(player->mo)), FRACUNIT/10);
-	fixed_t angulargravity = lineargravity * (P_IsObjectOnGround(player->mo) ? 12 : 3);
+	fixed_t angulargravity = lineargravity * (P_IsObjectOnGround(player->mo) ? 10 : 3);
 	fixed_t angaccelgravity = 0;
 	fixed_t tiltfactor = abs(FSIN(FixedAngle(CLAMP(player->karttilt, -89*FRACUNIT, 89*FRACUNIT))));
+	
+	// only axle width here
+	fixed_t tyredistance = 26;
 
 	if (player->karttilt == 0 && player->karttiltmomentum == 0)
 	{
 		return;
 	}
 
+	if (player->mo->vehicle != NULL)
+	{
+		tyredistance = player->mo->vehicle->axlewidth;
+	}
+	else if (wadfiles[skins[player->skin].wadnum]->compatmode)
+	{
+		// v1 kart
+		tyredistance = 22;
+	}
+	tyredistance = max(tyredistance, 16);
+
 	// w = sqrt(3*g*sin(a) / L)
-	angaccelgravity = FixedSqrt(FixedDiv(FixedMul(3 * angulargravity, tiltfactor), 2 * player->mo->radius));
+	angaccelgravity = FixedSqrt(FixedDiv(FixedMul(3 * angulargravity, tiltfactor), 2 * tyredistance * player->mo->scale));
 
 	player->karttiltmomentum += angaccelgravity * -intsign(player->karttilt);
 	player->karttilt = CLAMP(player->karttilt + FixedMul(player->karttiltmomentum, FIXEDRADTODEG)/TICRATE, -PLAYERTILTCAP + 1, PLAYERTILTCAP - 1);
@@ -12264,9 +12304,9 @@ void K_KartPlayerBumpyRoad(player_t *player)
 		fixed_t rate = CLAMP(FixedDiv(player->speed, K_GetKartSpeed(player, false, false)), 8*FRACUNIT/10, FRACUNIT);
 		player->bumpyroadside = (player->bumpyroadside ? -player->bumpyroadside : 1);
 
-		player->karttilt = FixedMul((3*FRACUNIT/2) * player->bumpyroadside, rate);
+		player->karttilt = FixedMul((FRACUNIT) * player->bumpyroadside, rate);
 		baseimpulse = (mapobjectscale) * -player->bumpyroadside;
-		K_AddTiltImpulse(player, player->mo->height/2, baseimpulse);
+		K_AddTiltImpulse(player, player->mo->radius, baseimpulse);
 
 		if (P_IsDisplayPlayer(player))
 		{

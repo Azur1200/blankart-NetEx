@@ -137,13 +137,14 @@ struct vehicle_t
 	// Definable color translation table
 	UINT8 starttranscolor;
 
-	// vertical offset of the driver in this vehicle
+	// vertical offset of the driver in this vehicle (positive values raise the driver)
 	INT32 heightoffset;
+	// determines tyre positions for VFX like kart tilt and tyre gibs
+	INT32 axlewidth, axleseparation;
 
 	// specific sounds per skin
 	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table
 
-	// DOES NOT contain super versions
 	spritedef_t sprites[NUMVEHICLESPRITES];
 	spriteinfo_t sprinfo[NUMVEHICLESPRITES];
 };
