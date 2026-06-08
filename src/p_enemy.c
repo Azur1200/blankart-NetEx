@@ -12125,7 +12125,6 @@ void A_KartGibs(void *thing)
 
 				tire = P_SpawnMobjFromMobj(actor, tyrepos.x, tyrepos.y, 0, MT_KART_TIRE);
 				tireangle = R_PointToAngle2(actor->x, actor->y, tire->x, tire->y);
-				CONS_Debug(DBG_PLAYER, "axle: %d, axle tyre: %d, x: %4.3f, y: %4.3f\n", j, i, FixedToFloat(tire->x), FixedToFloat(tire->y));
 				tire->vehicle = vehicle;
 				P_SetMobjState(tire, S_KART_TIRE);
 				tire->fuse = 3*TICRATE;
