@@ -12090,6 +12090,11 @@ void A_KartGibs(void *thing)
 		vector2_t vfwd = {0};
 		vector2_t axside = {0};
 
+		if (vehicle->axlecount * vehicle->axletyrecount <= 0)
+		{
+			return;
+		}
+
 		if (actor->target != NULL)
 		{
 			tireangle = actor->target->angle;
