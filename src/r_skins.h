@@ -140,7 +140,11 @@ struct vehicle_t
 	// vertical offset of the driver in this vehicle (positive values raise the driver)
 	INT32 heightoffset;
 	// determines tyre positions for VFX like kart tilt and tyre gibs
-	INT32 axlewidth, axleseparation;
+	UINT32 axlewidth, axleseparation;
+	// amount of axles the vehicle has, and the amount of tyres per axle
+	// eg. a standard kart configuration has two axles with two tyres each, and a bike config. has two axles with one tyre each
+	// determines how tyre gibs spawn from the vehicle on death
+	UINT8 axlecount, axletyrecount;
 
 	// specific sounds per skin
 	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table

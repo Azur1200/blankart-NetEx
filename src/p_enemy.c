@@ -12070,26 +12070,93 @@ void A_SpawnSneakerPanel(void *thing)
 void A_KartGibs(void *thing)
 {
 	mobj_t *actor = thing;
-	angle_t tireangle = actor->angle + ANGLE_90 - ANGLE_22h;
-	INT32 i;
-
+	INT32 i, j;
+	
 	if (LUA_CallAction(A_KARTGIBS, actor))
 		return;
-
-	//todo: different counts defined in soc
-	for (i = 0; i < 4; i++, tireangle += ANGLE_45)
+	
+	if (actor->vehicle != NULL)
 	{
-		if (i == 2) tireangle += ANGLE_90;
+		vehicle_t *vehicle = actor->vehicle;
+		angle_t tireangle = actor->angle;
+		fixed_t vehiclehalflength = vehicle->axleseparation * FRACUNIT/2;
+		fixed_t axlehalflength = vehicle->axlewidth * FRACUNIT/2;
 
-		mobj_t *tire = P_SpawnMobjFromMobj(actor, 0, 0, 0, MT_KART_TIRE);
-		tire->vehicle = actor->vehicle;
-		P_SetMobjState(tire, S_KART_TIRE);
-		tire->fuse = 3*TICRATE;
-		tire->angle = tireangle;
-		tire->extravalue1 = (i % 2) ? 1 : -1;
-		if (i == 0 || i == 3)
-			P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
-		P_InstaThrust(tire, tireangle, 3 * tire->scale);
-		P_SetObjectMomZ(tire, 9*FRACUNIT + 3*P_RandomFixed(), false);
+		vector2_t startpos = {
+			axlehalflength,
+			-vehiclehalflength
+		};
+
+		vector2_t vfwd = {0};
+		vector2_t axside = {0};
+
+		if (actor->target != NULL)
+		{
+			tireangle = actor->target->angle;
+		}
+
+		FV2_Rotate(&startpos, AngleFixed(tireangle));
+		
+		if (vehicle->axlecount > 1)
+		{
+			FV2_Load(&vfwd, (2 * -vehiclehalflength)/(vehicle->axlecount - 1), 0);
+			FV2_Rotate(&vfwd, AngleFixed(tireangle));
+		}
+		
+		if (vehicle->axletyrecount > 1)
+		{
+			FV2_Load(&axside, 0, (2 * axlehalflength)/(vehicle->axletyrecount - 1));
+			FV2_Rotate(&axside, AngleFixed(tireangle));
+		}
+
+		mobj_t *tire;
+		vector2_t tyrepos = {0};
+		vector2_t tyrefwd = {0};
+		vector2_t tyreside = {0};
+		for (i = 0; i < vehicle->axletyrecount; i++)
+		{
+			for (j = 0; j < vehicle->axlecount; j++)
+			{
+				FV2_MulEx(&vfwd, j*FRACUNIT, &tyrefwd);
+				FV2_MulEx(&axside, i*FRACUNIT, &tyreside);
+
+				FV2_AddEx(&startpos, &tyreside, &tyrepos);
+				FV2_Add(&tyrepos, &tyrefwd);
+
+				tire = P_SpawnMobjFromMobj(actor, tyrepos.x, tyrepos.y, 0, MT_KART_TIRE);
+				tireangle = R_PointToAngle2(actor->x, actor->y, tire->x, tire->y);
+				CONS_Debug(DBG_PLAYER, "axle: %d, axle tyre: %d, x: %4.3f, y: %4.3f\n", j, i, FixedToFloat(tire->x), FixedToFloat(tire->y));
+				tire->vehicle = vehicle;
+				P_SetMobjState(tire, S_KART_TIRE);
+				tire->fuse = 3*TICRATE;
+				tire->extravalue1 = (i % 2) ? 1 : -1;
+				tire->angle = tireangle;
+				
+				if (j == vehicle->axlecount)
+					P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
+
+				P_InstaThrust(tire, tireangle, 3 * tire->scale);
+				P_SetObjectMomZ(tire, 9*FRACUNIT + 3*P_RandomFixed(), false);
+			}
+		}
+	}
+	else
+	{
+		angle_t tireangle = actor->angle + ANGLE_90 - ANGLE_22h;
+		for (i = 0; i < 4; i++, tireangle += ANGLE_45)
+		{
+			if (i == 2) tireangle += ANGLE_90;
+	
+			mobj_t *tire = P_SpawnMobjFromMobj(actor, 0, 0, 0, MT_KART_TIRE);
+			tire->vehicle = actor->vehicle;
+			P_SetMobjState(tire, S_KART_TIRE);
+			tire->fuse = 3*TICRATE;
+			tire->angle = tireangle;
+			tire->extravalue1 = (i % 2) ? 1 : -1;
+			if (i == 0 || i == 3)
+				P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
+			P_InstaThrust(tire, tireangle, 3 * tire->scale);
+			P_SetObjectMomZ(tire, 9*FRACUNIT + 3*P_RandomFixed(), false);
+		}
 	}
 }

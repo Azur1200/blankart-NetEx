@@ -1966,6 +1966,8 @@ void R_AddVehicles(UINT16 wadnum)
 		vehicle->wadnum = wadnum;
 		vehicle->axlewidth = 26;
 		vehicle->axleseparation = 33;
+		vehicle->axlecount = 2;
+		vehicle->axletyrecount = 2;
 		realname = false;
 		// parse
 		stoken = strtok (buf2, "\r\n= ");
@@ -2049,11 +2051,19 @@ void R_AddVehicles(UINT16 wadnum)
 			}
 			else if (!stricmp(stoken, "axlewidth"))
 			{
-				vehicle->axlewidth = atoi(value);
+				vehicle->axlewidth = max(atoi(value), 1);
 			}
 			else if (!stricmp(stoken, "axleseparation"))
 			{
-				vehicle->axleseparation = atoi(value);
+				vehicle->axleseparation = max(atoi(value), 1);
+			}
+			else if (!stricmp(stoken, "axlecount"))
+			{
+				vehicle->axlecount = max(atoi(value), 1);
+			}
+			else if (!stricmp(stoken, "axletyrecount"))
+			{
+				vehicle->axletyrecount = max(atoi(value), 1);
 			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);

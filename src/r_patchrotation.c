@@ -453,7 +453,7 @@ static void RotatedPatch_CalculateDimensions(
 }
 
 // Debug: draws a blue bounding box around rotated/composited sprites
-#define DRAWROTSPRITEBOUNDINGBOX
+// #define DRAWROTSPRITEBOUNDINGBOX
 
 void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers)
 {

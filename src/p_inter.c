@@ -1637,6 +1637,7 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, UINT8 damaget
 
 			if (kart && !P_MobjWasRemoved(kart))
 			{
+				P_SetTarget(&kart->target, target);
 				kart->vehicle = target->vehicle;
 
 				kart->angle = target->angle;
