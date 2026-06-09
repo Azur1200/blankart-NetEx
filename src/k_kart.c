@@ -6367,8 +6367,6 @@ static void K_MoveHeldObjects(player_t *player)
 // Engine Sounds.
 static void K_UpdateEngineSounds(player_t *player)
 {
-	const INT32 numsnds = 13;
-
 	const fixed_t closedist = 160*FRACUNIT;
 	const fixed_t fardist = 1536*FRACUNIT;
 
@@ -6416,7 +6414,7 @@ static void K_UpdateEngineSounds(player_t *player)
 	if ((leveltime >= starttime-(2*TICRATE) && leveltime <= starttime) || player->respawn) // Startup boost and dropdashing
 	{
 		// Startup boosts only want to check for BT_ACCELERATE being pressed.
-		targetsnd = ((buttons & BT_ACCELERATE) ? 12 : 0);
+		targetsnd = ((buttons & BT_ACCELERATE) ? NUMENGINESOUNDS-1 : 0);
 	}
 	else
 	{
@@ -6425,13 +6423,13 @@ static void K_UpdateEngineSounds(player_t *player)
 	}
 
 	if (targetsnd < 0) { targetsnd = 0; }
-	if (targetsnd > 12) { targetsnd = 12; }
+	if (targetsnd >= NUMENGINESOUNDS) { targetsnd = NUMENGINESOUNDS-1; }
 
 	if (player->karthud[khud_enginesnd] < targetsnd) { player->karthud[khud_enginesnd]++; }
 	if (player->karthud[khud_enginesnd] > targetsnd) { player->karthud[khud_enginesnd]--; }
 
 	if (player->karthud[khud_enginesnd] < 0) { player->karthud[khud_enginesnd] = 0; }
-	if (player->karthud[khud_enginesnd] > 12) { player->karthud[khud_enginesnd] = 12; }
+	if (player->karthud[khud_enginesnd] >= NUMENGINESOUNDS) { player->karthud[khud_enginesnd] = NUMENGINESOUNDS-1; }
 
 	// This code calculates how many players (and thus, how many engine sounds) are within ear shot,
 	// and rebalances the volume of your engine sound based on how far away they are.
@@ -6501,7 +6499,17 @@ static void K_UpdateEngineSounds(player_t *player)
 		return;
 	}
 
-	S_StartSoundAtVolume(player->mo, (sfx_krta00 + player->karthud[khud_enginesnd]) + (class * numsnds), volume);
+	sfxenum_t sound = (sfx_krta00 + player->karthud[khud_enginesnd]) + (class * NUMENGINESOUNDS);
+	if (player->mo->vehicle != NULL)
+	{
+		sfxenum_t vsound = player->mo->vehicle->enginesounds[player->karthud[khud_enginesnd]];
+		if (vsound != sfx_None)
+		{
+			sound = vsound;
+		}
+	}
+
+	S_StartSoundAtVolume(player->mo, sound, volume);
 }
 static void K_UpdateInvincibilitySounds(player_t *player)
 {

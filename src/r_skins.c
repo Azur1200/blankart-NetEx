@@ -300,6 +300,26 @@ static size_t R_ParseVoiceSoundKey(kartvoice_t *voice, const char *name, sfxenum
 	return 0;
 }
 
+static UINT32 R_ParseVehicleSoundKey(const char *name)
+{
+	UINT32 i = 0;
+	#define S(str) if (fasticmp(name, #str)) return i; else i++;
+	S(ENGINE00);
+	S(ENGINE01);
+	S(ENGINE02);
+	S(ENGINE03);
+	S(ENGINE04);
+	S(ENGINE05);
+	S(ENGINE06);
+	S(ENGINE07);
+	S(ENGINE08);
+	S(ENGINE09);
+	S(ENGINE10);
+	S(ENGINE11);
+	S(ENGINE12);
+	return NUMENGINESOUNDS;
+}
+
 sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 {
 	switch (sound)
@@ -1934,6 +1954,7 @@ void R_AddVehicles(UINT16 wadnum)
 	size_t size;
 	vehicle_t *vehicle;
 	boolean realname;
+	UINT32 soundindex;
 
 	//
 	// search for all vehicle markers in pwad
@@ -2067,6 +2088,19 @@ void R_AddVehicles(UINT16 wadnum)
 			}
 			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
 				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);
+			else
+			{
+				soundindex = R_ParseVehicleSoundKey(stoken);
+				if (soundindex < NUMENGINESOUNDS)
+				{
+					vehicle->enginesounds[soundindex] = S_AddSoundFx(value+2, false);
+					if (vehicle->enginesounds[soundindex] != sfx_None)
+					{
+						S_sfx[vehicle->enginesounds[soundindex]].priority = 48;
+						S_sfx[vehicle->enginesounds[soundindex]].flags = 65;
+					}
+				}
+			}
 
 next_token:
 			stoken = strtok(NULL, "\r\n= ");

@@ -147,7 +147,7 @@ struct vehicle_t
 	UINT8 axlecount, axletyrecount;
 
 	// specific sounds per skin
-	sfxenum_t enginesounds[NUMSKINSOUNDS]; // sound # in S_sfx table
+	sfxenum_t enginesounds[NUMENGINESOUNDS]; // sound # in S_sfx table
 
 	spritedef_t sprites[NUMVEHICLESPRITES];
 	spriteinfo_t sprinfo[NUMVEHICLESPRITES];
