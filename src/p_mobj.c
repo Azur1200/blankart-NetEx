@@ -2559,6 +2559,8 @@ boolean P_ZMovement(mobj_t *mo)
 		mom.y = mo->momy;
 		mom.z = mo->momz;
 
+		fixed_t preclipz = mo->z;
+
 		if (mo->eflags & MFE_VERTICALFLIP)
 			mo->z = mo->ceilingz - mo->height;
 		else
@@ -2590,9 +2592,48 @@ boolean P_ZMovement(mobj_t *mo)
 			;
 		else if (mo->type == MT_PLAYER) // only DEAD players
 		{
+			boolean lastdeathbounce = false;
+
 			if (!P_CheckDeathPitFOFs(mo))
-				mom.z = -4*mom.z/5;
-			mo->flags |= MF_NOCLIPHEIGHT; // fall through floor next time
+				mom.z = max(56 * mo->scale / 5, -4*mom.z/5);
+			else if (P_CheckDeathPitCollide(mo))
+			{
+				mo->z = preclipz;
+
+				mo->player->extendeddeath = false;
+				mo->flags |= (MF_NOCLIP|MF_NOCLIPHEIGHT); // Hit a deathpit, fall through the floor
+
+				// Since we're falling into oblivion, NOW we can set the fuse!
+				mo->fuse = 3 * TICRATE;
+
+				return false;
+			}
+
+			if (mo->player)
+			{
+				if (mo->player->deadbounces == 0)
+				{
+					lastdeathbounce = true; // fall through floor next time
+					mo->player->extendeddeath = false;
+				}
+				else if (mo->player->deadbounces > 0)
+				{
+					mo->player->deadbounces--; // Take away a bounce
+
+					if (mo->player->deadbounces == 0)
+					{
+						// Our next bounce makes us fall off the screen; set the fuse.
+						mo->fuse = 3 * TICRATE;
+					}
+
+					// FIXME: Slow players down when they bounce...
+				}
+			}
+
+			if (lastdeathbounce)
+			{
+				mo->flags |= (MF_NOCLIP|MF_NOCLIPHEIGHT); // Bye bye!
+			}
 		}
 		else if (mo->flags & MF_MISSILE)
 		{

@@ -1323,7 +1323,7 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 			player->exiting = raceexittime+2;
 			K_UpdateAllPlayerPositions();
 
-			if (!modeattacking)
+			if (!(modeattacking||dedicated))
 				RR_addPlayerToFinshTicker(player);
 
 			losing = K_IsPlayerLosing(player); // HEY!!!! Set it AFTER K_UpdateAllPlayerPositions!!!!
@@ -2701,7 +2701,9 @@ static void P_DeathThink(player_t *player)
 
 		if (player->mo)
 		{
-			player->mo->flags |= (MF_NOGRAVITY|MF_NOCLIP);
+			UINT32 intangibility = (player->extendeddeath) ? 0 : MF_NOCLIP;
+
+			player->mo->flags |= (MF_NOGRAVITY|intangibility);
 			if (skins[player->skin].flags & SF_OLDDEATH)
 				player->mo->renderflags |= RF_DONTDRAW;
 		}
