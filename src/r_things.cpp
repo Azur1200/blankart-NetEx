@@ -2792,21 +2792,10 @@ static void R_ProjectSprite(mobj_t *thing)
 #endif
 	}
 
-	if (papersprite)
-	{
-		// yama: No, seriously -- why the FUCK do I need to do this?!
-		if (flip)
-			offset = spr_offset - spr_width;
-		else
-			offset = -spr_offset;
-	}
+	if (flip)
+		offset = spr_offset - spr_width;
 	else
-	{
-		if ((thing->renderflags & RF_FLIPOFFSETS) && flip)
-			offset = spr_offset - spr_width;
-		else
-			offset = -spr_offset;
-	}
+		offset = -spr_offset;
 
 #ifdef ROTSPRITE
 	if (visoffs.x)
