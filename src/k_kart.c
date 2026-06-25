@@ -7552,8 +7552,9 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	{
 		player->mo->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 	}
-	else
+	else if (!(player->flipovertimer > 0 || player->crashtimer > 0))
 	{
+		// flips and crashes use centred pivots
 		player->mo->renderflags2 |= RF2_PIVOTATOFFSETS;
 	}
 
