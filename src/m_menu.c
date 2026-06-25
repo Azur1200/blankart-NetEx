@@ -9583,6 +9583,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		}
 
 		S_StartSound(NULL, sfx_menu1);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], !gridcss_active);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_ud < 0)
@@ -9608,6 +9609,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		}
 
 		S_StartSound(NULL, sfx_menu1);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], !gridcss_active);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr < 0)
@@ -9633,6 +9635,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		}
 
 		S_StartSound(NULL, sfx_menu1);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr > 0)
@@ -9654,6 +9657,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		}
 
 		S_StartSound(NULL, sfx_menu1);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 		M_SetMenuDelay(0);
 	}
 	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
@@ -9679,6 +9683,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 			S_StartSound(NULL, sfx_s221);
 			if (voice != NULL)
 				S_StartSound(NULL, R_GetLegacySkinSound(voice, sfx_kslow));
+			M_GetPlayerState(gridcss_skinmemory, true); 
 			M_SetMenuDelay(0);
 		}
 	}
@@ -9694,6 +9699,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 		gridcss_active = false;
 
 		S_StartSound(NULL, sfx_menu1);
+		M_GetPlayerState(gridcss_skinmemory, true); 
 		M_SetMenuDelay(0);
 	}
 	else
@@ -9714,6 +9720,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 					gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 					S_StartSound(NULL, sfx_menu1);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
@@ -9723,6 +9730,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 					gridcss_column = max(gridcss_column - SKINGRIDHEIGHT + 1, 0);
 					gridcss_skinydrag = max(gridcss_column, 0);
 					S_StartSound(NULL, sfx_menu1);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
