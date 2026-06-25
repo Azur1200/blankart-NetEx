@@ -3929,6 +3929,50 @@ static int lib_kExplodePlayer(lua_State *L)
 	return 1;
 }
 
+static int lib_kFlipPlayer(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+	mobj_t *source = NULL;
+	mobj_t *inflictor = NULL;
+	NOHUD
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+	if (!lua_isnone(L, 2) && lua_isuserdata(L, 2))
+		inflictor = *((mobj_t **)luaL_checkudata(L, 2, META_MOBJ));
+	if (!lua_isnone(L, 3) && lua_isuserdata(L, 3))
+		source = *((mobj_t **)luaL_checkudata(L, 3, META_MOBJ));
+	K_FlipPlayer(player, inflictor, source);
+	return 0;
+}
+
+static int lib_kTumblePlayer(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+	mobj_t *source = NULL;
+	mobj_t *inflictor = NULL;
+	NOHUD
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+	if (!lua_isnone(L, 2) && lua_isuserdata(L, 2))
+		inflictor = *((mobj_t **)luaL_checkudata(L, 2, META_MOBJ));
+	if (!lua_isnone(L, 3) && lua_isuserdata(L, 3))
+		source = *((mobj_t **)luaL_checkudata(L, 3, META_MOBJ));
+	K_TumblePlayer(player, inflictor, source);
+	return 0;
+}
+
+static int lib_kResetCrashData(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+
+	NOHUD
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+
+	K_ResetCrashData(player);
+	return 0;
+}
+
 static int lib_kTakeBumpersFromPlayer(lua_State *L)
 {
 	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
@@ -3941,6 +3985,12 @@ static int lib_kTakeBumpersFromPlayer(lua_State *L)
 		return LUA_ErrInvalid(L, "player_t");
 	K_TakeBumpersFromPlayer(player, victim, amount);
 	return 0;
+}
+
+static int lib_kGetOrbiJawzDamage(lua_State *L)
+{
+	lua_pushinteger(L, K_GetOrbiJawzDamage());
+	return 1;
 }
 
 static int lib_kSpawnKartExplosion(lua_State *L)
@@ -4763,7 +4813,7 @@ static int lib_kGetKartSpeedFromStat(lua_State *L)
 	UINT16 kartspeed = luaL_checkinteger(L, 1);
 
 	//HUDSAFE
-	lua_pushinteger(L, K_GetKartSpeedFromStat(kartspeed, false));
+	lua_pushinteger(L, K_GetKartSpeedFromStat(kartspeed, false,  0));
 	return 1;
 }
 
@@ -4771,9 +4821,10 @@ static int lib_kGetKartSpeedFromStatEx(lua_State *L)
 {
 	UINT16 kartspeed = luaL_checkinteger(L, 1);
 	boolean karmabomb = lua_optboolean(L, 2);
+	fixed_t extrapct = lua_isnoneornil(L, 3) ? 0 : luaL_checkinteger(L, 3);
 
 	//HUDSAFE
-	lua_pushinteger(L, K_GetKartSpeedFromStat(kartspeed, karmabomb));
+	lua_pushinteger(L, K_GetKartSpeedFromStat(kartspeed, karmabomb, extrapct));
 	return 1;
 }
 
@@ -4870,6 +4921,18 @@ static int lib_kMomentum3D(lua_State *L)
 	return 1;
 }
 
+static int lib_kGetClusterDistanceForPlayer(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+
+	//HUDSAFE
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+	
+	lua_pushinteger(L, K_GetClusterDistanceForPlayer(player));
+	return 1;
+}
+
 static int lib_kAddTiltImpulse(lua_State *L)
 {
 	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
@@ -4888,6 +4951,19 @@ static int lib_kAddTiltMomentum(lua_State *L)
 	if (!player)
 		return LUA_ErrInvalid(L, "player_t");
 	K_AddTiltMomentum(player, angularvelocity);
+	return 0;
+}
+
+static int lib_kShoveObject(lua_State *L)
+{
+	mobj_t *victim = *((mobj_t **)luaL_checkudata(L, 1, META_MOBJ));
+	mobj_t *source = *((mobj_t **)luaL_checkudata(L, 2, META_MOBJ));
+	fixed_t force = luaL_checkinteger(L, 3);
+	if (!victim)
+		return LUA_ErrInvalid(L, "mobj_t");
+	if (!source)
+		return LUA_ErrInvalid(L, "mobj_t");
+	K_ShoveObject(victim, source, force);
 	return 0;
 }
 
@@ -5709,6 +5785,8 @@ static int lib_kGetItemListEntry(lua_State *L)
 	return 1;
 }
 
+
+
 // G_INPUT
 ////////////
 
@@ -6039,6 +6117,10 @@ static luaL_Reg lib[] = {
 	{"K_SpawnBattlePoints",lib_kSpawnBattlePoints},
 	{"K_SpinPlayer",lib_kSpinPlayer},
 	{"K_ExplodePlayer",lib_kExplodePlayer},
+	{"K_FlipPlayer",lib_kFlipPlayer},
+	{"K_TumblePlayer",lib_kTumblePlayer},
+	{"K_ResetCrashData",lib_kResetCrashData},
+	{"K_GetOrbiJawzDamage",lib_kGetOrbiJawzDamage},
 	{"K_TakeBumpersFromPlayer",lib_kTakeBumpersFromPlayer},
 	{"K_SpawnKartExplosion",lib_kSpawnKartExplosion},
 	{"K_SpawnMineExplosion",lib_kSpawnMineExplosion},
@@ -6118,6 +6200,7 @@ static luaL_Reg lib[] = {
 	{"K_GetShieldFromPlayer", lib_kGetShieldFromPlayer},
 	{"K_PlayerCanPunt", lib_kPlayerCanPunt},
 	{"K_Momentum3D", lib_kMomentum3D},
+	{"K_GetClusterDistanceForPlayer", lib_kGetClusterDistanceForPlayer},
 	{"K_GetKartBaseRingPower", lib_kGetKartBaseRingPower},
 	{"K_GetKartRingCap", lib_kGetKartRingCap},
 	{"K_IsPlayerRingBurnt", lib_kIsPlayerRingBurnt},
@@ -6127,6 +6210,8 @@ static luaL_Reg lib[] = {
 	
 	{"K_AddTiltImpulse", lib_kAddTiltImpulse},
 	{"K_AddTiltMomentum", lib_kAddTiltMomentum},
+
+	{"K_ShoveObject", lib_kShoveObject},
 
 	// kart stuff that's in other places for some reason
 	{"K_IsMissileOrKartItem", lib_kMissileOrKartItem},

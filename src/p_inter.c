@@ -2488,6 +2488,13 @@ boolean P_DamageMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, INT32 da
 					LUA_HookPlayerSpin(target, inflictor, source, damage, damagetype);
 					K_KartPainEnergyFling(player);
 					break;
+				case DMG_CRASH:
+					if (P_IsDisplayPlayer(player))
+						P_StartQuake(32<<FRACBITS, 5);
+					K_TumblePlayer(player, inflictor, source);
+					LUA_HookPlayerSpin(target, inflictor, source, damage, damagetype);
+					K_KartPainEnergyFling(player);
+					break;
 				case DMG_WIPEOUT:
 					if (P_IsDisplayPlayer(player))
 						P_StartQuake(32<<FRACBITS, 5);

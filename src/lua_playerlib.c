@@ -318,11 +318,19 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(nextwaypoint) \
 	X(airtime) \
 	X(bigwaypointgap) \
+	X(distancefromcluster) \
+	X(distancefrombestfit) \
 	X(flashing) \
 	X(spinouttimer) \
 	X(spinouttype) \
 	X(flipovertimer) \
 	X(flipoverangle) \
+	X(crashtimer) \
+	X(crash_elapsed) \
+	X(crash_state) \
+	X(crash_yaw) \
+	X(crash_rot) \
+	X(crash_bumpme) \
 	X(instashield) \
 	X(wipeoutslow) \
 	X(justbumped) \
@@ -633,6 +641,12 @@ static int player_get(lua_State *L)
 	case player_bigwaypointgap:
 		lua_pushinteger(L, plr->bigwaypointgap);
 		break;
+	case player_distancefromcluster:
+		lua_pushinteger(L, plr->distancefromcluster);
+		break;
+	case player_distancefrombestfit:
+		lua_pushinteger(L, plr->distancefrombestfit);
+		break;
 	case player_flashing:
 		lua_pushinteger(L, plr->flashing);
 		break;
@@ -647,6 +661,24 @@ static int player_get(lua_State *L)
 		break;
 	case player_flipoverangle:
 		lua_pushinteger(L, plr->flipoverangle);
+		break;
+	case player_crashtimer:
+		lua_pushinteger(L, plr->crashtimer);
+		break;
+	case player_crash_state:
+		lua_pushinteger(L, plr->crash_state);
+		break;
+	case player_crash_elapsed:
+		lua_pushinteger(L, plr->crash_elapsed);
+		break;
+	case player_crash_rot:
+		lua_pushinteger(L, plr->crash_rot);
+		break;
+	case player_crash_yaw:
+		lua_pushinteger(L, plr->crash_yaw);
+		break;
+	case player_crash_bumpme:
+		lua_pushboolean(L, plr->crash_bumpme);
 		break;
 	case player_instashield:
 		lua_pushinteger(L, plr->instashield);
@@ -1473,6 +1505,12 @@ static int player_set(lua_State *L)
 	case player_bigwaypointgap:
 		plr->bigwaypointgap = luaL_checkinteger(L, 3);
 		break;
+	case player_distancefromcluster:
+		plr->distancefromcluster = luaL_checkfixed(L, 3);
+		break;
+	case player_distancefrombestfit:
+		plr->distancefrombestfit = luaL_checkfixed(L, 3);
+		break;
 	case player_flashing:
 		plr->flashing = luaL_checkinteger(L, 3);
 		break;
@@ -1487,6 +1525,24 @@ static int player_set(lua_State *L)
 		break;
 	case player_flipoverangle:
 		plr->flipoverangle = luaL_checkinteger(L, 3);
+		break;
+	case player_crashtimer:
+		plr->crashtimer = luaL_checkinteger(L, 3);
+		break;
+	case player_crash_state:
+		plr->crash_state = (crashstate_e)(luaL_checkinteger(L, 3));
+		break;
+	case player_crash_elapsed:
+		return NOSET;
+		break;
+	case player_crash_rot:
+		plr->crash_rot = luaL_checkfixed(L, 3);
+		break;
+	case player_crash_yaw:
+		plr->crash_yaw = luaL_checkinteger(L, 3);
+		break;
+	case player_crash_bumpme:
+		plr->crash_bumpme = luaL_checkboolean(L, 3);
 		break;
 	case player_instashield:
 		plr->instashield = luaL_checkinteger(L, 3);
