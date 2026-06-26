@@ -1643,6 +1643,11 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	interp.y += thing->spryoff;
 	interp.z += thing->sprzoff;
 
+	if (thing->player)
+	{
+		interp.z += thing->player->crash_zoffset;
+	}
+
 	if (interp.spritexscale < 1 || interp.spriteyscale < 1)
 		return;
 
