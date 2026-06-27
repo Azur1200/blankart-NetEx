@@ -9682,7 +9682,7 @@ INT32 MR_HandleSetupMultiPlayerMenu(INT32 choice)
 			S_StopSounds();
 			S_StartSound(NULL, sfx_s221);
 			if (voice != NULL)
-				S_StartSound(NULL, R_GetLegacySkinSound(voice, sfx_kslow));
+				S_StartSound(NULL, R_GetLegacySkinSound(voice, sfx_kcsel));
 			M_GetPlayerState(gridcss_skinmemory, true); 
 			M_SetMenuDelay(0);
 		}
