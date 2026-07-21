@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 // Load the Model
-model_t *MD2_LoadModel(const char *fileName, int ztag, boolean useFloat);
+model_t *MD2_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, boolean useFloat);
 
 #ifdef __cplusplus
 } // extern "C"

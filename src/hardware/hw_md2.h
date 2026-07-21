@@ -34,6 +34,11 @@ typedef struct
 	boolean     notfound;
 	INT32       skin;
 	boolean     error;
+
+	modeltype_t modeltype;
+	lumpnum_t   lumpnum;
+	lumpnum_t   texlumpnum;
+	lumpnum_t   blendlumpnum;
 } md2_t;
 
 extern md2_t md2_models[NUMSPRITES];

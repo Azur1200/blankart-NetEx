@@ -1359,6 +1359,63 @@ static INT32 R_AllocKartVoice(skin_t *skin, const char* name)
 	return max(0, skin->numvoices - 1);
 }
 
+// check for MD3 files embedded in the WAD
+static void R_LoadSkinModel(skin_t *skin, UINT16 wadnum, UINT16 *lump)
+{
+#ifndef HWRENDER
+	(void)skin;
+	(void)wadnum;
+	(void)lump;
+#else
+	if (*lump >= wadfiles[wadnum]->numlumps)
+		return;
+
+	md2_t *md2 = &md2_playermodels[skin - skins];
+	lumpinfo_t *lump_p = wadfiles[wadnum]->lumpinfo + *lump;
+
+	// TODO: real sloppy huh...
+	lump_p++;
+	if (fastcmp(lump_p->name, "MD3"))
+	{
+		*lump += 1;
+		md2->lumpnum = (wadnum << 16) | *lump;
+		md2->modeltype = wadfiles[wadnum]->compatmode ? MODELTYPE_OLDPLAYER : MODELTYPE_PLAYER;
+		UnloadModel(md2->model);
+		md2->model = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+
+	lump_p++;
+	if (fastcmp(lump_p->name, "TEXTURE"))
+	{
+		*lump += 1;
+		md2->texlumpnum = (wadnum << 16) | *lump;
+		Patch_Free(md2->grpatch);
+		md2->grpatch = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+
+	lump_p++;
+	if (fastcmp(lump_p->name, "BLEND"))
+	{
+		*lump += 1;
+		md2->blendlumpnum = (wadnum << 16) | *lump;
+		Patch_Free(md2->blendgrpatch);
+		md2->blendgrpatch = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+#endif
+}
+
 // returns whether found appropriate property
 static boolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value)
 {
@@ -1757,6 +1814,8 @@ void R_AddSkins(UINT16 wadnum)
 		if (skin->numvoices == 0)
 			I_Error("Skin %s has no voices!", skin->name);
 
+		R_LoadSkinModel(skin, wadnum, &lump);
+
 		// Add sprites
 		R_LoadSkinSprites(wadnum, &lump, &lastlump, skin);
 		//ST_LoadFaceGraphics(numskins); -- nah let's do this elsewhere
@@ -1929,6 +1988,8 @@ void R_PatchSkins(UINT16 wadnum)
 				CONS_Alert(CONS_WARNING, "R_PatchSkins: no skin name given in P_SKIN lump #%d (WAD %s)\n", lump, wadfiles[wadnum]->filename);
 			continue;
 		}
+
+		R_LoadSkinModel(skin, wadnum, &lump);
 
 		// Patch sprites
 		R_LoadSkinSprites(wadnum, &lump, &lastlump, skin);
