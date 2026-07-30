@@ -106,7 +106,7 @@ UINT32 mapmusposition; // Position to jump to
 UINT32 mapmusresume;
 UINT8 mapmusrng; // Random selection result
 
-mapnum_t gamemap = 1;
+mapnum_t gamemap = 2; // GHZ
 boolean g_reloadingMap;
 UINT32 maptol;
 
@@ -3232,8 +3232,8 @@ void G_PlayerReborn(INT32 player, boolean betweenmaps)
 
 		if (randomrestat)
 		{
-			kartspeedrestat = P_RandomRange(1, 9);
-			kartweightrestat = P_RandomRange(1, 9);
+			kartspeedrestat = P_RandomRange(PR_RESTAT, 1, 9);
+			kartweightrestat = P_RandomRange(PR_RESTAT, 1, 9);
 		}
 
 		if (kartspeedrestat != 0 && kartweightrestat != 0)
@@ -3643,7 +3643,7 @@ mapthing_t *G_FindTeamStart(INT32 playernum)
 		return NULL;
 	}
 
-	if ((!players[playernum].ctfteam && numredctfstarts && (!numbluectfstarts || P_RandomChance(FRACUNIT/2))) || players[playernum].ctfteam == 1) //red
+	if ((!players[playernum].ctfteam && numredctfstarts && (!numbluectfstarts || P_RandomChance(PR_PLAYERSTARTS, FRACUNIT/2))) || players[playernum].ctfteam == 1) //red
 	{
 		if (!numredctfstarts)
 		{
@@ -3654,7 +3654,7 @@ mapthing_t *G_FindTeamStart(INT32 playernum)
 
 		for (j = 0; j < 32; j++)
 		{
-			i = P_RandomKey(numredctfstarts);
+			i = P_RandomKey(PR_PLAYERSTARTS, numredctfstarts);
 			if (G_CheckSpot(playernum, redctfstarts[i]))
 				return redctfstarts[i];
 		}
@@ -3674,7 +3674,7 @@ mapthing_t *G_FindTeamStart(INT32 playernum)
 
 		for (j = 0; j < 32; j++)
 		{
-			i = P_RandomKey(numbluectfstarts);
+			i = P_RandomKey(PR_PLAYERSTARTS, numbluectfstarts);
 			if (G_CheckSpot(playernum, bluectfstarts[i]))
 				return bluectfstarts[i];
 		}
@@ -3708,7 +3708,7 @@ mapthing_t *G_FindBattleStart(INT32 playernum)
 
 			for (j = 0; j < 64; j++)
 			{
-				i = P_RandomKey(numdmstarts);
+				i = P_RandomKey(PR_PLAYERSTARTS, numdmstarts);
 				if (G_CheckSpot(playernum, deathmatchstarts[i]))
 					return deathmatchstarts[i];
 			}
@@ -5527,7 +5527,10 @@ void G_AfterIntermission(void)
 		return;
 	}
 	else if (demo.recording && (modeattacking || demo.savemode != DSM_NOTSAVING))
+	{
+		G_SetAutoSaveName();
 		G_SaveDemo();
+	}
 
 	if (modeattacking) // End the run.
 	{
@@ -6469,7 +6472,7 @@ void G_InitNew(UINT8 pencoremode, mapnum_t map, boolean resetplayer, boolean ski
 	comebackshowninfo = false;
 
 	if (!demo.playback && !netgame) // Netgame sets random seed elsewhere, demo playback sets seed just before us!
-		P_SetRandSeed(M_RandomizedSeed()); // Use a more "Random" random seed
+		P_ClearRandom(M_RandomizedSeed()); // Use a more "Random" random seed
 
 	// Clear a bunch of variables
 	redscore = bluescore = lastmap = 0;

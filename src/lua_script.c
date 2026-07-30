@@ -273,6 +273,8 @@ int LUA_Call(lua_State *L, int nargs, int nresults, int errorhandlerindex, boole
 	X(bubbletime) \
 	X(flametime) \
 	X(comebacktime) \
+	X(initial_seed) \
+	X(initialseed) \
 	X(greasetics) \
 	X(wipeoutslowtime) \
 	X(wantedreduce) \
@@ -649,6 +651,10 @@ int LUA_PushGlobals(lua_State *L)
 			return 1;
 		case global_comebacktime:
 			lua_pushinteger(L, comebacktime);
+			return 1;
+		case global_initial_seed:
+		case global_initialseed:
+			lua_pushinteger(L, initial_seed);
 			return 1;
 		case global_greasetics:
 			lua_pushinteger(L, greasetics);
@@ -1108,7 +1114,7 @@ void LUA_DumpFile(const char *filename)
 }
 #endif
 
-fixed_t LUA_EvalMath(const char *word)
+fixed_t LUA_EvalMathEx(const char *word, const char **error)
 {
 	static lua_State *L = NULL;
 	char buf[1024], *b;
@@ -1137,6 +1143,9 @@ fixed_t LUA_EvalMath(const char *word)
 		if (*p == '^')
 			*b++ = '^';
 	}
+	// length of word is zero!?
+	if (p == word)
+		return 0;
 	*b = '\0';
 
 	// eval string.
@@ -1144,12 +1153,29 @@ fixed_t LUA_EvalMath(const char *word)
 	if (luaL_dostring(L, buf))
 	{
 		p = lua_tostring(L, -1);
-		while (*p++ != ':' && *p) ;
-		p += 3; // "1: "
-		CONS_Alert(CONS_WARNING, "%s\n", p);
+
+		// If there is [string "..."]:1: text, skip it
+		if (strstr(p, ":") != NULL)
+		{
+			while (*p++ != ':' && *p);
+
+			p += 3; // "1: "
+		}
+		if (error) *error = p;
 	}
 	else
 		res = lua_tointeger(L, -1);
+
+	return res;
+}
+
+fixed_t LUA_EvalMath(const char *word)
+{
+	const char *error = NULL;
+	fixed_t res = LUA_EvalMathEx(word, &error);
+
+	if (error)
+		CONS_Alert(CONS_WARNING, "%s\n", error);
 
 	return res;
 }
