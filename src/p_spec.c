@@ -1569,7 +1569,7 @@ boolean P_RunTriggerLinedef(line_t *triggerline, mobj_t *actor, sector_t *caller
 				return false;
 			if (!triggerline->stringargs[0])
 				return false;
-			if (!(fasticmp(triggerline->stringargs[0], skins[actor->player->skin].name)) ^ !!(triggerline->args[1]))
+			if (!(fasticmp(triggerline->stringargs[0], skins[actor->player->skin]->name)) ^ !!(triggerline->args[1]))
 				return false;
 			break;
 		case 334: // object dye
@@ -4540,16 +4540,19 @@ boolean P_ProcessSpecial(activator_t *activator, INT16 special, INT32 *args, cha
 
 		case 4000: // Enable WaterRun
 		{
-			if (mo->player == NULL || !K_ItemMobjAllowedtoWaterRun(mo))
+			if (mo->player == NULL || (mo->player == NULL && !K_ItemMobjAllowedtoWaterRun(mo)))
 			{
 				return false;
 			}
 
 			if (mo->player)
 			{
-				if (mo->player->sneakertimer > 0)
+				if (K_CanPlayerMaintainWaterRun(mo->player))
 				{
 					mo->flags2 |= MF2_WATERRUN;
+
+					S_StopSoundByID(mo, sfx_kc3c);
+					S_StartSound(mo, sfx_kc3c);
 				}
 			}
 			else
@@ -4557,11 +4560,11 @@ boolean P_ProcessSpecial(activator_t *activator, INT16 special, INT32 *args, cha
 				if (P_AproxDistance(mo->momx, mo->momy) > 14*mo->scale)
 				{
 					mo->flags2 |= MF2_WATERRUN;
+
+					S_StopSoundByID(mo, sfx_kc3c);
+					S_StartSound(mo, sfx_kc3c);
 				}
 			}
-
-			S_StopSoundByID(mo, sfx_kc3c);
-			S_StartSound(mo, sfx_kc3c);
 			break;
 		}
 

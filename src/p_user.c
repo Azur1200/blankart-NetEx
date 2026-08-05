@@ -1331,7 +1331,7 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 			if (cv_kartvoices.value)
 			{
 				//const INT32 sfx_id = (losing ? sfx_klose : sfx_kwin);
-				skin_t *playerskin = &skins[player->skin];
+				skin_t *playerskin = skins[player->skin];
 
 				const kartvoice_t *playervoice = (!P_MobjWasRemoved(player->mo) ? P_GetMobjVoice(player->mo) : &playerskin->voices[0]);
 
@@ -2711,7 +2711,7 @@ static void P_DeathThink(player_t *player)
 			UINT32 intangibility = (player->extendeddeath) ? 0 : MF_NOCLIP;
 
 			player->mo->flags |= (MF_NOGRAVITY|intangibility);
-			if (skins[player->skin].flags & SF_OLDDEATH)
+			if (skins[player->skin]->flags & SF_OLDDEATH)
 				player->mo->renderflags |= RF_DONTDRAW;
 		}
 	}
@@ -3071,7 +3071,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		return true;
 	}
 
-	if (player->playerstate != PST_LIVE && !(skins[player->skin].flags & SF_OLDDEATH))
+	if (player->playerstate != PST_LIVE && !(skins[player->skin]->flags & SF_OLDDEATH))
 	{
 		// Do not move the camera while dead!
 		if (thiscam->chase)
@@ -3764,7 +3764,7 @@ void P_DoTimeOver(player_t *player)
 		S_StopSound(player->mo);
 		P_DamageMobj(player->mo, NULL, NULL, 1, DMG_TIMEOVER);
 		
-		if ((!P_MobjWasRemoved(player->mo)) && !(skins[player->skin].flags & SF_OLDDEATH))
+		if ((!P_MobjWasRemoved(player->mo)) && !(skins[player->skin]->flags & SF_OLDDEATH))
 		{
 			P_SetMobjState(player->mo, player->mo->info->xdeathstate);
 		}
@@ -4433,6 +4433,9 @@ void P_PlayerThink(player_t *player)
 		if (--player->linktimer <= 0) // Link timer
 			player->linkcount = 0;
 	}
+
+	// runs before movement and collision checks
+	K_TransferPlayerReserveItem(player);
 
 	if (player->mo->reactiontime)
 	{

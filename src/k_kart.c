@@ -1161,11 +1161,18 @@ static void K_UpdateOffroad(player_t *player)
 static void K_UpdateDashArea(player_t *player)
 {
 	terrain_t *terrain = player->mo->terrain;
+	
+	if (player->mo == NULL)
+	{
+		player->dashareapower = 0;
+		return;
+	}
+	
+	// dash area power persists in the air
+	if (!P_IsObjectOnGround(player->mo)) return;
 	player->dashareapower = 0;
 
-	if (player->mo == NULL) return;
 	if (P_MobjWasRemoved(player->mo)) return;
-	if (!P_IsObjectOnGround(player->mo)) return;
 	if (player->mo->subsector == NULL || player->mo->subsector->sector == NULL) return;
 
 	if (terrain != NULL && terrain->dashareapower > 0 && K_AffectingTerrainActive())
@@ -1602,11 +1609,12 @@ void K_SpawnDashAreaSpeedLines(mobj_t *mo)
 	fixed_t rand_y;
 	fixed_t rand_z;
 
-	rand_z = P_RandomRange(PR_DECORATION,0, mo->info->height/3) * FRACUNIT;
-	rand_y = P_RandomRange(PR_DECORATION,-56, 56) * FRACUNIT;
-	rand_x = P_RandomRange(PR_DECORATION,-56, 56) * FRACUNIT;
+	rand_y = M_RandomRange(-56, 56) * FRACUNIT;
+	rand_x = M_RandomRange(-56, 56) * FRACUNIT;
+	rand_z = FixedMul(M_RandomFixed(), mo->info->height/3);
 
 	mobj_t *fast = P_SpawnMobjFromMobj(mo, rand_x, rand_y, rand_z, MT_FASTLINE);
+	fast->flags2 |= MF2_DONTSYNC; // No desyncs pls!
 
 	P_SetTarget(&fast->target, mo);
 	fast->angle = K_MomentumAngle(mo);
@@ -2542,6 +2550,56 @@ boolean K_WaterRun(mobj_t *mobj)
 	return false;
 }
 
+boolean K_CanPlayerMaintainWaterRun(player_t *player)
+{
+	if (!player)
+	{
+		return false;
+	}
+
+	if (player->realsneakertimer > 0)
+	{
+		return true;
+	}
+
+	if (player->invincibilitytimer > 0)
+	{
+		return true;
+	}
+
+	if (player->smonitortimer > 0)
+	{
+		return true;
+	}
+
+	if (player->flametimer > 0)
+	{
+		return true;
+	}
+
+	if (player->growshrinktimer > 0)
+	{
+		return true;
+	}
+
+	if (player->bubbleboost > 0)
+	{
+		return true;
+	}
+
+	if (K_IsAltShrunk(player))
+	{
+		return true;
+	}
+
+	if (player->dashareapower > 0 && player->speed >= 10*player->mo->scale)
+	{
+		return true;
+	}
+
+	return false;
+}
+
 void K_SpawnWaterTrail(mobj_t *mobj)
 {
 	fixed_t topspeed = INT32_MAX;
@@ -3244,7 +3302,10 @@ fixed_t K_GetKartSpeed(const player_t *player, boolean doboostpower, boolean dor
 		return FixedMul(player->forcedtopspeed, player->mo->scale);
 
 	if (doboostpower && !player->pogospring && !P_IsObjectOnGround(player->mo) && (player->airdriftspeed == 0))
-		return (75*mapobjectscale); // air speed cap
+	{
+		// dash areas raise the air speed cap at the same rate
+		return (75 * FixedMul(mapobjectscale, FRACUNIT + player->dashareapower)); // air speed cap
+	}
 
 	finalspeed = K_GetKartSpeedFromStat(player->kartspeed, karmabomb, player->kartmagnet.factor);
 
@@ -7668,7 +7729,7 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	player->mo->spriteyoffset = 0;
 
 	// flips and crashes use centred pivots
-	if (skins[player->skin].flags & SF_OLDPIVOTS || (player->flipovertimer > 0 || player->crash_state != 0))
+	if (skins[player->skin]->flags & SF_OLDPIVOTS || (player->flipovertimer > 0 || player->crash_state != 0))
 	{
 		player->mo->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 	}
@@ -7937,9 +7998,13 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 	if (player->sneakertimer <= 0)
 	{
-		player->mo->flags2 &= ~MF2_WATERRUN;
 		player->numsneakers = 0;
 		player->numpanels = 0;
+	}
+
+	if (!K_CanPlayerMaintainWaterRun(player))
+	{
+		player->mo->flags2 &= ~MF2_WATERRUN;
 	}
 
 	if (player->realsneakertimer)
@@ -7995,7 +8060,9 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 			UINT32 usedist = K_GetClusterDistanceForPlayer(player);
 
-			boolean tinypop = (pingame <= 3);
+			// First place is an S-Monitor candidate in 4P lobbies and lower, so anything in that
+			// range is "tinypop"
+			boolean tinypop = (pingame <= 4);
 
 			INT16 podium = (tinypop) ? 1 : max(2, min(4, (3 * pingame / 8)));
 
@@ -8431,7 +8498,7 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 			axlewidth = player->mo->vehicle->axlewidth;
 			axleseparation = player->mo->vehicle->axleseparation;
 		}
-		else if (wadfiles[skins[player->skin].wadnum]->compatmode)
+		else if (wadfiles[skins[player->skin]->wadnum]->compatmode)
 		{
 			// v1 kart
 			axlewidth = 22;
@@ -8638,8 +8705,6 @@ void K_KartPlayerAfterThink(player_t *player)
 		player->attractionboost = 0;
 		player->attractionattack_hipower = false;
 	}
-
-	K_TransferPlayerReserveItem(player);
 
 	TracyCZoneEnd(__zone);
 }
@@ -10184,7 +10249,7 @@ static void K_HandleKartTilt(player_t *player)
 	{
 		tyredistance = player->mo->vehicle->axlewidth;
 	}
-	else if (wadfiles[skins[player->skin].wadnum]->compatmode)
+	else if (wadfiles[skins[player->skin]->wadnum]->compatmode)
 	{
 		// v1 kart
 		tyredistance = 22;
@@ -10844,7 +10909,7 @@ INT32 K_GetDriftAngleOffset(player_t *player)
 {
 	INT32 a = 0;
 	boolean onground = P_IsObjectOnGround(player->mo);
-	boolean compat = wadfiles[skins[player->skin].wadnum]->compatmode;
+	boolean compat = wadfiles[skins[player->skin]->wadnum]->compatmode;
 
 	if (player->pogospring)
 		return a; // not if you're spinning
@@ -12155,7 +12220,7 @@ static void K_AdjustPlayerFriction(player_t *player)
 	}
 
 	// smon simple lateral tyre friction
-	if (K_SMonitorSliptideCondition(player) && player->speed > 10*player->mo->scale)
+	if (K_SMonitorSliptideCondition(player) && player->speed >= 10*player->mo->scale)
 	{
 		angle_t pangle = player->mo->angle;
 		vector2_t facingdirection = {P_ReturnThrustX(NULL, pangle, FRACUNIT), P_ReturnThrustY(NULL, pangle, FRACUNIT)};
@@ -13216,7 +13281,7 @@ void K_KartPlayerBumpyRoad(player_t *player)
 			S_StartSoundAtVolume(player->mo, sfx_s3k56, CLAMP((180*rate)/FRACUNIT, 0, 180));
 		}
 
-		// dust ptcl
+		// dust ptcl (not netsynched)
 		{
 			INT32 speedrange = 1;
 			fixed_t sidex = P_ReturnThrustX(NULL, player->mo->angle + (ANGLE_90 * player->bumpyroadside), player->mo->radius);
@@ -13224,6 +13289,7 @@ void K_KartPlayerBumpyRoad(player_t *player)
 			fixed_t backoffsetx = P_ReturnThrustX(NULL, player->mo->angle + ANGLE_180, player->mo->radius);
 			fixed_t backoffsety = P_ReturnThrustY(NULL, player->mo->angle + ANGLE_180, player->mo->radius);
 			mobj_t *dust = P_SpawnMobj(player->mo->x + sidex + backoffsetx, player->mo->y + sidey + backoffsety, player->mo->z, MT_WIPEOUTTRAIL);
+			dust->flags2 |= MF2_DONTSYNC;
 
 			dust->angle = K_MomentumAngle(player->mo);
 			K_FlipFromObject(dust, player->mo);
@@ -13232,10 +13298,8 @@ void K_KartPlayerBumpyRoad(player_t *player)
 			P_SetTarget(&dust->target, player->mo);
 			dust->renderflags |= RF_GHOSTLY;
 			
-			dust->momx = FixedMul(player->mo->momx + (P_RandomRange(PR_DECORATION, -speedrange, speedrange)<<FRACBITS), 3*(player->mo->scale)/4);
-			dust->momy = FixedMul(player->mo->momy + (P_RandomRange(PR_DECORATION, -speedrange, speedrange)<<FRACBITS), 3*(player->mo->scale)/4);
-
-			dust->flags2 |= MF2_DONTSYNC;
+			dust->momx = FixedMul(player->mo->momx + (M_RandomRange(-speedrange, speedrange)<<FRACBITS), 3*(player->mo->scale)/4);
+			dust->momy = FixedMul(player->mo->momy + (M_RandomRange(-speedrange, speedrange)<<FRACBITS), 3*(player->mo->scale)/4);
 		}
 	}
 }
