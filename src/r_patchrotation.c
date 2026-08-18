@@ -509,13 +509,50 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 		width = max(width, layers->vehicle->width);
 		height = max(height, layers->vehicle->height) + abs(layers->compositeoffset);
 
+		switch (layers->vibrate)
+		{
+			case 1:
+			case 2:
+				ypivot -= 1;
+				height += 1;
+				break;
+			case 3:
+				xpivot += 2;
+				width += 2;
+				break;
+			case 4:
+				xpivot -= 2;
+				width += 2;
+				break;
+			case 5:
+				ypivot -= 3;
+				height += 3;
+				break;
+			case 6:
+				xpivot += 6;
+				width += 6;
+				break;
+			case 7:
+				xpivot -= 6;
+				width += 6;
+				break;
+			default:
+				break;
+		}
+
 		// correct the vehicle's patch offsets
-		layerofsy = layers->vehicle->topoffset - patch->topoffset;
+		layerofsy += layers->vehicle->topoffset - patch->topoffset;
 		if (layerflip)
+		{
 			layerofsx = (layers->vehicle->width - layers->vehicle->leftoffset) - (patch->width - patch->leftoffset);
+		}
 		else
+		{
 			layerofsx = layers->vehicle->leftoffset - patch->leftoffset;
-		
+		}
+		width += abs(layerofsx)*2;
+		xpivot -= layerofsx;
+
 		newwidth = width;
 		newheight = height;
 		xcenter = (xpivot * FRACUNIT);
