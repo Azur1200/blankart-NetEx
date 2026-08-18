@@ -77,7 +77,7 @@
 md2_t md2_models[NUMSPRITES];
 md2_t md2_playermodels[MAXSKINS];
 
-static boolean dumpfile(const char *filename, unsigned char **buffer, size_t *bufsize)
+static dboolean dumpfile(const char *filename, unsigned char **buffer, size_t *bufsize)
 {
 	FILE *f = fopen(filename, "rb");
 	if (f == NULL)
@@ -107,8 +107,8 @@ static boolean dumpfile(const char *filename, unsigned char **buffer, size_t *bu
 // Hurdler: the current path is the Legacy.exe path
 static model_t *md2_readModel(md2_t *md2)
 {
-	boolean ismd3 = false;
-	boolean floatconv = false;
+	dboolean ismd3 = false;
+	dboolean floatconv = false;
 	CLEANUP(pfree) unsigned char *buffer = NULL;
 	size_t bufsize;
 
@@ -210,9 +210,9 @@ static void PNG_warn(png_structp PNG, png_const_charp pngtext)
 // TODO: dedup this shit (r_picformats.c)
 typedef struct
 {
-	const UINT8 *buffer;
-	UINT32 size;
-	UINT32 position;
+	const uint8_t *buffer;
+	uint32_t size;
+	uint32_t position;
 } png_io_t;
 
 static void PNG_IOReader(png_structp png_ptr, png_bytep data, png_size_t length)
@@ -402,7 +402,7 @@ static GLTextureFormat_t PCX_Load(unsigned char *buffer, size_t bufsize, int *w,
 // -----------------+
 // md2_loadTexture  : Download a pcx or png texture for models
 // -----------------+
-static boolean md2_loadTexture(md2_t *model, boolean blend)
+static dboolean md2_loadTexture(md2_t *model, dboolean blend)
 {
 	patch_t *patch;
 	GLPatch_t *grPatch = NULL;

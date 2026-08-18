@@ -613,13 +613,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 
 			if ((layers != NULL) || (sx >= 0 && sy >= 0 && sx < width && sy < height))
 			{
-				UINT8 *input;
+				uint8_t *input;
 				if (layers != NULL)
 				{
 					input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy + layers->compositeoffset, bflip);
-					UINT8 *inputd = Picture_GetPatchPixel(layers->depth, PICFMT_PATCH, sx, sy + layers->compositeoffset, bflip);
-					UINT8 *inputv = Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
-					UINT8 *inputvd = Picture_GetPatchPixel(layers->vehicledepth, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
+					uint8_t *inputd = Picture_GetPatchPixel(layers->depth, PICFMT_PATCH, sx, sy + layers->compositeoffset, bflip);
+					uint8_t *inputv = Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
+					uint8_t *inputvd = Picture_GetPatchPixel(layers->vehicledepth, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
 
 					if (input != NULL && inputv != NULL && inputd != NULL && inputvd != NULL)
 						rawdst[(dy * newwidth) + dx] = 0xFF00 | (*inputd >= *inputvd ? *input : *inputv);

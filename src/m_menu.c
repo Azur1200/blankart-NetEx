@@ -9229,7 +9229,7 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	{
 		if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL)
 		{
-			UINT8 frametime, nextframetime;
+			uint8_t frametime, nextframetime;
 			if (multi_frame + 1 >= SKINCSSFRAMES)
 			{
 				multi_frame = 0;

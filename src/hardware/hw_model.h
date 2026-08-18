@@ -127,7 +127,7 @@ extern model_t *modelHead;
 void HWR_ReloadModels(void);
 
 tag_t *GetTagByName(model_t *model, char *name, int frame);
-model_t *LoadModel(unsigned char *buffer, size_t bufsize, boolean ismd3, boolean floatconv, int ztag, modeltype_t modeltype);
+model_t *LoadModel(unsigned char *buffer, size_t bufsize, dboolean ismd3, dboolean floatconv, int ztag, modeltype_t modeltype);
 void UnloadModel(model_t *model);
 void Optimize(model_t *model);
 void LoadModelInterpolationSettings(model_t *model);

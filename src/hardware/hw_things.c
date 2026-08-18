@@ -1614,7 +1614,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 	// Vehicles
 	spriteframe_t *vehicle = NULL;
-	INT32 vehicleoffset = 0;
+	int32_t vehicleoffset = 0;
 
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};

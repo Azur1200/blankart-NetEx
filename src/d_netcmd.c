@@ -8891,7 +8891,7 @@ static void VonChange(int n)
 			return; // do whatever you want
 	}
 
-	INT32 pnum = n == 0 ? consoleplayer : g_localplayers[n];
+	int32_t pnum = n == 0 ? consoleplayer : g_localplayers[n];
 
 	if (CanChangeVehicle(pnum) && !P_PlayerMoving(pnum))
 		SendNameAndColor(n);

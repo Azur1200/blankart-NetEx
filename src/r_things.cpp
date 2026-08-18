@@ -371,7 +371,7 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 
 void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128])
 {
-#define COPY(spr2, count) { UINT8 src2 = P_GetPlayerSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+#define COPY(spr2, count) { uint8_t src2 = P_GetPlayerSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
 	COPY(SPR2_STIN, 2)
 	COPY(SPR2_STIL, 2)
 	COPY(SPR2_STIR, 2)
@@ -483,7 +483,7 @@ void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128])
 
 void R_GenerateVehicleSprites(spritedef_t spritedefs[128])
 {
-#define VCOPY(spr2, count) { UINT8 src2 = P_GetVehicleSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
+#define VCOPY(spr2, count) { uint8_t src2 = P_GetVehicleSprite2Direct(spritedefs, spr2); while (spritedefs[spr2].numframes < count) R_CopySprite(&spritedefs[spr2], &spritedefs[src2]); }
 	VCOPY(SPRV_VSTN, 2)
 	VCOPY(SPRV_VSTL, 2)
 	VCOPY(SPRV_VSTR, 2)
@@ -2292,7 +2292,7 @@ static void R_ProjectSprite(mobj_t *thing)
 #endif
 
 	spriteframe_t *vehicle = nullptr;
-	INT32 vehicleoffset = 0;
+	int32_t vehicleoffset = 0;
 
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};

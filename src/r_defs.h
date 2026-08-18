@@ -1087,7 +1087,7 @@ struct spriteframe_t
 
 	// bitmask for which rotations have depth masks
 	// simply use lumppat+1 to find the depth mask, they are always immediately after the sprite itself
-	UINT16 hasdepthmask;
+	uint16_t hasdepthmask;
 };
 
 //

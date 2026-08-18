@@ -8522,8 +8522,8 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 		fixed_t vrate = (-FixedMul(rate * 2 - FRACUNIT, rate * 2 - FRACUNIT)) + FRACUNIT;
 
 		fixed_t tyredistance = player->mo->info->radius;
-		INT32 axlewidth = 26;
-		INT32 axleseparation = 32;
+		int32_t axlewidth = 26;
+		int32_t axleseparation = 32;
 		vector2_t tyreoffs = {0};
 
 		if (player->mo->vehicle != NULL)

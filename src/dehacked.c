@@ -594,7 +594,7 @@ static void DEH_LoadDehackedFile(MYFILE *f, dboolean mainfile)
 				{
 					if (i == 0 && word2[0] != '0') // If word2 isn't a number
 						i = get_spriteV(word2); // find a sprite by name
-					if (i < (INT32)free_sprV && i >= (INT32)SPRV_FIRSTFREESLOT)
+					if (i < (int32_t)free_sprV && i >= (int32_t)SPRV_FIRSTFREESLOT)
 						readspriteV(f, i);
 					else
 					{

@@ -2501,7 +2501,7 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 	if (GETB(MD3_VEHICLE) && mobj->vehicle != NULL)
 	{
 		if (save->write)
-			WRITEUINT16(save->p, (UINT16)(mobj->vehicle - vehicles));
+			WRITEUINT16(save->p, (uint16_t)(mobj->vehicle - vehicles));
 		else
 			mobj->vehicle = &vehicles[READUINT16(save->p)];
 	}

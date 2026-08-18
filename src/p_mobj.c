@@ -387,8 +387,8 @@ dboolean P_SetPlayerMobjState(mobj_t *mobj, statenum_t state)
 		else if (st->sprite == SPR_VCHL)
 		{
 			vehicle_t *vehicle = ((vehicle_t *)mobj->vehicle);
-			UINT16 frame = (mobj->frame & FF_FRAMEMASK)+1;
-			UINT8 numframes, spr2;
+			uint16_t frame = (mobj->frame & FF_FRAMEMASK)+1;
+			uint8_t numframes, spr2;
 
 			if (vehicle)
 			{
@@ -565,8 +565,8 @@ dboolean P_SetMobjState(mobj_t *mobj, statenum_t state)
 		else if (st->sprite == SPR_VCHL)
 		{
 			vehicle_t *vehicle = mobj->vehicle;
-			UINT16 frame = (mobj->frame & FF_FRAMEMASK)+1;
-			UINT8 numframes, spr2;
+			uint16_t frame = (mobj->frame & FF_FRAMEMASK)+1;
+			uint8_t numframes, spr2;
 
 			if (vehicle)
 			{

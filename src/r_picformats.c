@@ -1628,9 +1628,9 @@ static dboolean R_ParseSpriteInfoFrame(struct ParseSpriteInfoState *parser, dboo
 	return true;
 }
 
-static boolean R_ParseSpriteInfoVibrate(struct ParseSpriteInfoState *parser)
+static dboolean R_ParseSpriteInfoVibrate(struct ParseSpriteInfoState *parser)
 {
-	INT32 i;
+	int32_t i;
 	char *sprinfoToken = M_GetToken(NULL);
 	parser->info->vibrate = atoi(sprinfoToken);
 

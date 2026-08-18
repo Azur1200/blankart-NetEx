@@ -557,7 +557,7 @@ void readsprite2(MYFILE *f, int32_t num)
 	Z_Free(s);
 }
 
-void readspriteV(MYFILE *f, INT32 num)
+void readspriteV(MYFILE *f, int32_t num)
 {
 	char *s = Z_Malloc(MAXLINELEN, PU_STATIC, NULL);
 	char *word, *word2;

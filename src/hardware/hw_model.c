@@ -149,7 +149,7 @@ tag_t *GetTagByName(model_t *model, char *name, int frame)
 // convert it to the
 // internal format.
 //
-model_t *LoadModel(unsigned char *buffer, size_t bufsize, boolean ismd3, boolean floatconv, int ztag, modeltype_t modeltype)
+model_t *LoadModel(unsigned char *buffer, size_t bufsize, dboolean ismd3, dboolean floatconv, int ztag, modeltype_t modeltype)
 {
 	int i;
 	model_t *model = (ismd3 ? MD3_LoadModel : MD2_LoadModel)(buffer, bufsize, ztag, floatconv);

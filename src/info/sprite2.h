@@ -1,4 +1,4 @@
-// Make sure to be conscious of FF_FRAMEMASK and the fact sprite2 is stored as a UINT8 whenever you change this table.
+// Make sure to be conscious of FF_FRAMEMASK and the fact sprite2 is stored as a uint8_t whenever you change this table.
 // Since this is zero-based, there can be at most 128 different SPR2_'s without changing that.
 
 // Kart

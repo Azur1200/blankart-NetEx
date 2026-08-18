@@ -1234,7 +1234,7 @@ void ST_Drawer(void)
 	char nag1[256];
 	snprintf(nag1, sizeof(nag1), "%s - Content early in development", BLANNAME);
 
-	const INT32 nagflags = V_60TRANS|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE|V_6WIDTHSPACE;
+	const int32_t nagflags = V_60TRANS|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE|V_6WIDTHSPACE;
 
 	V_DrawCenteredThinString(BASEVIDWIDTH/2, BASEVIDHEIGHT - 21, nagflags, nag1);
 	V_DrawCenteredThinString(BASEVIDWIDTH/2, BASEVIDHEIGHT - 10, nagflags, "May not be indicative of final product");

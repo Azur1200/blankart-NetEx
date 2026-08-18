@@ -113,8 +113,8 @@ struct skin_t
 
 	kartvoicenum_t numvoices;
 
-	UINT8 cssidleanimtimes[SKINCSSFRAMES]; // 16 animation frame delay entries for CSS animations, 0 marks the end of the loop, 255 holds the frame indefinitely
-	UINT8 cssposeanimtimes[SKINCSSFRAMES];
+	uint8_t cssidleanimtimes[SKINCSSFRAMES]; // 16 animation frame delay entries for CSS animations, 0 marks the end of the loop, 255 holds the frame indefinitely
+	uint8_t cssposeanimtimes[SKINCSSFRAMES];
 
 	// Proxy value for the (now removed) soundsid array.
 	// This is ONLY used in a Lua context.
@@ -128,8 +128,8 @@ struct skin_t
 
 struct vehicle_t
 {
-	char name[SKINNAMESIZE+1]; // INT16 descriptive name of the vehicle
-	UINT16 wadnum;
+	char name[SKINNAMESIZE+1]; // int16_t descriptive name of the vehicle
+	uint16_t wadnum;
 	// treated as a single value in vehicles
 	vehicleclass_t vehicleclass;
 
@@ -137,16 +137,16 @@ struct vehicle_t
 	char vehicleiconsmall[9], vehicleiconbig[9]; // Arbitrarily named patch lumps
 
 	// Definable color translation table
-	UINT8 starttranscolor;
+	uint8_t starttranscolor;
 
 	// vertical offset of the driver in this vehicle (positive values raise the driver)
-	INT32 heightoffset;
+	int32_t heightoffset;
 	// determines tyre positions for VFX like kart tilt and tyre gibs
-	UINT32 axlewidth, axleseparation;
+	uint32_t axlewidth, axleseparation;
 	// amount of axles the vehicle has, and the amount of tyres per axle
 	// eg. a standard kart configuration has two axles with two tyres each, and a bike config. has two axles with one tyre each
 	// determines how tyre gibs spawn from the vehicle on death
-	UINT8 axlecount, axletyrecount;
+	uint8_t axlecount, axletyrecount;
 
 	// specific sounds per skin
 	sfxenum_t enginesounds[NUMENGINESOUNDS]; // sound # in S_sfx table
@@ -204,7 +204,7 @@ int32_t R_SkinAvailableEx(const char *name, dboolean usehash);
 
 vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass);
 dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum);
-UINT16 R_VehicleAvailable(const char *name);
+uint16_t R_VehicleAvailable(const char *name);
 void SetPlayerVehicle(int32_t playernum, const char *vehiclename);
 void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum);
 
@@ -212,7 +212,7 @@ void R_PatchSkins(uint16_t wadnum);
 void R_AddSkins(uint16_t wadnum);
 void R_ApplySkin(mobj_t *mo, skin_t *skin);
 void R_ApplySkinOnly(mobj_t *mo, skin_t *skin);
-void R_AddVehicles(UINT16 wadnum);
+void R_AddVehicles(uint16_t wadnum);
 
 uint8_t P_GetSkinSprite2(skin_t *skin, uint8_t spr2, player_t *player);
 uint8_t P_GetVehicleSprite2(vehicle_t *vehicle, uint8_t spr2);

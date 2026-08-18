@@ -23,8 +23,8 @@ typedef struct
 {
 	patch_t *depth, *vehicle, *vehicledepth;
 	dboolean flipvehicle;
-	UINT8 vibrate;
-	INT32 compositeoffset;
+	uint8_t vibrate;
+	int32_t compositeoffset;
 } layerstuff_t;
 
 #ifdef ROTSPRITE
