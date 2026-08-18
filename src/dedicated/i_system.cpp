@@ -50,6 +50,7 @@ typedef LPVOID (WINAPI *p_MapViewOfFile) (HANDLE, DWORD, DWORD, DWORD, SIZE_T);
 #include <unistd.h>
 #endif
 #if defined (__unix__) || defined (UNIXCOMMON)
+#include <sys/stat.h>
 #include <fcntl.h>
 #endif
 
@@ -216,10 +217,10 @@ static char returnWadPath[256];
 
 static std::thread::id g_main_thread_id;
 
-boolean consolevent = false;
-boolean framebuffer = false;
+dboolean consolevent = false;
+dboolean framebuffer = false;
 
-UINT8 keyboard_started = false;
+uint8_t keyboard_started = false;
 static volatile sig_atomic_t g_in_exiting_signal_handler = false;
 
 #ifdef UNIXBACKTRACE
@@ -230,7 +231,7 @@ static volatile sig_atomic_t g_in_exiting_signal_handler = false;
 		write(fd, string, strlen(string));\
 	I_OutputMsg("%s", string)
 
-static void write_backtrace(INT32 signal)
+static void write_backtrace(int32_t signal)
 {
 	int fd = -1;
 	size_t size;
@@ -317,7 +318,7 @@ static void I_ReportSignal(int num, int coredumped)
 		sigmsg = "SIGABRT - abnormal termination triggered by abort call";
 		break;
 	default:
-		sprintf(msg,"signal number %d", num);
+		snprintf(msg, sizeof(msg),"signal number %d", num);
 		if (coredumped)
 			sigmsg = 0;
 		else
@@ -336,13 +337,13 @@ static void I_ReportSignal(int num, int coredumped)
 	I_OutputMsg("\nProcess killed by signal: %s\n\n", sigmsg);
 }
 
-boolean I_In_Exiting_Signal_Handler(void)
+dboolean I_In_Exiting_Signal_Handler(void)
 {
 	return g_in_exiting_signal_handler;
 }
 
 #ifndef NEWSIGNALHANDLER
-static ATTRNORETURN void signal_handler(INT32 num)
+static ATTRNORETURN void signal_handler(int32_t num)
 {
 	g_in_exiting_signal_handler = true;
 
@@ -367,7 +368,7 @@ static ATTRNORETURN void signal_handler(INT32 num)
 
 static volatile sig_atomic_t interrupted = false;
 
-boolean I_Interrupted(void)
+dboolean I_Interrupted(void)
 {
 	return interrupted;
 }
@@ -380,7 +381,7 @@ static void quit_handler(int num)
 
 #ifdef HAVE_TERMIOS
 // TERMIOS console code from Quake3: thank you!
-boolean stdin_active = true;
+dboolean stdin_active = true;
 
 typedef struct
 {
@@ -393,11 +394,11 @@ feild_t tty_con;
 // when printing general stuff to stdout stderr (Sys_Printf)
 //   we need to disable the tty console stuff
 // this increments so we can recursively disable
-static INT32 ttycon_hide = 0;
+static int32_t ttycon_hide = 0;
 // some key codes that the terminal may be using
 // TTimo NOTE: I'm not sure how relevant this is
-static INT32 tty_erase;
-static INT32 tty_eof;
+static int32_t tty_erase;
+static int32_t tty_eof;
 
 static struct termios tty_tc;
 
@@ -501,8 +502,8 @@ static void I_StartupConsole(void)
 	signal(SIGTTIN, SIG_IGN);
 	signal(SIGTTOU, SIG_IGN);
 
-	consolevent = static_cast<boolean>(!M_CheckParm("-noconsole"));
-	framebuffer = static_cast<boolean>(M_CheckParm("-framebuffer"));
+	consolevent = static_cast<dboolean>(!M_CheckParm("-noconsole"));
+	framebuffer = static_cast<dboolean>(M_CheckParm("-framebuffer"));
 
 	if (framebuffer)
 		consolevent = false;
@@ -600,7 +601,7 @@ static BOOL I_ReadyConsole(HANDLE ci)
 	return (GetNumberOfConsoleInputEvents(ci, &gotinput) && gotinput);
 }
 
-static boolean entering_con_command = false;
+static dboolean entering_con_command = false;
 
 static void Impl_HandleKeyboardConsoleEvent(KEY_EVENT_RECORD evt, HANDLE co)
 {
@@ -673,7 +674,7 @@ void I_GetConsoleEvents(void)
 static void I_StartupConsole(void)
 {
 	HANDLE ci, co;
-	const INT32 ded = true;
+	const int32_t ded = true;
 	BOOL gotConsole = FALSE;
 	if (M_CheckParm("-console") || ded)
 		gotConsole = AllocConsole();
@@ -756,7 +757,7 @@ static void I_RegisterSignals (void)
 }
 
 #ifdef NEWSIGNALHANDLER
-static void signal_handler_child(INT32 num)
+static void signal_handler_child(int32_t num)
 {
 #ifdef UNIXBACKTRACE
 	write_backtrace(num);
@@ -783,17 +784,17 @@ static void I_RegisterChildSignals(void)
 void I_OutputMsg(const char *fmt, ...)
 {
 	size_t len;
-	char txt[8192];
+	char txt[8192] = {};
 	va_list  argptr;
 
 	if (!fmt)
 		return;
 
 	va_start(argptr,fmt);
-	vsprintf(txt, fmt, argptr);
+	vsnprintf(txt, 8192, fmt, argptr);
 	va_end(argptr);
 
-	len = strlen(txt);
+	len = strnlen(txt, sizeof(txt));
 
 #ifdef LOGMESSAGES
 	if (logstream)
@@ -893,11 +894,11 @@ void I_OutputMsg(const char *fmt, ...)
 //
 // I_GetKey
 //
-INT32 I_GetKey (void)
+int32_t I_GetKey (void)
 {
 	// Warning: I_GetKey empties the event queue till next keypress
 	event_t *ev;
-	INT32 rc = 0;
+	int32_t rc = 0;
 
 	// return the first keypress from the event queue
 	for (; eventtail != eventhead; eventtail = (eventtail+1)&(MAXEVENTS-1))
@@ -925,11 +926,11 @@ INT32 I_GetKey (void)
 
 static struct mumble_s {
 #ifdef WINMUMBLE
-	UINT32 uiVersion;
+	uint32_t uiVersion;
 	DWORD uiTick;
 #else
-	UINT32 uiVersion;
-	UINT32 uiTick;
+	uint32_t uiVersion;
+	uint32_t uiTick;
 #endif
 	float fAvatarPosition[3];
 	float fAvatarFront[3];
@@ -939,7 +940,7 @@ static struct mumble_s {
 	float fCameraFront[3];
 	float fCameraTop[3]; // defaults to Y-is-up (only used for leaning)
 	wchar_t identity[256]; // player id
-	UINT32 context_len;
+	uint32_t context_len;
 	unsigned char context[256]; // server/team
 	wchar_t description[2048]; // game description
 } *mumble = NULL;
@@ -998,10 +999,10 @@ void I_UpdateMumble(const mobj_t *mobj, const listener_t listener)
 	}
 
 	{
-		UINT8 *p = mumble->context;
+		uint8_t *p = mumble->context;
 		WRITEMEM(p, server_context, 8);
 		WRITEINT16(p, gamemap);
-		mumble->context_len = (UINT32)(p - mumble->context);
+		mumble->context_len = (uint32_t)(p - mumble->context);
 	}
 
 	if (mobj) {
@@ -1076,7 +1077,7 @@ ticcmd_t *I_BaseTiccmd4(void)
 // returns time in 1/TICRATE second tics
 //
 
-static UINT64 timer_frequency;
+static uint64_t timer_frequency;
 
 precise_t I_GetPreciseTime(void)
 {
@@ -1093,25 +1094,25 @@ precise_t I_GetPreciseTime(void)
 #endif
 }
 
-UINT64 I_GetPrecisePrecision(void)
+uint64_t I_GetPrecisePrecision(void)
 {
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
     return 1000000000;
 #elif defined (_WIN32)
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
-    return (UINT64)frequency.QuadPart;
+    return (uint64_t)frequency.QuadPart;
 #else
     return 1000000;
 #endif
 }
 
-static UINT32 frame_rate;
+static uint32_t frame_rate;
 
 static double frame_frequency;
-static UINT64 frame_epoch;
+static uint64_t frame_epoch;
 
-static void I_InitFrameTime(const UINT64 now, const UINT32 cap)
+static void I_InitFrameTime(const uint64_t now, const uint32_t cap)
 {
 	frame_rate = cap;
 	frame_epoch = now;
@@ -1131,7 +1132,7 @@ static void I_InitFrameTime(const UINT64 now, const UINT32 cap)
 //
 void I_StartupTimer(void){}
 
-void I_Sleep(UINT32 ms)
+void I_Sleep(uint32_t ms)
 {
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
 	struct timespec ts = {
@@ -1152,7 +1153,7 @@ void I_Sleep(UINT32 ms)
 void I_SleepDuration(precise_t duration)
 {
 #if defined(__linux__) || defined(__FreeBSD__) || defined(__HAIKU__) || defined(__OpenBSD__)
-	UINT64 precision = I_GetPrecisePrecision();
+	uint64_t precision = I_GetPrecisePrecision();
 	precise_t dest = I_GetPreciseTime() + duration;
 #ifdef __OpenBSD__
 	precise_t slack = (precision / 50); // 20 ms slack
@@ -1176,17 +1177,17 @@ void I_SleepDuration(precise_t duration)
 	}
 
 	// busy-wait the rest
-	while (((INT64)dest - (INT64)I_GetPreciseTime()) > 0);
+	while (((int64_t)dest - (int64_t)I_GetPreciseTime()) > 0);
 #elif defined (MIN_SLEEP_DURATION_MS)
-	UINT64 precision = I_GetPrecisePrecision();
-	INT32 sleepvalue = cv_sleep.value;
-	UINT64 delaygranularity;
+	uint64_t precision = I_GetPrecisePrecision();
+	int32_t sleepvalue = cv_sleep.value;
+	uint64_t delaygranularity;
 	precise_t cur;
 	precise_t dest;
 
 	{
 		double gran = round(((double)(precision / 1000) * sleepvalue * MIN_SLEEP_DURATION_MS));
-		delaygranularity = (UINT64)gran;
+		delaygranularity = (uint64_t)gran;
 	}
 
 	cur = I_GetPreciseTime();
@@ -1196,7 +1197,7 @@ void I_SleepDuration(precise_t duration)
 	// two's complement arithmetic is our friend here, though!
 	// e.g. cur 0xFFFFFFFFFFFFFFFE = -2, dest 0x0000000000000001 = 1
 	// 0x0000000000000001 - 0xFFFFFFFFFFFFFFFE = 3
-	while ((INT64)(dest - cur) > 0)
+	while ((int64_t)(dest - cur) > 0)
 	{
 		// If our cv_sleep value exceeds the remaining sleep duration, use the
 		// hard sleep function.
@@ -1300,7 +1301,7 @@ static void I_Fork(void)
 }
 #endif/*NEWSIGNALHANDLER*/
 
-INT32 I_StartupSystem(void)
+int32_t I_StartupSystem(void)
 {
 	I_StartupConsole();
 #ifdef NEWSIGNALHANDLER
@@ -1322,7 +1323,7 @@ INT32 I_StartupSystem(void)
 	return 0;
 }
 
-boolean is_quitting = false;
+dboolean is_quitting = false;
 
 //
 // I_Quit
@@ -1335,7 +1336,9 @@ void I_Quit(void)
 
 	is_quitting = true;
 
-	R_SaveVoicePreferences();
+	if (initedvoiceprefs)
+		R_SaveVoicePreferences();
+
 	M_SaveConfig(NULL); //save game config, cvars..
 	D_SaveBan(); // save the ban list
 
@@ -1372,7 +1375,7 @@ void I_Quit(void)
 	exit(0);
 }
 
-void I_WaitVBL(INT32 count)
+void I_WaitVBL(int32_t count)
 {
 	count = 1;
 }
@@ -1390,11 +1393,11 @@ void I_EndRead(void)
 //
 /**	\brief phuck recursive errors
 */
-static INT32 errorcount = 0;
+static int32_t errorcount = 0;
 
 /**	\brief recursive error detecting
 */
-static boolean shutdowning = false;
+static dboolean shutdowning = false;
 
 FUNCIERROR void ATTRNORETURN I_Error(const char *error, ...)
 {
@@ -1428,7 +1431,9 @@ FUNCIERROR void ATTRNORETURN I_Error(const char *error, ...)
 			;
 		if (errorcount == 8)
 		{
-			R_SaveVoicePreferences();
+			if (initedvoiceprefs)
+				R_SaveVoicePreferences();
+
 			M_SaveConfig(NULL);
 			G_SaveGameData();
 		}
@@ -1457,7 +1462,9 @@ FUNCIERROR void ATTRNORETURN I_Error(const char *error, ...)
 	I_OutputMsg("\nI_Error(): %s\n", buffer);
 	// ---
 
-	R_SaveVoicePreferences();
+	if (initedvoiceprefs)
+		R_SaveVoicePreferences();
+
 	M_SaveConfig(NULL); // save game config, cvars..
 	D_SaveBan(); // save the ban list
 	G_SaveGameData(); // Tails 12-08-2002
@@ -1482,7 +1489,7 @@ FUNCIERROR void ATTRNORETURN I_Error(const char *error, ...)
 	I_ShutdownSystem();
 
 #if defined (PARANOIA) || defined (DEVELOP)
-	*(volatile INT32 *)0 = 4; //Alam: Debug!
+	*(volatile int32_t *)0 = 4; //Alam: Debug!
 #endif
 
 	exit(-1);
@@ -1497,7 +1504,7 @@ static quitfuncptr quit_funcs[MAX_QUIT_FUNCS]; /* initialized to all bits 0 */
 //
 void I_AddExitFunc(void (*func)())
 {
-	INT32 c;
+	int32_t c;
 
 	for (c = 0; c < MAX_QUIT_FUNCS; c++)
 	{
@@ -1516,7 +1523,7 @@ void I_AddExitFunc(void (*func)())
 //
 void I_RemoveExitFunc(void (*func)())
 {
-	INT32 c;
+	int32_t c;
 
 	for (c = 0; c < MAX_QUIT_FUNCS; c++)
 	{
@@ -1584,7 +1591,7 @@ static void Shittylogcopy(void)
 //
 void I_ShutdownSystem(void)
 {
-	INT32 c;
+	int32_t c;
 
 #ifdef NEWSIGNALHANDLER
 	if (M_CheckParm("-nofork"))
@@ -1608,7 +1615,7 @@ void I_ShutdownSystem(void)
 
 }
 
-void I_GetDiskFreeSpace(INT64 *freespace)
+void I_GetDiskFreeSpace(int64_t *freespace)
 {
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
 #if defined (SOLARIS) || defined (__HAIKU__)
@@ -1625,12 +1632,12 @@ void I_GetDiskFreeSpace(INT64 *freespace)
 #endif
 #elif defined (_WIN32)
 	static p_GetDiskFreeSpaceExA pfnGetDiskFreeSpaceEx = NULL;
-	static boolean testwin95 = false;
+	static dboolean testwin95 = false;
 	ULARGE_INTEGER usedbytes, lfreespace;
 
 	if (!testwin95)
 	{
-		*(void**)&pfnGetDiskFreeSpaceEx = FUNCPTRCAST(GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetDiskFreeSpaceExA"));
+		reinterpret_cast<decltype(pfnGetDiskFreeSpaceEx)>(GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetDiskFreeSpaceExA"));
 		testwin95 = true;
 	}
 	if (pfnGetDiskFreeSpaceEx)
@@ -1688,7 +1695,7 @@ char *I_GetUserName(void)
 	return NULL; // dummy for platform independent version
 }
 
-INT32 I_mkdir(const char *dirname, INT32 unixright)
+int32_t I_mkdir(const char *dirname, int32_t unixright)
 {
 //[segabor]
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON) || defined (__CYGWIN__)
@@ -1700,6 +1707,24 @@ INT32 I_mkdir(const char *dirname, INT32 unixright)
 	(void)dirname;
 	(void)unixright;
 	return false;
+#endif
+}
+
+int32_t I_ChDir(const char *path)
+{
+#ifdef _WIN32
+	return (SetCurrentDirectoryA(path) ? 0 : -1);
+#else
+	return chdir(path);
+#endif
+}
+
+char *I_GetCwd(char *buf, size_t size)
+{
+#ifdef _WIN32
+	return (GetCurrentDirectoryA((DWORD)size, buf) ? buf : NULL);
+#else
+	return getcwd(buf, size);
 #endif
 }
 
@@ -1740,12 +1765,12 @@ size_t I_GetRandomBytes(char *destination, size_t count)
 #endif
 }
 
-INT32 I_PutEnv(char *variable)
+int32_t I_PutEnv(char *variable)
 {
 	return putenv(variable);
 }
 
-INT32 I_ClipboardCopy(const char *data, size_t size)
+int32_t I_ClipboardCopy(const char *data, size_t size)
 {
 	return -1;
 }
@@ -1763,14 +1788,14 @@ const char *I_ClipboardPaste(void)
 
 
 */
-static boolean isWadPathOk(const char *path)
+static dboolean isWadPathOk(const char *path)
 {
 	char *wad3path = static_cast<char*>(malloc(256));
 
 	if (!wad3path)
 		return false;
 
-	sprintf(wad3path, pandf, path, WADKEYWORD);
+	snprintf(wad3path, 256, pandf, path, WADKEYWORD);
 
 	if (FIL_ReadFileOK(wad3path))
 	{
@@ -1782,11 +1807,11 @@ static boolean isWadPathOk(const char *path)
 	return false;
 }
 
-static void pathonly(char *s)
+static void pathonly(char *s, size_t size)
 {
 	size_t j;
 
-	for (j = strlen(s); j != (size_t)-1; j--)
+	for (j = strnlen(s, size); j != (size_t)-1; j--)
 		if ((s[j] == '\\') || (s[j] == ':') || (s[j] == '/'))
 		{
 			if (s[j] == ':') s[j+1] = 0;
@@ -1808,11 +1833,11 @@ static const char *searchWad(const char *searchDir)
 	static char tempsw[256] = "";
 	filestatus_t fstemp;
 
-	strcpy(tempsw, WADKEYWORD);
+	snprintf(tempsw, sizeof(tempsw), "%s", WADKEYWORD);
 	fstemp = filesearch(tempsw,searchDir,0,true,20);
 	if (fstemp == FS_FOUND)
 	{
-		pathonly(tempsw);
+		pathonly(tempsw, sizeof(tempsw));
 		return tempsw;
 	}
 
@@ -1850,7 +1875,7 @@ static const char *locateWad(void)
 
 #ifndef NOCWD
 	// examine current dir
-	strcpy(returnWadPath, ".");
+	snprintf(returnWadPath, sizeof(returnWadPath), "%s", ".");
 	I_OutputMsg(",%s", returnWadPath);
 	if (isWadPathOk(returnWadPath))
 		return NULL;
@@ -1864,7 +1889,7 @@ static const char *locateWad(void)
 	// examine default dirs
 	for (i = 0; wadDefaultPaths[i]; i++)
 	{
-		strcpy(returnWadPath, wadDefaultPaths[i]);
+		snprintf(returnWadPath, sizeof(returnWadPath), "%s", wadDefaultPaths[i]);
 		CHECKWADPATH(returnWadPath);
 	}
 
@@ -1950,7 +1975,7 @@ static long get_entry(const char* name, const char* buf)
 #endif
 
 // quick fix for compil
-UINT32 I_GetFreeMem(UINT32 *total)
+uint32_t I_GetFreeMem(uint32_t *total)
 {
 #ifdef FREEBSD
 	u_int v_free_count, v_page_size, v_page_count;
@@ -1983,8 +2008,8 @@ UINT32 I_GetFreeMem(UINT32 *total)
 	char *memTag;
 	size_t freeKBytes;
 	size_t totalKBytes;
-	INT32 n;
-	INT32 meminfo_fd = -1;
+	int32_t n;
+	int32_t meminfo_fd = -1;
 	long Cached;
 	long MemFree;
 	long Buffers;

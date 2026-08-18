@@ -22,14 +22,14 @@ extern "C" {
 typedef struct
 {
 	patch_t *depth, *vehicle, *vehicledepth;
-	boolean flipvehicle;
+	dboolean flipvehicle;
 	UINT8 vibrate;
 	INT32 compositeoffset;
 } layerstuff_t;
 
 #ifdef ROTSPRITE
-rotsprite_t *RotatedPatch_Create(INT32 numangles);
-void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip, layerstuff_t *layers);
+rotsprite_t *RotatedPatch_Create(int32_t numangles);
+void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers);
 
 extern fixed_t rollcosang[ROTANGLES];
 extern fixed_t rollsinang[ROTANGLES];

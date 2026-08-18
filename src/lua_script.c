@@ -44,7 +44,7 @@
 #include <tracy/tracy/TracyC.h>
 
 lua_State *gL = NULL;
-boolean lua_compatmode = false;
+dboolean lua_compatmode = false;
 
 // List of internal libraries to load from SRB2
 static lua_CFunction liblist[] = {
@@ -148,9 +148,9 @@ int LUA_GetErrorMessage(lua_State *L)
 	return 1;
 }
 
-int LUA_Call(lua_State *L, int nargs, int nresults, int errorhandlerindex, boolean compat, boolean printerror)
+int LUA_Call(lua_State *L, int nargs, int nresults, int errorhandlerindex, dboolean compat, dboolean printerror)
 {
-	boolean oldcompat = lua_compatmode;
+	dboolean oldcompat = lua_compatmode;
 	lua_compatmode = compat;
 
 	int err = lua_pcall(L, nargs, nresults, errorhandlerindex);
@@ -310,25 +310,25 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, lua_compatmode ? G_NativeMapToKart(gamemap) : gamemap);
 			return 1;
 		case global_udmf:
-			lua_pushboolean(L, udmf);
+			lua_pushdboolean(L, udmf);
 			return 1;
 		case global_maptol:
 			lua_pushinteger(L, maptol);
 			return 1;
 		case global_circuitmap:
-			lua_pushboolean(L, circuitmap);
+			lua_pushdboolean(L, circuitmap);
 			return 1;
 		case global_stoppedclock:
-			lua_pushboolean(L, stoppedclock);
+			lua_pushdboolean(L, stoppedclock);
 			return 1;
 		case global_netgame:
-			lua_pushboolean(L, netgame);
+			lua_pushdboolean(L, netgame);
 			return 1;
 		case global_multiplayer:
-			lua_pushboolean(L, multiplayer);
+			lua_pushdboolean(L, multiplayer);
 			return 1;
 		case global_modeattacking:
-			lua_pushboolean(L, modeattacking);
+			lua_pushdboolean(L, modeattacking);
 			return 1;
 		case global_splitscreen:
 		{
@@ -342,22 +342,22 @@ int LUA_PushGlobals(lua_State *L)
 			return 1;
 		}
 		case global_gamecomplete:
-			lua_pushboolean(L, (gamecomplete != 0));
+			lua_pushdboolean(L, (gamecomplete != 0));
 			return 1;
 		case global_marathonmode:
 			lua_pushinteger(L, marathonmode);
 			return 1;
 		case global_devparm:
-			lua_pushboolean(L, devparm);
+			lua_pushdboolean(L, devparm);
 			return 1;
 		case global_modifiedgame:
-			lua_pushboolean(L, modifiedgame && !savemoddata);
+			lua_pushdboolean(L, modifiedgame && !savemoddata);
 			return 1;
 		case global_menuactive:
-			lua_pushboolean(L, menustack[0]);
+			lua_pushdboolean(L, menustack[0]);
 			return 1;
 		case global_paused:
-			lua_pushboolean(L, paused);
+			lua_pushdboolean(L, paused);
 			return 1;
 		case global_bluescore:
 			lua_pushinteger(L, bluescore);
@@ -376,7 +376,7 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushstring(L, titlemap);
 			return 1;
 		case global_titlemapinaction:
-			lua_pushboolean(L, (titlemapinaction != TITLEMAP_OFF));
+			lua_pushdboolean(L, (titlemapinaction != TITLEMAP_OFF));
 			return 1;
 		case global_bootmap:
 			lua_pushstring(L, bootmap);
@@ -385,7 +385,7 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushstring(L, tutorialmap);
 			return 1;
 		case global_tutorialmode:
-			lua_pushboolean(L, tutorialmode);
+			lua_pushdboolean(L, tutorialmode);
 			return 1;
 		// end map vars
 		// begin CTF colors
@@ -480,10 +480,10 @@ int LUA_PushGlobals(lua_State *L)
 			LUA_PushUserdata(L, &players[consoleplayer], META_PLAYER);
 			return 1;
 		case global_isserver:
-			lua_pushboolean(L, server);
+			lua_pushdboolean(L, server);
 			return 1;
 		case global_isdedicatedserver:
-			lua_pushboolean(L, dedicated);
+			lua_pushdboolean(L, dedicated);
 			return 1;
 		// end local player variables
 		case global_server:
@@ -532,28 +532,28 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, numgotboxes);
 			return 1;
 		case global_itembreaker:
-			lua_pushboolean(L, itembreaker);
+			lua_pushdboolean(L, itembreaker);
 			return 1;
 		case global_battleprisons:
-			lua_pushboolean(L, itembreaker);
+			lua_pushdboolean(L, itembreaker);
 			return 1;
 		case global_ringsactive:
-			lua_pushboolean(L, ringsactive);
+			lua_pushdboolean(L, ringsactive);
 			return 1;
 		case global_stackingactive:
-			lua_pushboolean(L, stackingactive);
+			lua_pushdboolean(L, stackingactive);
 			return 1;
 		case global_chainingactive:
-			lua_pushboolean(L, chainingactive);
+			lua_pushdboolean(L, chainingactive);
 			return 1;
 		case global_slipdashactive:
-			lua_pushboolean(L, slipdashactive);
+			lua_pushdboolean(L, slipdashactive);
 			return 1;
 		case global_slopeboostactive:
-			lua_pushboolean(L, slopeboostactive);
+			lua_pushdboolean(L, slopeboostactive);
 			return 1;
 		case global_draftingactive:
-			lua_pushboolean(L, draftingactive);
+			lua_pushdboolean(L, draftingactive);
 			return 1;
 		case global_airdropactive:
 			lua_pushinteger(L, airdropactive);
@@ -562,23 +562,23 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, bumpsparkactive);
 			return 1;
 		case global_purpledriftactive:
-			lua_pushboolean(L, purpledriftactive);
+			lua_pushdboolean(L, purpledriftactive);
 			return 1;
 		case global_recoverydashactive:
-			lua_pushboolean(L, recoverydashactive);
+			lua_pushdboolean(L, recoverydashactive);
 			return 1;
 		case global_keepstuffactive:
-			lua_pushboolean(L, keepstuffactive);
+			lua_pushdboolean(L, keepstuffactive);
 			return 1;
 		case global_itemlittering:
-			lua_pushboolean(L, itemlittering);
+			lua_pushdboolean(L, itemlittering);
 			return 1;
 		case global_itempushing:
-			lua_pushboolean(L, itempushing); // hmm... i think this should be a boolean
+			lua_pushdboolean(L, itempushing); // hmm... i think this should be a dboolean
 			return 1;
 		case global_trailslow_active:
 		case global_trailslowactive:
-			lua_pushboolean(L, trailslow_active); // I agree!
+			lua_pushdboolean(L, trailslow_active); // I agree!
 			return 1;
 		case global_playerbumpactive:
 			lua_pushinteger(L, playerbumpactive);
@@ -587,13 +587,13 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, K_GetKartResult("hyudoro")->cooldown);
 			return 1;
 		case global_encoremode:
-			lua_pushboolean(L, encoremode);
+			lua_pushdboolean(L, encoremode);
 			return 1;
 		case global_franticitems:
-			lua_pushboolean(L, franticitems);
+			lua_pushdboolean(L, franticitems);
 			return 1;
 		case global_comeback:
-			lua_pushboolean(L, comeback);
+			lua_pushdboolean(L, comeback);
 			return 1;
 		case global_wantedcalcdelay:
 			lua_pushinteger(L, wantedcalcdelay);
@@ -602,7 +602,7 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, K_GetIndirectItemCooldown());
 			return 1;
 		case global_thwompsactive:
-			lua_pushboolean(L, thwompsactive);
+			lua_pushdboolean(L, thwompsactive);
 			return 1;
 		case global_lastLowestLap:
 			lua_pushinteger(L, lastLowestLap);
@@ -623,13 +623,13 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushinteger(L, exitcountdown);	// This name is pretty dumb. Hence why we'll prefer more descriptive names at least in Lua...
 			return 1;
 		case global_replayplayback:
-			lua_pushboolean(L, demo.playback);
+			lua_pushdboolean(L, demo.playback);
 			return 1;
 		case global_gamestate:
 			lua_pushinteger(L, gamestate);
 			return 1;
 		case global_compatmode:
-			lua_pushboolean(L, lua_compatmode);
+			lua_pushdboolean(L, lua_compatmode);
 			return 1;
 		case global_hyudorotime:
 			lua_pushinteger(L, hyudorotime);
@@ -687,34 +687,34 @@ int LUA_WriteGlobals(lua_State *L)
 	switch (field)
 	{
 		case global_redscore:
-			redscore = (UINT32)luaL_checkinteger(L, 2);
+			redscore = (uint32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_bluescore:
-			bluescore = (UINT32)luaL_checkinteger(L, 2);
+			bluescore = (uint32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_skincolor_redteam:
-			skincolor_redteam = (UINT16)luaL_checkinteger(L, 2);
+			skincolor_redteam = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_skincolor_blueteam:
-			skincolor_blueteam = (UINT16)luaL_checkinteger(L, 2);
+			skincolor_blueteam = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_skincolor_redring:
-			skincolor_redring = (UINT16)luaL_checkinteger(L, 2);
+			skincolor_redring = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_skincolor_bluering:
-			skincolor_bluering = (UINT16)luaL_checkinteger(L, 2);
+			skincolor_bluering = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_emeralds:
-			emeralds = (UINT16)luaL_checkinteger(L, 2);
+			emeralds = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_token:
-			token = (UINT32)luaL_checkinteger(L, 2);
+			token = (uint32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_gravity:
 			gravity = (fixed_t)luaL_checkinteger(L, 2);
 			break;
 		case global_stoppedclock:
-			stoppedclock = luaL_checkboolean(L, 2);
+			stoppedclock = luaL_checkdboolean(L, 2);
 			break;
 		case global_mapmusname:
 		{
@@ -731,10 +731,10 @@ int LUA_WriteGlobals(lua_State *L)
 			break;
 		}
 		case global_mapmusflags:
-			mapmusflags = (UINT16)luaL_checkinteger(L, 2);
+			mapmusflags = (uint16_t)luaL_checkinteger(L, 2);
 			break;
 		case global_mapmusrng:
-			mapmusrng = (UINT8)luaL_checkinteger(L, 2);
+			mapmusrng = (uint8_t)luaL_checkinteger(L, 2);
 			break;
 		// SRB2Kart
 		case global_racecountdown:
@@ -757,25 +757,25 @@ int LUA_WriteGlobals(lua_State *L)
 			break;
 		case global_itembreaker:
 		case global_battleprisons:
-			itembreaker = luaL_checkboolean(L, 2);
+			itembreaker = luaL_checkdboolean(L, 2);
 			break;
 		case global_ringsactive:
-			ringsactive = luaL_checkboolean(L, 2);
+			ringsactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_stackingactive:
-			stackingactive = luaL_checkboolean(L, 2);
+			stackingactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_chainingactive:
-			chainingactive = luaL_checkboolean(L, 2);
+			chainingactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_slipdashactive:
-			slipdashactive = luaL_checkboolean(L, 2);
+			slipdashactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_slopeboostactive:
-			slopeboostactive = luaL_checkboolean(L, 2);
+			slopeboostactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_draftingactive:
-			draftingactive = luaL_checkboolean(L, 2);
+			draftingactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_airdropactive:
 			airdropactive = luaL_checkinteger(L, 2);
@@ -784,73 +784,73 @@ int LUA_WriteGlobals(lua_State *L)
 			bumpsparkactive = luaL_checkinteger(L, 2);
 			break;
 		case global_purpledriftactive:
-			purpledriftactive = luaL_checkboolean(L, 2);
+			purpledriftactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_recoverydashactive:
-			recoverydashactive = luaL_checkboolean(L, 2);
+			recoverydashactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_itemlittering:
-			itemlittering = luaL_checkboolean(L, 2);
+			itemlittering = luaL_checkdboolean(L, 2);
 			break;
 		case global_keepstuffactive:
-			keepstuffactive = luaL_checkboolean(L, 2);
+			keepstuffactive = luaL_checkdboolean(L, 2);
 			break;
 		case global_itempushing:
-			itempushing = luaL_checkboolean(L, 2);
+			itempushing = luaL_checkdboolean(L, 2);
 			break;
 		case global_trailslowactive:
-			trailslow_active = luaL_checkboolean(L, 2);
+			trailslow_active = luaL_checkdboolean(L, 2);
 			break;
 		case global_trailslow_active:
-			trailslow_active = luaL_checkboolean(L, 2);
+			trailslow_active = luaL_checkdboolean(L, 2);
 			break;
 		case global_playerbumpactive:
 			playerbumpactive = luaL_checkinteger(L, 2);
 			break;
 		case global_gamespeed:
-			gamespeed = (UINT8)luaL_checkinteger(L, 2);
+			gamespeed = (uint8_t)luaL_checkinteger(L, 2);
 			break;
 		case global_nummapboxes:
-			nummapboxes = (INT32)luaL_checkinteger(L, 2);
+			nummapboxes = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_numgotboxes:
-			numgotboxes = (INT32)luaL_checkinteger(L, 2);
+			numgotboxes = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_hyudorotime:
-			hyudorotime = (INT32)luaL_checkinteger(L, 2);
+			hyudorotime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_stealtime:
-			stealtime = (INT32)luaL_checkinteger(L, 2);
+			stealtime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_sneakertime:
-			sneakertime = (INT32)luaL_checkinteger(L, 2);
+			sneakertime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_waterpaneltime:
-			waterpaneltime = (INT32)luaL_checkinteger(L, 2);
+			waterpaneltime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_bubbletime:
-			bubbletime = (INT32)luaL_checkinteger(L, 2);
+			bubbletime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_flametime:
-			flametime = (INT32)luaL_checkinteger(L, 2);
+			flametime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_comebacktime:
-			comebacktime = (INT32)luaL_checkinteger(L, 2);
+			comebacktime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_greasetics:
-			greasetics = (INT32)luaL_checkinteger(L, 2);
+			greasetics = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_wipeoutslowtime:
-			wipeoutslowtime = (INT32)luaL_checkinteger(L, 2);
+			wipeoutslowtime = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_wantedreduce:
-			wantedreduce = (INT32)luaL_checkinteger(L, 2);
+			wantedreduce = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_wantedfrequency:
-			wantedfrequency = (INT32)luaL_checkinteger(L, 2);
+			wantedfrequency = (int32_t)luaL_checkinteger(L, 2);
 			break;
 		case global_compatmode:
-			lua_compatmode = luaL_checkboolean(L, 2); // you'd BETTER not forget to change it back afterwards!
+			lua_compatmode = luaL_checkdboolean(L, 2); // you'd BETTER not forget to change it back afterwards!
 			break;
 		default:
 			return 0;
@@ -962,10 +962,10 @@ void LUA_ClearExtVars(void)
 // Use this variable to prevent certain functions from running
 // if they were not called on lump load
 // (i.e. they were called in hooks or coroutines etc)
-INT32 lua_lumploading = 0;
+int32_t lua_lumploading = 0;
 
 // Load a script from a MYFILE
-static inline void LUA_LoadFile(MYFILE *f, char *name, boolean noresults)
+static inline void LUA_LoadFile(MYFILE *f, char *name, dboolean noresults)
 {
 	int errorhandlerindex;
 
@@ -992,7 +992,7 @@ static inline void LUA_LoadFile(MYFILE *f, char *name, boolean noresults)
 }
 
 // Load a script from a lump
-void LUA_LoadLump(UINT16 wad, UINT16 lump, boolean noresults)
+void LUA_LoadLump(uint16_t wad, uint16_t lump, dboolean noresults)
 {
 	MYFILE f;
 	char *name;
@@ -1029,8 +1029,7 @@ void LUA_LoadLump(UINT16 wad, UINT16 lump, boolean noresults)
 		if (!name)
 			I_Error("LUA_LoadLump: Out of memory!\n");
 
-		sprintf(name, "%s|%s", wadfiles[wad]->filename, lump_p->fullname);
-		name[len] = '\0';
+		snprintf(name, len + 1, "%s|%s", wadfiles[wad]->filename, lump_p->fullname);
 	}
 
 	lua_compatmode = wadfiles[wad]->compatmode;
@@ -1130,7 +1129,7 @@ fixed_t LUA_EvalMathEx(const char *word, const char **error)
 
 		// open only enum lib
 		lua_pushcfunction(L, LUA_EnumLib);
-		lua_pushboolean(L, true);
+		lua_pushdboolean(L, true);
 		lua_call(L, 1, 0);
 	}
 
@@ -1408,7 +1407,7 @@ enum
 
 static const struct {
 	const char *meta;
-	UINT8 arch;
+	uint8_t arch;
 } meta2arch[] = {
 	{META_MOBJINFO, ARCH_MOBJINFO},
 	{META_STATE,    ARCH_STATE},
@@ -1432,9 +1431,9 @@ static const struct {
 	{NULL,          ARCH_NULL}
 };
 
-static UINT8 GetUserdataArchType(int index)
+static uint8_t GetUserdataArchType(int index)
 {
-	UINT8 i;
+	uint8_t i;
 	lua_getmetatable(gL, index);
 
 	for (i = 0; meta2arch[i].meta; i++)
@@ -1452,7 +1451,7 @@ static UINT8 GetUserdataArchType(int index)
 	return ARCH_NULL;
 }
 
-static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
+static uint8_t ArchiveValue(uint8_t **p, int TABLESINDEX, int myindex)
 {
 	if (myindex < 0)
 		myindex = lua_gettop(gL)+1+myindex;
@@ -1469,7 +1468,7 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 		WRITEUINT8(*p, ARCH_NULL);
 		return 2;
 	case LUA_TBOOLEAN:
-		WRITEUINT8(*p, lua_toboolean(gL, myindex) ? ARCH_TRUE : ARCH_FALSE);
+		WRITEUINT8(*p, lua_todboolean(gL, myindex) ? ARCH_TRUE : ARCH_FALSE);
 		break;
 	case LUA_TNUMBER:
 	{
@@ -1477,7 +1476,7 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 		if (number >= INT8_MIN && number <= INT8_MAX)
 		{
 			WRITEUINT8(*p, ARCH_INT8);
-			WRITESINT8(*p, number);
+			WRITEINT8(*p, number);
 		}
 		else if (number >= INT16_MIN && number <= INT16_MAX)
 		{
@@ -1493,9 +1492,9 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 	}
 	case LUA_TSTRING:
 	{
-		UINT32 len = (UINT32)lua_objlen(gL, myindex); // get length of string, including embedded zeros
+		uint32_t len = (uint32_t)lua_objlen(gL, myindex); // get length of string, including embedded zeros
 		const char *s = lua_tostring(gL, myindex);
-		UINT32 i = 0;
+		uint32_t i = 0;
 		// if you're wondering why we're writing a string to save_p this way,
 		// it turns out that Lua can have embedded zeros ('\0') in the strings,
 		// so we can't use WRITESTRING as that cuts off when it finds a '\0'.
@@ -1519,9 +1518,9 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 	}
 	case LUA_TTABLE:
 	{
-		boolean found = false;
-		INT32 i;
-		UINT16 t = (UINT16)lua_objlen(gL, TABLESINDEX);
+		dboolean found = false;
+		int32_t i;
+		uint16_t t = (uint16_t)lua_objlen(gL, TABLESINDEX);
 
 		for (i = 1; i <= t && !found; i++)
 		{
@@ -1723,7 +1722,7 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 			if (!rover)
 				WRITEUINT8(*p, ARCH_NULL);
 			else {
-				UINT16 i = P_GetFFloorID(rover);
+				uint16_t i = P_GetFFloorID(rover);
 				if (i == UINT16_MAX) // invalid ID
 					WRITEUINT8(*p, ARCH_NULL);
 				else
@@ -1793,10 +1792,10 @@ static UINT8 ArchiveValue(UINT8 **p, int TABLESINDEX, int myindex)
 	return 0;
 }
 
-static void ArchiveExtVars(UINT8 **p, void *pointer, const char *ptype)
+static void ArchiveExtVars(uint8_t **p, void *pointer, const char *ptype)
 {
 	int TABLESINDEX;
-	UINT16 i;
+	uint16_t i;
 
 	if (!gL) {
 		if (fastcmp(ptype,"player")) // players must always be included, even if no vars
@@ -1859,18 +1858,18 @@ static int NetArchive(lua_State *L)
 	return n;
 }
 
-static void ArchiveTables(UINT8 **p)
+static void ArchiveTables(uint8_t **p)
 {
 	int TABLESINDEX;
-	UINT16 i, n;
-	UINT8 e;
+	uint16_t i, n;
+	uint8_t e;
 
 	if (!gL)
 		return;
 
 	TABLESINDEX = lua_gettop(gL);
 
-	n = (UINT16)lua_objlen(gL, TABLESINDEX);
+	n = (uint16_t)lua_objlen(gL, TABLESINDEX);
 	for (i = 1; i <= n; i++)
 	{
 		lua_rawgeti(gL, TABLESINDEX, i);
@@ -1922,9 +1921,9 @@ static void ArchiveTables(UINT8 **p)
 	}
 }
 
-static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
+static uint8_t UnArchiveValue(uint8_t **p, int TABLESINDEX, dboolean compat)
 {
-	UINT8 type = READUINT8(*p);
+	uint8_t type = READUINT8(*p);
 
 	if (compat) switch (type)
 	{
@@ -1932,14 +1931,14 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 	case ARCH_TEND:
 		break;
 	case 1: // ARCH_BOOLEAN
-		lua_pushboolean(gL, READUINT8(*p));
+		lua_pushdboolean(gL, READUINT8(*p));
 		return 0;
 	case 2: // ARCH_SIGNED
 		type = ARCH_INT32;
 		break;
 	case 3: // ARCH_STRING
 	{
-		UINT16 len = READUINT16(*p);
+		uint16_t len = READUINT16(*p);
 		char *value = malloc(len);
 
 		if (value == NULL)
@@ -1968,13 +1967,13 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 		lua_pushnil(gL);
 		break;
 	case ARCH_TRUE:
-		lua_pushboolean(gL, true);
+		lua_pushdboolean(gL, true);
 		break;
 	case ARCH_FALSE:
-		lua_pushboolean(gL, false);
+		lua_pushdboolean(gL, false);
 		break;
 	case ARCH_INT8:
-		lua_pushinteger(gL, READSINT8(*p));
+		lua_pushinteger(gL, READINT8(*p));
 		break;
 	case ARCH_INT16:
 		lua_pushinteger(gL, READINT16(*p));
@@ -1985,9 +1984,9 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 	case ARCH_SMALLSTRING:
 	case ARCH_LARGESTRING:
 	{
-		UINT32 len;
+		uint32_t len;
 		char *value;
-		UINT32 i = 0;
+		uint32_t i = 0;
 
 		// See my comments in the ArchiveValue function;
 		// it's much the same for reading strings as writing them!
@@ -2011,7 +2010,7 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 	}
 	case ARCH_TABLE:
 	{
-		UINT16 tid = READUINT16(*p);
+		uint16_t tid = READUINT16(*p);
 		lua_rawgeti(gL, TABLESINDEX, tid);
 		if (lua_isnil(gL, -1))
 		{
@@ -2034,7 +2033,7 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 		{
 			// Skip this data, we can't read a mobj here, it'd point to garbage and crash the game.
 			//CONS_Alert(CONS_WARNING, "Couldn't read mobj_t\n");
-			*p += sizeof(UINT32);
+			*p += sizeof(uint32_t);
 			lua_pushnil(gL);
 		}
 		else
@@ -2072,7 +2071,7 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 	case ARCH_FFLOOR:
 	{
 		sector_t *sector = &sectors[READUINT16(*p)];
-		UINT16 id = READUINT16(*p);
+		uint16_t id = READUINT16(*p);
 		ffloor_t *rover = P_GetFFloorByID(sector, id);
 		if (rover)
 			LUA_PushUserdata(gL, rover, META_FFLOOR);
@@ -2096,11 +2095,11 @@ static UINT8 UnArchiveValue(UINT8 **p, int TABLESINDEX, boolean compat)
 	return 0;
 }
 
-static void UnArchiveExtVars(UINT8 **p, void *pointer, boolean compat)
+static void UnArchiveExtVars(uint8_t **p, void *pointer, dboolean compat)
 {
 	int TABLESINDEX;
-	UINT16 field_count = READUINT16(*p);
-	UINT16 i;
+	uint16_t field_count = READUINT16(*p);
+	uint16_t i;
 	char field[1024];
 
 	if (field_count == 0)
@@ -2135,24 +2134,24 @@ static int NetUnArchive(lua_State *L)
 	return n;
 }
 
-static void UnArchiveTables(UINT8 **p, boolean compat)
+static void UnArchiveTables(uint8_t **p, dboolean compat)
 {
 	int TABLESINDEX;
-	UINT16 i, n;
-	UINT16 metatableid;
+	uint16_t i, n;
+	uint16_t metatableid;
 
 	if (!gL)
 		return;
 
 	TABLESINDEX = lua_gettop(gL);
 
-	n = (UINT16)lua_objlen(gL, TABLESINDEX);
+	n = (uint16_t)lua_objlen(gL, TABLESINDEX);
 	for (i = 1; i <= n; i++)
 	{
 		lua_rawgeti(gL, TABLESINDEX, i);
 		while (true)
 		{
-			UINT8 e = UnArchiveValue(p, TABLESINDEX, compat); // read key
+			uint8_t e = UnArchiveValue(p, TABLESINDEX, compat); // read key
 			if (e == 1) // End of table
 				break;
 			else if (!compat && e == 2) // Key contains a new table
@@ -2201,10 +2200,10 @@ static void UnArchiveTables(UINT8 **p, boolean compat)
 // 	}
 // }
 
-void LUA_Sync(savebuffer_t *save, boolean network, boolean compat)
+void LUA_Sync(savebuffer_t *save, dboolean network, dboolean compat)
 {
-	UINT32 mobjnum;
-	INT32 i;
+	uint32_t mobjnum;
+	int32_t i;
 	thinker_t *th;
 
 	if (gL)

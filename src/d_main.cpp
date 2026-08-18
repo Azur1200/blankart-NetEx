@@ -17,19 +17,6 @@
 
 #include "g_mapnum.h"
 #include "g_state.h"
-#if (defined (__unix__) && !defined (MSDOS)) || defined(__APPLE__) || defined (UNIXCOMMON)
-#include <sys/stat.h>
-#include <sys/types.h>
-#endif
-
-#ifdef __GNUC__
-#include <unistd.h> // for getcwd
-#endif
-
-#ifdef _WIN32
-#include <direct.h>
-#include <malloc.h>
-#endif
 
 #include <time.h>
 
@@ -105,8 +92,8 @@
 #define ASSET_HASH_TEXTURES_KART       0xb4211b2f32b6a291
 #define ASSET_HASH_CHARS_KART          0x1e68a3e01aa5c68b
 #define ASSET_HASH_MAPS_KART           0x38558ed00da41ce9
-#define ASSET_HASH_MAIN_PK3            0x665a90c4364a7aba
-#define ASSET_HASH_MAPPATCH_PK3        0xa279dcd392d0cfc9
+#define ASSET_HASH_MAIN_PK3            0x23007d9dd92121af
+#define ASSET_HASH_MAPPATCH_PK3        0x0d2ebf812a5bf60d
 #define ASSET_HASH_BONUSCHARS_KART     0x60e6f13d822a7461
 #ifdef USE_PATCH_FILE
 #define ASSET_HASH_PATCH_PK3           0x0000000000000000
@@ -130,7 +117,7 @@
 int    VERSION;
 int SUBVERSION;
 // #ifdef COMMITVERSION
-UINT8 comprevision_abbrev_bin[GIT_SHA_ABBREV];
+uint8_t comprevision_abbrev_bin[GIT_SHA_ABBREV];
 // #endif
 
 #ifdef HAVE_DISCORDRPC
@@ -138,9 +125,9 @@ UINT8 comprevision_abbrev_bin[GIT_SHA_ABBREV];
 #endif
 
 // platform independant focus loss
-UINT8 window_notinfocus = false;
+uint8_t window_notinfocus = false;
 
-UINT32 initial_seed = 0;
+uint32_t initial_seed = 0;
 
 //
 // DEMO LOOP
@@ -148,27 +135,27 @@ UINT32 initial_seed = 0;
 static char *startupiwads[MAX_WADFILES];
 static char *startuppwads[MAX_WADFILES];
 
-boolean devparm = false; // started game with -devparm
+dboolean devparm = false; // started game with -devparm
 
-boolean singletics = false; // timedemo
-boolean lastdraw = false;
+dboolean singletics = false; // timedemo
+dboolean lastdraw = false;
 
-static INT32 lastwipetic = 0;
+static int32_t lastwipetic = 0;
 
-INT32 postimgparam[MAXSPLITSCREENPLAYERS];
+int32_t postimgparam[MAXSPLITSCREENPLAYERS];
 
 // These variables are in effect
 // whether the respective sound system is disabled
 // or they're init'ed, but the player just toggled them
 
-boolean sound_disabled = false;
-boolean digital_disabled = false;
+dboolean sound_disabled = false;
+dboolean digital_disabled = false;
 
 #ifdef DEBUGFILE
-INT32 debugload = 0;
+int32_t debugload = 0;
 #endif
 
-UINT16 numskincolors;
+uint16_t numskincolors;
 menucolor_t *menucolorhead, *menucolortail;
 
 char savegamename[256];
@@ -176,7 +163,7 @@ char liveeventbackup[256];
 
 char srb2home[256] = ".";
 char srb2path[256] = ".";
-boolean usehome = true;
+dboolean usehome = true;
 const char *pandf = "%s" PATHSEP "%s";
 static char addonsdir[MAX_WADPATH];
 char downloaddir[sizeof addonsdir + sizeof DOWNLOADDIR_PART] = "DOWNLOAD";
@@ -189,15 +176,15 @@ char downloaddir[sizeof addonsdir + sizeof DOWNLOADDIR_PART] = "DOWNLOAD";
 // referenced from i_system.c for I_GetKey()
 
 event_t events[MAXEVENTS];
-INT32 eventhead, eventtail;
+int32_t eventhead, eventtail;
 
-boolean dedicated = false;
+dboolean dedicated = false;
 
 // For identity negotiation with netgame servers
 uint8_t	g_public_key[MAXSPLITSCREENPLAYERS][PUBKEYLENGTH];
 uint8_t	g_secret_key[MAXSPLITSCREENPLAYERS][PRIVKEYLENGTH];
 
-boolean loaded_config = false;
+dboolean loaded_config = false;
 
 //
 // D_PostEvent
@@ -211,12 +198,12 @@ void D_PostEvent(const event_t *ev)
 
 // modifier keys
 // Now handled in I_OsPolling
-UINT8 shiftdown = 0; // 0x1 left, 0x2 right
-UINT8 ctrldown = 0; // 0x1 left, 0x2 right
-UINT8 altdown = 0; // 0x1 left, 0x2 right
-boolean capslock = 0;	// gee i wonder what this does.
+uint8_t shiftdown = 0; // 0x1 left, 0x2 right
+uint8_t ctrldown = 0; // 0x1 left, 0x2 right
+uint8_t altdown = 0; // 0x1 left, 0x2 right
+dboolean capslock = 0;	// gee i wonder what this does.
 
-static boolean recursioncheck = false;
+static dboolean recursioncheck = false;
 
 //
 // D_ProcessEvents
@@ -224,10 +211,10 @@ static boolean recursioncheck = false;
 //
 void D_ProcessEvents(void)
 {
-	INT32 i;
+	int32_t i;
 	event_t *ev;
 
-	boolean eaten = false;
+	dboolean eaten = false;
 
 	if (recursioncheck == true)
 		I_Error("D_ProcessEvents recursion detected");
@@ -317,9 +304,9 @@ void D_ProcessEvents(void)
 	recursioncheck = false;
 }
 
-boolean D_RenderLevel(void)
+dboolean D_RenderLevel(void)
 {
-	UINT8 i;
+	uint8_t i;
 
 	if (automapactive || dedicated || !cv_renderview.value || !levelloaded)
 		return false;
@@ -352,7 +339,7 @@ boolean D_RenderLevel(void)
 		if (r_splitscreen == 2) // Draw over the fourth screen so you don't have to stare at a HOM :V
 		{
 			// V_DrawPatchFill, but for the fourth screen only
-			INT32 x, y, pw = SHORT(srb2back->width) * vid.dup, ph = SHORT(srb2back->height) * vid.dup;
+			int32_t x, y, pw = LSBF_SHORT(srb2back->width) * vid.dup, ph = LSBF_SHORT(srb2back->height) * vid.dup;
 
 			for (x = vid.width>>1; x < vid.width; x += pw)
 			{
@@ -435,15 +422,15 @@ boolean D_RenderLevel(void)
 // added comment : there is a wipe eatch change of the gamestate
 gamestate_t wipegamestate = GS_LEVEL;
 // -1: Default; 0-n: Wipe index; INT16_MAX: do not wipe
-INT16 wipetypepre = -1;
-INT16 wipetypepost = -1;
+int16_t wipetypepre = -1;
+int16_t wipetypepost = -1;
 
 static void D_Display(void)
 {
-	boolean forcerefresh = false;
-	static boolean wipe = false;
-	INT32 wipedefindex = 0;
-	UINT8 i;
+	dboolean forcerefresh = false;
+	static dboolean wipe = false;
+	int32_t wipedefindex = 0;
+	uint8_t i;
 
 	ZoneScoped;
 
@@ -670,7 +657,7 @@ static void D_Display(void)
 	// draw pause pic
 	if (paused && cv_showhud.value && !demo.playback)
 	{
-		INT32 py;
+		int32_t py;
 		patch_t *patch;
 		if (automapactive)
 			py = 4;
@@ -782,7 +769,7 @@ dedipostwipe:
 	}
 }
 
-static void D_WipeTick(boolean menu)
+static void D_WipeTick(dboolean menu)
 {
 	I_OsPolling();
 
@@ -807,7 +794,7 @@ static void D_WipeTick(boolean menu)
 	CON_Ticker();
 }
 
-static void D_WipeDraw(boolean menu)
+static void D_WipeDraw(dboolean menu)
 {
 	if (rendermode == render_none)
 		return;
@@ -837,7 +824,7 @@ static double D_EndFrame(precise_t enterprecise, int *frameskip)
 
 	// Use the time before sleep for frameskip calculations:
 	// post-sleep time is literally being intentionally wasted
-	double deltasecs = (double)((INT64)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
+	double deltasecs = (double)((int64_t)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
 	double deltatics = deltasecs * NEWTICRATE;
 
 	// If time spent this game loop exceeds a single tic,
@@ -861,7 +848,7 @@ static double D_EndFrame(precise_t enterprecise, int *frameskip)
 		double capbudget = ((R_GetFramerateCap() == 0) ? 0.0 : round((1.0 / R_GetFramerateCap()) * I_GetPrecisePrecision()));
 
 		// in the case of "match refresh rate" + vsync, don't sleep at all
-		const boolean vsync_with_match_refresh = cv_vidwait.value && cv_fpscap.value == 0;
+		const dboolean vsync_with_match_refresh = cv_vidwait.value && cv_fpscap.value == 0;
 
 		if (elapsed > 0 && capbudget > elapsed && !vsync_with_match_refresh)
 		{
@@ -871,7 +858,7 @@ static double D_EndFrame(precise_t enterprecise, int *frameskip)
 
 	// Capture the time once more to get the real delta time.
 	finishprecise = I_GetPreciseTime();
-	deltasecs = (double)((INT64)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
+	deltasecs = (double)((int64_t)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
 
 	// I looked at the possibility of putting in a float drawer for
 	// perfstats and it's very complicated, so we'll just do this instead...
@@ -881,7 +868,7 @@ static double D_EndFrame(precise_t enterprecise, int *frameskip)
 	return deltasecs * NEWTICRATE;
 }
 
-static INT32 endtimes[] = {
+static int32_t endtimes[] = {
 	UINT8_MAX, // WIPELOOP_RUNWIPE
 	PRELEVELTIME*NEWTICRATERATIO, // WIPELOOP_TITLECARD
 	3*TICRATE/2, // WIPELOOP_ENCORE
@@ -892,10 +879,10 @@ static bool ranwipe = false;
 
 // one single function for all the extra main loops in this god-forsaken codebase
 // should make it easier to fold these back into D_SRB2Loop at some point...
-void D_WipeLoop(wipelooptype_t type, UINT8 wipetype, boolean drawMenu)
+void D_WipeLoop(wipelooptype_t type, uint8_t wipetype, dboolean drawMenu)
 {
 	tic_t nowtime, endtime;
-	UINT8 wipeframe = 0;
+	uint8_t wipeframe = 0;
 	fademask_t *fmask;
 	double delta = 0.0;
 
@@ -990,8 +977,8 @@ void D_SRB2Loop(void)
 	tic_t entertic = 0, oldentertics = 0, realtics = 0, rendertimeout = INFTICS;
 	double deltatics = 0.0;
 
-	boolean interp = false;
-	boolean doDisplay = false;
+	dboolean interp = false;
+	dboolean doDisplay = false;
 	int frameskip = 0;
 
 	if (dedicated)
@@ -1138,7 +1125,7 @@ void D_SRB2Loop(void)
 		{
 			renderdeltatics = FLOAT_TO_FIXED(deltatics);
 
-			const boolean lagging = ((deltatics >= 1.0) || hu_stopped);
+			const dboolean lagging = ((deltatics >= 1.0) || hu_stopped);
 
 			R_SetTimeFrac(lagging ? FRACUNIT : I_GetTimeFrac());
 		}
@@ -1216,7 +1203,7 @@ void D_ClearState(void)
 	if (dedicated)
 		I_Error("D_StartTitle is called on dedicated server");
 
-	INT32 i;
+	int32_t i;
 
 	// okay, stop now
 	// (otherwise the game still thinks we're playing!)
@@ -1359,12 +1346,8 @@ static void ChangeDirForUrlHandler(void)
 
 		CONS_Printf("%s\n", srb2path);
 
-#if defined (_WIN32)
-		SetCurrentDirectoryA(srb2path);
-#else
-		if (chdir(srb2path) == -1)
+		if (I_ChDir(srb2path) == -1)
 			I_OutputMsg("Couldn't change working directory\n");
-#endif
 	}
 }
 
@@ -1372,7 +1355,7 @@ static void ChangeDirForUrlHandler(void)
 // Identify the SRB2 version, and IWAD file to use.
 // ==========================================================================
 
-static boolean AddIWAD(void)
+static dboolean AddIWAD(void)
 {
 	char * path = va(pandf,srb2path, SRB2NAME);
 
@@ -1397,7 +1380,7 @@ static void IdentifyVersion(void)
 #endif
 
 	char tempsrb2path[256] = ".";
-	if (getcwd(tempsrb2path, 256) == NULL)
+	if (I_GetCwd(tempsrb2path, 256) == NULL)
 		strcpy(tempsrb2path, ".");
 
 	// get the current directory (possible problem on NT with "." as current dir)
@@ -1462,7 +1445,7 @@ static void IdentifyVersion(void)
 // #ifdef COMMITVERSION
 static void D_AbbrevCommit (void)
 {
-       UINT8 i;
+       uint8_t i;
 
        for (i = 0; i < GIT_SHA_ABBREV; ++i)
        {
@@ -1513,10 +1496,10 @@ static void Command_crash(void)
 //
 void D_SRB2Main(void)
 {
-	INT32 p;
+	int32_t p;
 
 	mapnum_t pstartmap = (mapnum_t)0;
-	boolean autostart = false;
+	dboolean autostart = false;
 
 	/* break the version string into version numbers, for netplay */
 	D_ConvertVersionNumbers();
@@ -1606,7 +1589,7 @@ void D_SRB2Main(void)
 			else
 				snprintf(configfile, sizeof configfile, "%s" PATHSEP CONFIGFILENAME, srb2home);
 
-			// can't use sprintf since there is %u in savegamename
+			// can't use snprintf since there is %u in savegamename
 			strcatbf(savegamename, srb2home, PATHSEP);
 			strcatbf(liveeventbackup, srb2home, PATHSEP);
 
@@ -1619,7 +1602,7 @@ void D_SRB2Main(void)
 			else
 				snprintf(configfile, sizeof configfile, "%s" PATHSEP CONFIGFILENAME, userhome);
 
-			// can't use sprintf since there is %u in savegamename
+			// can't use snprintf since there is %u in savegamename
 			strcatbf(savegamename, userhome, PATHSEP);
 			strcatbf(liveeventbackup, userhome, PATHSEP);
 
@@ -1845,7 +1828,7 @@ void D_SRB2Main(void)
 	//--------------------------------------------------------- CONFIG.CFG
 	M_FirstLoadConfig(); // WARNING : this do a "COM_BufExecute()"
 
-	R_LoadVoicePreferences();
+	initedvoiceprefs = R_LoadVoicePreferences();
 
 	VID_PrepareModeList(); // Regenerate Modelist according to cv_fullscreen
 
@@ -1935,7 +1918,7 @@ void D_SRB2Main(void)
 #define RRIDWARNINGNAME "DO_NOT_SHARE_THESE"
 #define RRIDWARNINGMESSAGE "This folder contains keys that should not be shared.\nThe base game and mods may use these to keep track of gamedata."
 	static char keyfile[MAXSPLITSCREENPLAYERS][10] = {"bkid1.dat", "bkid2.dat", "bkid3.dat", "bkid4.dat"};
-	INT32 snum;
+	int32_t snum;
 
 	for (snum = 0; snum < MAXSPLITSCREENPLAYERS; snum++)
 	{
@@ -1959,8 +1942,8 @@ void D_SRB2Main(void)
 
 		if (FIL_ReadFileOK(file))
 		{
-			UINT8 *readbuffer = NULL;
-			UINT16 lengthRead = FIL_ReadFile(file, &readbuffer);
+			uint8_t *readbuffer = NULL;
+			uint16_t lengthRead = FIL_ReadFile(file, &readbuffer);
 			if (readbuffer == NULL || lengthRead != totalsize)
 				I_Error("Malformed keyfile %d", snum);
 			memcpy(g_secret_key[snum], readbuffer, sk_size);
@@ -2041,7 +2024,7 @@ void D_SRB2Main(void)
 	// Set up splitscreen players before joining!
 	if (!dedicated && (M_CheckParm("-splitscreen") && M_IsNextParm()))
 	{
-		UINT8 num = atoi(M_GetNextParm());
+		uint8_t num = atoi(M_GetNextParm());
 		if (num >= 1 && num <= 4)
 		{
 			CV_StealthSetValue(&cv_splitplayers, num);
@@ -2151,8 +2134,8 @@ void D_SRB2Main(void)
 		if (M_CheckParm("-gametype") && M_IsNextParm())
 		{
 			// from Command_Map_f
-			INT32 j;
-			INT16 newgametype = -1;
+			int32_t j;
+			int16_t newgametype = -1;
 			const char *sgametype = M_GetNextParm();
 
 			newgametype = G_GetGametypeByName(sgametype);
@@ -2161,7 +2144,7 @@ void D_SRB2Main(void)
 			{
 				j = atoi(sgametype); // assume they gave us a gametype number, which is okay too
 				if (j >= 0 && j < numgametypes)
-					newgametype = (INT16)j;
+					newgametype = (int16_t)j;
 			}
 
 			if (newgametype != -1)
@@ -2174,15 +2157,15 @@ void D_SRB2Main(void)
 
 		if (M_CheckParm("-skill") && M_IsNextParm())
 		{
-			INT32 j;
-			INT16 newskill = -1;
+			int32_t j;
+			int16_t newskill = -1;
 			const char *sskill = M_GetNextParm();
 
 			for (j = 0; gpdifficulty_cons_t[j].strvalue; j++)
 			{
 				if (!strcasecmp(gpdifficulty_cons_t[j].strvalue, sskill))
 				{
-					newskill = (INT16)gpdifficulty_cons_t[j].value;
+					newskill = (int16_t)gpdifficulty_cons_t[j].value;
 					break;
 				}
 			}
@@ -2191,7 +2174,7 @@ void D_SRB2Main(void)
 			{
 				j = atoi(sskill); // assume they gave us a skill number, which is okay too
 				if (j >= KARTSPEED_EASY && j <= KARTGP_MANIAC)
-					newskill = (INT16)j;
+					newskill = (int16_t)j;
 			}
 
 			if (grandprixinfo.gp == true)

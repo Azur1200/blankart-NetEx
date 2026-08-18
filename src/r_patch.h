@@ -27,7 +27,7 @@ patch_t *Patch_Create(softwarepatch_t *source, size_t srcsize, void *dest);
 void Patch_Free(patch_t *patch);
 
 #define Patch_FreeTag(tagnum) Patch_FreeTags(tagnum, tagnum)
-void Patch_FreeTags(INT32 lowtag, INT32 hightag);
+void Patch_FreeTags(int32_t lowtag, int32_t hightag);
 
 void Patch_GenerateFlat(patch_t *patch, pictureflags_t flags);
 
@@ -37,24 +37,24 @@ void *Patch_CreateGL(patch_t *patch);
 #endif
 
 #ifdef ROTSPRITE
-void Patch_Rotate(patch_t *patch, INT32 angle, INT32 xpivot, INT32 ypivot, boolean flip);
-patch_t *Patch_GetRotated(patch_t *patch, INT32 angle, boolean flip);
+void Patch_Rotate(patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip);
+patch_t *Patch_GetRotated(patch_t *patch, int32_t angle, dboolean flip);
 patch_t *Patch_GetRotatedSprite(
 	spriteframe_t *sprite,
 	size_t frame, size_t spriteangle,
-	boolean flip, boolean adjustfeet, boolean offsetspivot,
-	void *info, INT32 rotationangle, spriteframe_t *vehicle, INT32 compositeoffset);
+	dboolean flip, dboolean adjustfeet, dboolean offsetspivot,
+	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset);
 
-INT32 R_GetRollAngle(angle_t rollangle);
-boolean R_IsOverlayingSMonitorPlayer(mobj_t* mobj);
+int32_t R_GetRollAngle(angle_t rollangle);
+dboolean R_IsOverlayingSMonitorPlayer(mobj_t* mobj);
 angle_t R_GetPitchRollAngle(mobj_t *mobj, player_t *viewPlayer, interpmobjstate_t *interp);
-angle_t R_ModelRotationAngle(mobj_t *mobj, player_t *viewPlayer, boolean fliptilt);
-angle_t R_SpriteRotationAngle(mobj_t *mobj, player_t *viewPlayer, interpmobjstate_t *interp, boolean fliptilt);
+angle_t R_ModelRotationAngle(mobj_t *mobj, player_t *viewPlayer, dboolean fliptilt);
+angle_t R_SpriteRotationAngle(mobj_t *mobj, player_t *viewPlayer, interpmobjstate_t *interp, dboolean fliptilt);
 vector2_t* R_RotateSpriteOffsetsByPitchRoll(
 	mobj_t* mobj,
-	boolean vflip,
-	boolean hflip,
-	boolean affine,
+	dboolean vflip,
+	dboolean hflip,
+	dboolean affine,
 	interpmobjstate_t *interp, 
 	vector2_t* out,
 	vector2_t* rolloffs);

@@ -121,7 +121,7 @@ typedef union
 	#include "miniupnpc/miniwget.h"
 	#include "miniupnpc/miniupnpc.h"
 	#include "miniupnpc/upnpcommands.h"
-	static UINT8 UPNP_support = true;
+	static uint8_t UPNP_support = true;
 #endif // HAVE_MINIUPNC
 
 #include "i_system.h"
@@ -164,15 +164,10 @@ typedef union
 
 #define IPV6_MULTICAST_ADDRESS "ff15::57e1:1a12"
 
-// define socklen_t in DOS/Windows if it is not already defined
-#ifdef USE_WINSOCK1
-	typedef int socklen_t;
-#endif
-
 typedef struct
 {
 	mysockaddr_t address;
-	UINT8 mask;
+	uint8_t mask;
 	char *username;
 	char *reason;
 	time_t timestamp;
@@ -185,15 +180,15 @@ static SOCKET_TYPE nodesocket[MAXNETNODES+1] = {ERRSOCKET};
 static mysockaddr_t clientaddress[MAXNETNODES+1];
 static mysockaddr_t broadcastaddress[MAXNETNODES+1];
 static size_t broadcastaddresses = 0;
-static boolean nodeconnected[MAXNETNODES+1];
+static dboolean nodeconnected[MAXNETNODES+1];
 static banned_t *banned;
-static const INT32 hole_punch_magic = MSBF_LONG (0x52eb11);
+static const int32_t hole_punch_magic = MSBF_LONG (0x52eb11);
 
 static size_t numbans = 0;
 static size_t banned_size = 0;
 
 static bannednode_t SOCK_bannednode[MAXNETNODES+1]; /// \note do we really need the +1?
-static boolean init_tcp_driver = false;
+static dboolean init_tcp_driver = false;
 
 static const char *serverport_name = DEFAULTPORT;
 static const char *clientport_name;/* any port */
@@ -217,7 +212,7 @@ static char *get_WSAErrorStr(int e)
 		NULL);
 
 	if (!buf[0]) // provide a fallback error message if no message is available for some reason
-		sprintf(buf, "Unknown error");
+		snprintf(buf, sizeof(buf), "Unknown error");
 
 	return buf;
 }
@@ -271,7 +266,7 @@ static const char* inet_ntopA(short af, const void *cp, char *buf, socklen_t len
 		return NULL;
 	return buf;
 }
-#elif !defined (USE_WINSOCK1)
+#else
 #define HAVE_NTOP
 #endif
 
@@ -418,11 +413,11 @@ static const char *SOCK_AddrToStr(mysockaddr_t *sk)
 		addr = NULL;
 
 	if(addr == NULL)
-		sprintf(s, "No address");
+		snprintf(s, sizeof(s), "No address");
 	else if(inet_ntop(sk->any.sa_family, addr, &s[v6], sizeof (s) - v6) == NULL)
 	{
 		e = errno;
-		sprintf(s, "Unknown family type, error #%u: %s", e, strerror(e));
+		snprintf(s, sizeof(s), "Unknown family type, error #%u: %s", e, strerror(e));
 	}
 #ifdef HAVE_IPV6
 	else if(sk->any.sa_family == AF_INET6)
@@ -443,12 +438,12 @@ static const char *SOCK_AddrToStr(mysockaddr_t *sk)
 		if (sk->ip4.sin_port != 0) strcat(s, va(":%d", ntohs(sk->ip4.sin_port)));
 	}
 	else
-		sprintf(s, "Unknown type");
+		snprintf(s, sizeof(s), "Unknown type");
 #endif
 	return s;
 }
 
-static const char *SOCK_GetNodeAddress(INT32 node)
+static const char *SOCK_GetNodeAddress(int32_t node)
 {
 	if (node == 0)
 		return "self";
@@ -462,7 +457,7 @@ static const char *SOCK_GetNodeAddress(INT32 node)
 	return SOCK_AddrToStr(&clientaddress[node]);
 }
 
-static UINT32 SOCK_GetNodeAddressInt(INT32 node)
+static uint32_t SOCK_GetNodeAddressInt(int32_t node)
 {
 	if (node < 0 || node > MAXNETNODES)
 		return 0;
@@ -491,7 +486,7 @@ static const char *SOCK_GetBanMask(size_t ban)
 	static char s[16]; //255.255.255.255 netmask? no, just CDIR for only
 	if (ban >= numbans)
 		return NULL;
-	if (sprintf(s,"%d",banned[ban].mask) > 0)
+	if (snprintf(s, sizeof(s), "%d", banned[ban].mask) > 0)
 		return s;
 	return NULL;
 }
@@ -518,9 +513,9 @@ static time_t SOCK_GetUnbanTime(size_t ban)
 }
 
 #ifdef HAVE_IPV6
-static boolean SOCK_cmpipv6(mysockaddr_t *a, mysockaddr_t *b, UINT8 mask)
+static dboolean SOCK_cmpipv6(mysockaddr_t *a, mysockaddr_t *b, uint8_t mask)
 {
-	UINT8 bitmask;
+	uint8_t bitmask;
 	I_Assert(mask <= 128);
 	if (mask == 0)
 		mask = 128;
@@ -533,15 +528,15 @@ static boolean SOCK_cmpipv6(mysockaddr_t *a, mysockaddr_t *b, UINT8 mask)
 }
 #endif
 
-static boolean SOCK_cmpaddr(mysockaddr_t *a, mysockaddr_t *b, UINT8 mask)
+static dboolean SOCK_cmpaddr(mysockaddr_t *a, mysockaddr_t *b, uint8_t mask)
 {
-	UINT32 bitmask = INADDR_NONE;
+	uint32_t bitmask = INADDR_NONE;
 
 	if (a->any.sa_family != b->any.sa_family)
 		return false;
 
 	if (mask && mask < 32)
-		bitmask = htonl((UINT32)(-1) << (32 - mask));
+		bitmask = htonl((uint32_t)(-1) << (32 - mask));
 
 	if (b->any.sa_family == AF_INET)
 		return (a->ip4.sin_addr.s_addr & bitmask) == (b->ip4.sin_addr.s_addr & bitmask)
@@ -564,7 +559,7 @@ static boolean SOCK_cmpaddr(mysockaddr_t *a, mysockaddr_t *b, UINT8 mask)
   */
 static void cleanupnodes(void)
 {
-	SINT8 j;
+	int8_t j;
 
 	if (!Playing())
 		return;
@@ -575,9 +570,9 @@ static void cleanupnodes(void)
 			nodeconnected[j] = false;
 }
 
-static SINT8 getfreenode(void)
+static int8_t getfreenode(void)
 {
-	SINT8 j;
+	int8_t j;
 
 	cleanupnodes();
 
@@ -603,9 +598,9 @@ static SINT8 getfreenode(void)
 
 void Command_Numnodes(void)
 {
-	INT32 connected = 0;
-	INT32 ingame = 0;
-	INT32 i;
+	int32_t connected = 0;
+	int32_t ingame = 0;
+	int32_t i;
 
 	for (i = 1; i < MAXNETNODES; i++)
 	{
@@ -639,7 +634,7 @@ void Command_Numnodes(void)
 				connected, ingame);
 }
 
-static boolean hole_punch(ssize_t c)
+static dboolean hole_punch(ptrdiff_t c)
 {
 	holepunch_t *holepunchpacket = HOLEPUNCH_DATA(doomcom);
 
@@ -664,11 +659,11 @@ static boolean hole_punch(ssize_t c)
 }
 
 // Returns true if a packet was received from a new node, false in all other cases
-static boolean SOCK_Get(void)
+static dboolean SOCK_Get(void)
 {
 	size_t i, n;
 	int j;
-	ssize_t c;
+	ptrdiff_t c;
 	mysockaddr_t fromaddress;
 	socklen_t fromlen;
 
@@ -697,8 +692,8 @@ static boolean SOCK_Get(void)
 			{
 				if (SOCK_cmpaddr(&fromaddress, &clientaddress[j], 0))
 				{
-					doomcom->remotenode = (INT16)j; // good packet from a game player
-					doomcom->datalength = (INT16)c;
+					doomcom->remotenode = (int16_t)j; // good packet from a game player
+					doomcom->datalength = (int16_t)c;
 					nodesocket[j] = mysockets[n];
 					return false;
 				}
@@ -715,8 +710,8 @@ static boolean SOCK_Get(void)
 				nodesocket[j] = mysockets[n];
 				DEBFILE(va("New node detected: node:%d address:%s\n", j,
 						SOCK_GetNodeAddress(j)));
-				doomcom->remotenode = (INT16)j; // good packet from a game player
-				doomcom->datalength = (INT16)c;
+				doomcom->remotenode = (int16_t)j; // good packet from a game player
+				doomcom->datalength = (int16_t)c;
 
 				// check if it's a banned dude so we can send a refusal later
 				for (i = 0; i < numbans; i++)
@@ -770,10 +765,10 @@ static boolean SOCK_Get(void)
 static fd_set masterset;
 
 #ifdef SELECTTEST
-static boolean FD_CPY(fd_set *src, fd_set *dst, SOCKET_TYPE *fd, size_t len)
+static dboolean FD_CPY(fd_set *src, fd_set *dst, SOCKET_TYPE *fd, size_t len)
 {
 	size_t i;
-	boolean testset = false;
+	dboolean testset = false;
 	FD_ZERO(dst);
 	for (i = 0; i < len;i++)
 	{
@@ -787,7 +782,7 @@ static boolean FD_CPY(fd_set *src, fd_set *dst, SOCKET_TYPE *fd, size_t len)
 	return testset;
 }
 
-static boolean SOCK_CanSend(void)
+static dboolean SOCK_CanSend(void)
 {
 	struct timeval timeval_for_select = {0, 0};
 	fd_set tset;
@@ -801,7 +796,7 @@ static boolean SOCK_CanSend(void)
 	return false;
 }
 
-static boolean SOCK_CanGet(void)
+static dboolean SOCK_CanGet(void)
 {
 	struct timeval timeval_for_select = {0, 0};
 	fd_set tset;
@@ -816,7 +811,7 @@ static boolean SOCK_CanGet(void)
 }
 #endif
 
-static inline ssize_t SOCK_SendToAddr(SOCKET_TYPE socket, mysockaddr_t *sockaddr)
+static inline ptrdiff_t SOCK_SendToAddr(SOCKET_TYPE socket, mysockaddr_t *sockaddr)
 {
 	socklen_t d4 = (socklen_t)sizeof(struct sockaddr_in);
 #ifdef HAVE_IPV6
@@ -846,7 +841,7 @@ static inline ssize_t SOCK_SendToAddr(SOCKET_TYPE socket, mysockaddr_t *sockaddr
 
 static void SOCK_Send(void)
 {
-	ssize_t c = ERRSOCKET;
+	ptrdiff_t c = ERRSOCKET;
 	size_t i, j;
 
 	if (doomcom->remotenode < 0 || !nodeconnected[doomcom->remotenode])
@@ -895,7 +890,7 @@ static void SOCK_Send(void)
 
 #undef ALLOWEDERROR
 
-static void SOCK_FreeNodenum(INT32 numnode)
+static void SOCK_FreeNodenum(int32_t numnode)
 {
 	// can't disconnect from self :)
 	if (!numnode || numnode > MAXNETNODES)
@@ -933,15 +928,10 @@ static SOCKET_TYPE UDP_Bind(int family, struct sockaddr *addr, socklen_t addrlen
 
 #ifdef USE_WINSOCK
 	{ // Alam_GBC: disable the new UDP connection reset behavior for Win2k and up
-#ifdef USE_WINSOCK2
 		DWORD dwBytesReturned = 0;
 		BOOL bfalse = FALSE;
 		rc = WSAIoctl(s, SIO_UDP_CONNRESET, &bfalse, sizeof(bfalse),
 		         NULL, 0, &dwBytesReturned, NULL, NULL);
-#else
-		unsigned long falseval = false;
-		rc = ioctl(s, SIO_UDP_CONNRESET, &falseval);
-#endif
 		if (rc == -1)
 		{
 			e = errno;
@@ -1118,23 +1108,23 @@ static SOCKET_TYPE UDP_Bind(int family, struct sockaddr *addr, socklen_t addrlen
 	else
 	{
 		if (family == AF_INET)
-			current_port = (UINT16)ntohs(straddr.ip4.sin_port);
+			current_port = (uint16_t)ntohs(straddr.ip4.sin_port);
 #ifdef HAVE_IPV6
 		else if (family == AF_INET6)
-			current_port = (UINT16)ntohs(straddr.ip6.sin6_port);
+			current_port = (uint16_t)ntohs(straddr.ip6.sin6_port);
 #endif
 	}
 
 	return s;
 }
 
-static boolean UDP_Socket(void)
+static dboolean UDP_Socket(void)
 {
 	size_t s;
 	struct my_addrinfo *ai, *runp, hints;
 	int gaie;
 #ifdef HAVE_IPV6
-	const INT32 b_ipv6 = M_CheckParm("-ipv6");
+	const int32_t b_ipv6 = M_CheckParm("-ipv6");
 #endif
 	const char *serv;
 
@@ -1299,17 +1289,13 @@ static boolean UDP_Socket(void)
 	return true;
 }
 
-boolean I_InitTcpDriver(void)
+dboolean I_InitTcpDriver(void)
 {
-	boolean tcp_was_up = init_tcp_driver;
+	dboolean tcp_was_up = init_tcp_driver;
 	if (!init_tcp_driver)
 	{
 #ifdef USE_WINSOCK
-#ifdef USE_WINSOCK2
 		const WORD VerNeed = MAKEWORD(2,2);
-#else
-		const WORD VerNeed = MAKEWORD(1,1);
-#endif
 		WSADATA WSAData;
 		const int WSAresult = WSAStartup(VerNeed, &WSAData);
 		if (WSAresult != 0)
@@ -1336,21 +1322,12 @@ boolean I_InitTcpDriver(void)
 			if (WSAresult != WSAVERNOTSUPPORTED)
 				CONS_Debug(DBG_NETPLAY, "WinSock(TCP/IP) error: %s\n",WSError);
 		}
-#ifdef USE_WINSOCK2
 		if(LOBYTE(WSAData.wVersion) != 2 ||
 			HIBYTE(WSAData.wVersion) != 2)
 		{
 			WSACleanup();
 			CONS_Debug(DBG_NETPLAY, "No WinSock(TCP/IP) 2.2 driver detected\n");
 		}
-#else
-		if (LOBYTE(WSAData.wVersion) != 1 ||
-			HIBYTE(WSAData.wVersion) != 1)
-		{
-			WSACleanup();
-			CONS_Debug(DBG_NETPLAY, "No WinSock(TCP/IP) 1.1 driver detected\n");
-		}
-#endif
 		CONS_Debug(DBG_NETPLAY, "WinSock description: %s\n",WSAData.szDescription);
 		CONS_Debug(DBG_NETPLAY, "WinSock System Status: %s\n",WSAData.szSystemStatus);
 #endif
@@ -1397,7 +1374,7 @@ void I_ShutdownTcpDriver(void)
 	init_tcp_driver = false;
 }
 
-static boolean SOCK_GetAddr(struct sockaddr_in *sin, const char *address, const char *port, boolean test)
+static dboolean SOCK_GetAddr(struct sockaddr_in *sin, const char *address, const char *port, dboolean test)
 {
 	struct my_addrinfo *ai = NULL, *runp, hints;
 	int gaie;
@@ -1450,9 +1427,9 @@ static boolean SOCK_GetAddr(struct sockaddr_in *sin, const char *address, const 
 	return (runp != NULL);
 }
 
-static SINT8 SOCK_NetMakeNodewPort(const char *address, const char *port)
+static int8_t SOCK_NetMakeNodewPort(const char *address, const char *port)
 {
-	SINT8 newnode = getfreenode();
+	int8_t newnode = getfreenode();
 
 	DEBFILE(va("Creating new node: %s@%s\n", address, port));
 
@@ -1503,7 +1480,7 @@ static void rendezvous(int size)
 	free(addrs);
 }
 
-static void SOCK_RequestHolePunch(INT32 node)
+static void SOCK_RequestHolePunch(int32_t node)
 {
 	mysockaddr_t * addr = &clientaddress[node];
 	holepunch_t *holepunchpacket = HOLEPUNCH_DATA(doomcom);
@@ -1522,7 +1499,7 @@ static void SOCK_RegisterHolePunch(void)
 	rendezvous(4);
 }
 
-static boolean SOCK_OpenSocket(void)
+static dboolean SOCK_OpenSocket(void)
 {
 	size_t i;
 
@@ -1577,9 +1554,9 @@ static void AddBannedIndex(void)
 	numbans++;
 }
 
-static boolean SOCK_Ban(INT32 node)
+static dboolean SOCK_Ban(int32_t node)
 {
-	INT32 ban;
+	int32_t ban;
 
 	if (node > MAXNETNODES)
 		return false;
@@ -1605,7 +1582,7 @@ static boolean SOCK_Ban(INT32 node)
 	return true;
 }
 
-static boolean SOCK_SetBanUsername(const char *username)
+static dboolean SOCK_SetBanUsername(const char *username)
 {
 	if (username == NULL || strlen(username) == 0)
 	{
@@ -1619,7 +1596,7 @@ static boolean SOCK_SetBanUsername(const char *username)
 	return true;
 }
 
-static boolean SOCK_SetBanReason(const char *reason)
+static dboolean SOCK_SetBanReason(const char *reason)
 {
 	if (reason == NULL || strlen(reason) == 0)
 	{
@@ -1633,13 +1610,13 @@ static boolean SOCK_SetBanReason(const char *reason)
 	return true;
 }
 
-static boolean SOCK_SetUnbanTime(time_t timestamp)
+static dboolean SOCK_SetUnbanTime(time_t timestamp)
 {
 	banned[numbans - 1].timestamp = timestamp;
 	return true;
 }
 
-static boolean SOCK_SetBanAddress(const char *address, const char *mask)
+static dboolean SOCK_SetBanAddress(const char *address, const char *mask)
 {
 	struct my_addrinfo *ai, *runp, hints;
 	int gaie;
@@ -1661,8 +1638,8 @@ static boolean SOCK_SetBanAddress(const char *address, const char *mask)
 
 	while (runp != NULL)
 	{
-		INT32 ban;
-		UINT8 numericalmask;
+		int32_t ban;
+		uint8_t numericalmask;
 
 		ban = numbans;
 		AddBannedIndex();
@@ -1678,7 +1655,7 @@ static boolean SOCK_SetBanAddress(const char *address, const char *mask)
 
 		if (mask)
 		{
-			numericalmask = (UINT8)atoi(mask);
+			numericalmask = (uint8_t)atoi(mask);
 		}
 		else
 		{
@@ -1717,7 +1694,7 @@ static int SOCK_IsExternalAddress (const void *p)
 	const int a = ((const unsigned char*)p)[0];
 	const int b = ((const unsigned char*)p)[1];
 
-	if (*(const UINT32*)p == (UINT32)~0)/* 255.255.255.255 */
+	if (*(const uint32_t*)p == (uint32_t)~0)/* 255.255.255.255 */
 		return 0;
 
 	switch (a)
@@ -1735,11 +1712,11 @@ static int SOCK_IsExternalAddress (const void *p)
 	}
 }
 
-boolean I_InitTcpNetwork(void)
+dboolean I_InitTcpNetwork(void)
 {
 	char serverhostname[255];
 	const char *urlparam = NULL;
-	boolean ret = false;
+	dboolean ret = false;
 	// initilize the OS's TCP/IP stack
 	if (!I_InitTcpDriver())
 		return false;
@@ -1774,7 +1751,7 @@ boolean I_InitTcpNetwork(void)
 		if (dedicated)
 			doomcom->numnodes = 0;
 /*		else if (M_IsNextParm())
-			doomcom->numnodes = (INT16)atoi(M_GetNextParm());*/
+			doomcom->numnodes = (int16_t)atoi(M_GetNextParm());*/
 		else
 			doomcom->numnodes = 1;
 

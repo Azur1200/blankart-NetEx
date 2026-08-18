@@ -30,10 +30,10 @@ extern char timeattackfolder[64];
 extern char customversionstring[32];
 
 extern char  player_names[MAXPLAYERS][MAXPLAYERNAME+1];
-extern INT32 player_name_changes[MAXPLAYERS];
+extern int32_t player_name_changes[MAXPLAYERS];
 
 extern player_t players[MAXPLAYERS];
-extern boolean playeringame[MAXPLAYERS];
+extern dboolean playeringame[MAXPLAYERS];
 
 // gametic at level start
 extern tic_t levelstarttic;
@@ -44,34 +44,34 @@ extern mapnum_t prevmap, nextmap;
 struct roundentry_t
 {
 	mapnum_t mapnum;				// Map number at this position
-	UINT16 gametype;				// Gametype we want to play this in
-	boolean encore;				// Whether this will be flipped
-	boolean rankrestricted;		// For grand prix progression
+	uint16_t gametype;				// Gametype we want to play this in
+	dboolean encore;				// Whether this will be flipped
+	dboolean rankrestricted;		// For grand prix progression
 };
 
 extern struct roundqueue
 {
-	UINT8 roundnum;							// Visible number on HUD
-	UINT8 position;							// Head position in the round queue
-	UINT8 size;								// Number of entries in the round queue
-	boolean netcommunicate;					// As server, should we net-communicate this in XD_MAP?
-	boolean writetextmap;					// This queue is for automated map conversion
+	uint8_t roundnum;							// Visible number on HUD
+	uint8_t position;							// Head position in the round queue
+	uint8_t size;								// Number of entries in the round queue
+	dboolean netcommunicate;					// As server, should we net-communicate this in XD_MAP?
+	dboolean writetextmap;					// This queue is for automated map conversion
 	roundentry_t entries[ROUNDQUEUE_MAX];	// Entries in the round queue
 } roundqueue;
 
-void G_MapSlipIntoRoundQueue(UINT8 position, UINT16 map, UINT8 setgametype, boolean setencore, boolean rankrestricted);
-void G_MapIntoRoundQueue(UINT16 map, UINT8 setgametype, boolean setencore, boolean rankrestricted);
-void G_GPCupIntoRoundQueue(cupheader_t *cup, UINT8 setgametype, boolean setencore);
+void G_MapSlipIntoRoundQueue(uint8_t position, uint16_t map, uint8_t setgametype, dboolean setencore, dboolean rankrestricted);
+void G_MapIntoRoundQueue(uint16_t map, uint8_t setgametype, dboolean setencore, dboolean rankrestricted);
+void G_GPCupIntoRoundQueue(cupheader_t *cup, uint8_t setgametype, dboolean setencore);
 
 extern mapnum_t kartmap2native[NEXTMAP_SPECIAL], nativemap2kart[NEXTMAP_SPECIAL];
 extern mapnum_t nextexnum;
 
-extern INT32 gameovertics;
-extern UINT8 ammoremovaltics;
+extern int32_t gameovertics;
+extern uint8_t ammoremovaltics;
 extern tic_t timeinmap; // Ticker for time spent in level (used for levelcard display)
-extern INT32 pausedelay;
+extern int32_t pausedelay;
 
-extern boolean promptactive;
+extern dboolean promptactive;
 
 
 extern consvar_t cv_tutorialprompt;
@@ -135,7 +135,7 @@ mapnum_t G_NativeMapToKart(mapnum_t mapnum);
 #define TILTTOSTICKEASE 6
 
 void G_ResetAnglePrediction(player_t *player);
-void G_BuildTiccmd(ticcmd_t *cmd, INT32 realtics, UINT8 ssplayer);
+void G_BuildTiccmd(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer);
 
 // copy ticcmd_t to and fro the normal way
 ticcmd_t *G_CopyTiccmd(ticcmd_t* dest, const ticcmd_t* src, const size_t n);
@@ -143,142 +143,142 @@ ticcmd_t *G_CopyTiccmd(ticcmd_t* dest, const ticcmd_t* src, const size_t n);
 ticcmd_t *G_MoveTiccmd(ticcmd_t* dest, const ticcmd_t* src, const size_t n);
 
 // clip the console player aiming to the view
-INT32 G_ClipAimingPitch(INT32 *aiming);
-INT16 G_SoftwareClipAimingPitch(INT32 *aiming);
-void G_FinalClipAimingPitch(INT32 *aiming, player_t *player, boolean skybox);
+int32_t G_ClipAimingPitch(int32_t *aiming);
+int16_t G_SoftwareClipAimingPitch(int32_t *aiming);
+void G_FinalClipAimingPitch(int32_t *aiming, player_t *player, dboolean skybox);
 
 extern angle_t localangle[MAXSPLITSCREENPLAYERS];
-extern INT32 localaiming[MAXSPLITSCREENPLAYERS]; // should be an angle_t but signed
+extern int32_t localaiming[MAXSPLITSCREENPLAYERS]; // should be an angle_t but signed
 
-fixed_t G_GetDeadZoneType(INT32 p, SINT8 type);
-INT32 G_PlayerInputAnalog(UINT8 p, INT32 gc, boolean digital, SINT8 type);
-boolean G_PlayerInputDown(UINT8 p, INT32 gc, boolean digital, SINT8 type);
-boolean G_ControlBoundToKey(UINT8 p, INT32 gc, INT32 key, boolean defaults);
-SINT8 G_GetAxisTypeForData1(SINT8 data1);
-boolean G_AxisInDeadzone(UINT8 p, event_t *ev);
+fixed_t G_GetDeadZoneType(int32_t p, int8_t type);
+int32_t G_PlayerInputAnalog(uint8_t p, int32_t gc, dboolean digital, int8_t type);
+dboolean G_PlayerInputDown(uint8_t p, int32_t gc, dboolean digital, int8_t type);
+dboolean G_ControlBoundToKey(uint8_t p, int32_t gc, int32_t key, dboolean defaults);
+int8_t G_GetAxisTypeForData1(int8_t data1);
+dboolean G_AxisInDeadzone(uint8_t p, event_t *ev);
 
 //
 // GAME
 //
 void G_ChangePlayerReferences(mobj_t *oldmo, mobj_t *newmo);
-void G_DoReborn(INT32 playernum);
-void G_PlayerReborn(INT32 player, boolean betweenmaps);
-void G_InitNew(UINT8 pencoremode, mapnum_t map, boolean resetplayer,
-	boolean skipprecutscene);
+void G_DoReborn(int32_t playernum);
+void G_PlayerReborn(int32_t player, dboolean betweenmaps);
+void G_InitNew(uint8_t pencoremode, mapnum_t map, dboolean resetplayer,
+	dboolean skipprecutscene);
 char *G_BuildMapTitle(mapnum_t mapnum);
 
 struct searchdim
 {
-	UINT8 pos;
-	UINT8 siz;
+	uint8_t pos;
+	uint8_t siz;
 };
 
 struct mapsearchfreq_t
 {
-	INT16  mapnum;
-	UINT8  matchc;
+	int16_t  mapnum;
+	uint8_t  matchc;
 	struct searchdim *matchd;/* offset that a pattern was matched */
-	UINT8  keywhc;
+	uint8_t  keywhc;
 	struct searchdim *keywhd;/* ...in KEYWORD */
-	UINT8  total;/* total hits */
+	uint8_t  total;/* total hits */
 };
 
 mapnum_t G_FindMap(const char *query, char **foundmapnamep,
-		mapsearchfreq_t **freqp, INT32 *freqc);
-void G_FreeMapSearch(mapsearchfreq_t *freq, INT32 freqc);
+		mapsearchfreq_t **freqp, int32_t *freqc);
+void G_FreeMapSearch(mapsearchfreq_t *freq, int32_t freqc);
 
 /* Match map name by search + 2 digit map code or map number. */
 mapnum_t G_FindMapByNameOrCode(const char *query, char **foundmapnamep);
 
 // XMOD spawning
-mapthing_t *G_FindTeamStart(INT32 playernum);
-mapthing_t *G_FindBattleStart(INT32 playernum);
-mapthing_t *G_FindRaceStart(INT32 playernum);
-mapthing_t *G_FindMapStart(INT32 playernum);
-void G_MovePlayerToSpawnOrStarpost(INT32 playernum, boolean starpost);
-void G_SpawnPlayer(INT32 playernum, boolean starpost);
+mapthing_t *G_FindTeamStart(int32_t playernum);
+mapthing_t *G_FindBattleStart(int32_t playernum);
+mapthing_t *G_FindRaceStart(int32_t playernum);
+mapthing_t *G_FindMapStart(int32_t playernum);
+void G_MovePlayerToSpawnOrStarpost(int32_t playernum, dboolean starpost);
+void G_SpawnPlayer(int32_t playernum, dboolean starpost);
 
 // Can be called by the startup code or M_Responder.
 // A normal game starts at map 1, but a warp test can start elsewhere
-void G_DeferedInitNew(boolean pencoremode, mapnum_t map, INT32 pickedchar,
-	UINT8 ssplayers, boolean FLS);
-void G_DoLoadLevel(boolean resetplayer);
-void G_DoLoadLevelEx(boolean resetplayer, gamestate_t newstate);
+void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar,
+	uint8_t ssplayers, dboolean FLS);
+void G_DoLoadLevel(dboolean resetplayer);
+void G_DoLoadLevelEx(dboolean resetplayer, gamestate_t newstate);
 
 void G_StartTitleCard(void);
 void G_PreLevelTitleCard(void);
-boolean G_IsTitleCardAvailable(void);
+dboolean G_IsTitleCardAvailable(void);
 
 // Can be called by the startup code or M_Responder, calls P_SetupLevel.
-void G_LoadGame(UINT32 slot, mapnum_t mapoverride);
+void G_LoadGame(uint32_t slot, mapnum_t mapoverride);
 
 void G_SaveGameData(void);
 
-void G_SaveGame(UINT32 slot, mapnum_t mapnum);
+void G_SaveGame(uint32_t slot, mapnum_t mapnum);
 
-void G_SaveGameOver(UINT32 slot, boolean modifylives);
+void G_SaveGameOver(uint32_t slot, dboolean modifylives);
 
-void G_SetGametype(INT16 gametype);
+void G_SetGametype(int16_t gametype);
 char *G_PrepareGametypeConstant(const char *newgtconst);
-void G_AddTOL(UINT32 newtol, const char *tolname);
+void G_AddTOL(uint32_t newtol, const char *tolname);
 void G_UpdateGametypeSelections(void);
-INT32 G_GetGametypeByName(const char *gametypestr);
-INT32 G_GuessGametypeByTOL(UINT32 tol);
+int32_t G_GetGametypeByName(const char *gametypestr);
+int32_t G_GuessGametypeByTOL(uint32_t tol);
 
-boolean G_IsSpecialStage(mapnum_t mapnum);
-boolean G_GametypeUsesLives(void);
-boolean G_GametypeHasTeams(void);
-boolean G_GametypeHasSpectators(void);
+dboolean G_IsSpecialStage(mapnum_t mapnum);
+dboolean G_GametypeUsesLives(void);
+dboolean G_GametypeHasTeams(void);
+dboolean G_GametypeHasSpectators(void);
 #define VOTEMODIFIER_ENCORE 0x80
-INT16 G_SometimesGetDifferentGametype(UINT8 prefgametype);
-UINT8 G_GetGametypeColor(INT16 gt);
+int16_t G_SometimesGetDifferentGametype(uint8_t prefgametype);
+uint8_t G_GetGametypeColor(int16_t gt);
 void G_BeginLevelExit(void);
 void G_FinishExitLevel(void);
 void G_NextLevel(void);
-boolean G_MapIsSafe(mapnum_t map);
-mapnum_t G_CheckNextMap(boolean noadvancemap);
+dboolean G_MapIsSafe(mapnum_t map);
+mapnum_t G_CheckNextMap(dboolean noadvancemap);
 void G_GetNextMap(void);
 void G_Continue(void);
 void G_UseContinue(void);
 void G_AfterIntermission(void);
 void G_EndGame(void); // moved from y_inter.c/h and renamed
 
-void G_Ticker(boolean run);
-boolean G_Responder(event_t *ev);
+void G_Ticker(dboolean run);
+dboolean G_Responder(event_t *ev);
 
-boolean G_CouldView(INT32 playernum);
-boolean G_CanView(INT32 playernum, UINT8 viewnum, boolean onlyactive);
+dboolean G_CouldView(int32_t playernum);
+dboolean G_CanView(int32_t playernum, uint8_t viewnum, dboolean onlyactive);
 
-INT32 G_FindView(INT32 startview, UINT8 viewnum, boolean onlyactive, boolean reverse);
-INT32 G_CountPlayersPotentiallyViewable(boolean active);
+int32_t G_FindView(int32_t startview, uint8_t viewnum, dboolean onlyactive, dboolean reverse);
+int32_t G_CountPlayersPotentiallyViewable(dboolean active);
 
-void G_FixCamera(UINT8 view);
-void G_ResetViews(boolean resetfreecam);
-void G_ResetView(UINT8 viewnum, INT32 playernum, boolean onlyactive);
-void G_AdjustViewEx(UINT8 viewnum, INT32 offset, boolean onlyactive, boolean resetfreecam);
+void G_FixCamera(uint8_t view);
+void G_ResetViews(dboolean resetfreecam);
+void G_ResetView(uint8_t viewnum, int32_t playernum, dboolean onlyactive);
+void G_AdjustViewEx(uint8_t viewnum, int32_t offset, dboolean onlyactive, dboolean resetfreecam);
 #define G_AdjustView(v,o,oa) G_AdjustViewEx(v,o,oa, true)
 
-void G_AddPlayer(INT32 playernum, INT32 console);
-void G_SpectatePlayerOnJoin(INT32 playernum);
+void G_AddPlayer(int32_t playernum, int32_t console);
+void G_SpectatePlayerOnJoin(int32_t playernum);
 
 void G_SetExitGameFlag(void);
 void G_ClearExitGameFlag(void);
-boolean G_GetExitGameFlag(void);
+dboolean G_GetExitGameFlag(void);
 
 void G_SetRetryFlag(void);
 void G_ClearRetryFlag(void);
-boolean G_GetRetryFlag(void);
+dboolean G_GetRetryFlag(void);
 
 void G_SetModeAttackRetryFlag(void);
 void G_ClearModeAttackRetryFlag(void);
-boolean G_GetModeAttackRetryFlag(void);
+dboolean G_GetModeAttackRetryFlag(void);
 
 void G_LoadGameData(void);
 void G_LoadGameSettings(void);
 
-void G_SetGameModified(boolean silent, boolean major);
+void G_SetGameModified(dboolean silent, dboolean major);
 
-boolean G_GamestateUsesLevel(void);
+dboolean G_GamestateUsesLevel(void);
 
 // Gamedata record shit
 
@@ -288,7 +288,7 @@ typedef struct
 {
 	char name[MAXPRESETNAME+1];
 	char *realname;
-	UINT8 numversions;
+	uint8_t numversions;
 	strbuf_t **versions;
 	// yep, array of strbufs. byte 0 is version ID, then cvar NUL value NUL cvar ...
 	// i'm honestly tired of multi-layered structs, let's simplify things...
@@ -308,21 +308,21 @@ typedef enum
 extern recordpreset_t **recordpresets;
 extern recordpresetnum_e numrecordpresets;
 extern char currentrecordpreset[MAXPRESETNAME+1];
-extern UINT8 currentrecordpresetversion;
+extern uint8_t currentrecordpresetversion;
 
 recordpreset_t *G_AddRecordPreset(const char *name, const char *realname);
 const char *G_GetRecordPresetName(const char *name);
-strbuf_t *G_AddRecordPresetVersion(recordpreset_t *preset, UINT8 version);
-strbuf_t *G_GetRecordPresetVersion(const char *name, UINT8 version);
+strbuf_t *G_AddRecordPresetVersion(recordpreset_t *preset, uint8_t version);
+strbuf_t *G_GetRecordPresetVersion(const char *name, uint8_t version);
 void G_SetCurrentRecordPreset(recordpreset_t *preset);
 const char *G_CheckPresetCvars(strbuf_t *pv);
 void G_SetPresetCvars(strbuf_t *pv);
-boolean G_CompareRecordPresetVersions(strbuf_t *pre1, strbuf_t *pre2);
+dboolean G_CompareRecordPresetVersions(strbuf_t *pre1, strbuf_t *pre2);
 
 typedef struct
 {
 	char prename[MAXPRESETNAME+1];
-	UINT8 version;
+	uint8_t version;
 	tic_t besttime;
 	tic_t bestlap;
 	tic_t playtime;
@@ -331,12 +331,12 @@ typedef struct
 typedef struct
 {
 	char name[MAXMAPLUMPNAME];
-	UINT8 visited;
+	uint8_t visited;
 	tic_t playtime;
-	UINT32 roundsplayed;
-	UINT32 roundswon;
+	uint32_t roundsplayed;
+	uint32_t roundswon;
 
-	UINT16 numpresets;
+	uint16_t numpresets;
 	maprecordpreset_t *presets;
 } maprecord_t;
 
@@ -354,36 +354,36 @@ extern size_t nummaprecords;
 
 maprecord_t *G_AllocateMapRecord(const char *mapname);
 maprecord_t *G_GetMapRecord(const char *mapname);
-maprecordpreset_t *G_AllocateMapRecordPreset(maprecord_t *record, const char *presetname, UINT8 version);
+maprecordpreset_t *G_AllocateMapRecordPreset(maprecord_t *record, const char *presetname, uint8_t version);
 maprecordpreset_t *G_GetMapRecordPreset(maprecord_t *record, const char *presetname);
 void G_ClearRecords(void);
 tic_t G_GetBestTime(mapnum_t map);
-boolean G_EmblemsEnabled(void);
-char *G_GetRecordReplayFolder(boolean home, boolean breaker);
-char *G_GetRecordReplay(const char *folder, mapnum_t mapnum, UINT16 skinnum, recordreplay_e which);
-boolean G_CheckRecordReplay(const char *folder, mapnum_t mapnum, UINT16 skinnum, recordreplay_e which);
+dboolean G_EmblemsEnabled(void);
+char *G_GetRecordReplayFolder(dboolean home, dboolean breaker);
+char *G_GetRecordReplay(const char *folder, mapnum_t mapnum, uint16_t skinnum, recordreplay_e which);
+dboolean G_CheckRecordReplay(const char *folder, mapnum_t mapnum, uint16_t skinnum, recordreplay_e which);
 
-FUNCMATH INT32 G_TicsToHours(tic_t tics);
-FUNCMATH INT32 G_TicsToMinutes(tic_t tics, boolean full);
-FUNCMATH INT32 G_TicsToSeconds(tic_t tics);
-FUNCMATH INT32 G_TicsToCentiseconds(tic_t tics);
-FUNCMATH INT32 G_TicsToMilliseconds(tic_t tics);
+FUNCMATH int32_t G_TicsToHours(tic_t tics);
+FUNCMATH int32_t G_TicsToMinutes(tic_t tics, dboolean full);
+FUNCMATH int32_t G_TicsToSeconds(tic_t tics);
+FUNCMATH int32_t G_TicsToCentiseconds(tic_t tics);
+FUNCMATH int32_t G_TicsToMilliseconds(tic_t tics);
 
 // Don't split up TOL handling
-UINT32 G_TOLFlag(INT32 pgametype);
-mapnum_t G_GetFirstMapOfGametype(UINT8 pgametype);
+uint32_t G_TOLFlag(int32_t pgametype);
+mapnum_t G_GetFirstMapOfGametype(uint8_t pgametype);
 
 void G_AddMapToBuffer(mapnum_t map);
 
-extern UINT8 g_countToGametype;
+extern uint8_t g_countToGametype;
 
-mapnum_t G_RandMap(UINT32 tolflags, mapnum_t pprevmap, boolean ignoreBuffers, UINT8 maphell, boolean callAgainSoon, mapnum_t *extBuffer);
+mapnum_t G_RandMap(uint32_t tolflags, mapnum_t pprevmap, dboolean ignoreBuffers, uint8_t maphell, dboolean callAgainSoon, mapnum_t *extBuffer);
 
 typedef struct 
 {
-	INT32 player;
-	boolean notifyrestat;
-	UINT8 kartspeed, kartweight, kartspeedrestat, kartweightrestat;
+	int32_t player;
+	dboolean notifyrestat;
+	uint8_t kartspeed, kartweight, kartspeedrestat, kartweightrestat;
 } restatmessage_t;
 void G_HandleRestatMessage(restatmessage_t *rm);
 
@@ -397,7 +397,7 @@ typedef enum
 
 extern playerbumptype_t playerbumpactive;
 
-extern boolean keyboardcontrolled;
+extern dboolean keyboardcontrolled;
 
 #ifdef __cplusplus
 } // extern "C"

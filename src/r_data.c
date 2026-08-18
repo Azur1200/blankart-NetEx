@@ -52,21 +52,21 @@ size_t numspritelumps, max_spritelumps;
 sprcache_t *spritecachedinfo = NULL;
 
 lighttable_t *colormaps = NULL;
-UINT8 *encoremap = NULL;
+uint8_t *encoremap = NULL;
 
 // for debugging/info purposes
 size_t flatmemory, spritememory, texturememory;
 
 // highcolor stuff
-INT16 color8to16[256]; // remap color index to highcolor rgb value
-INT16 *hicolormaps; // test a 32k colormap remaps high -> high
+int16_t color8to16[256]; // remap color index to highcolor rgb value
+int16_t *hicolormaps; // test a 32k colormap remaps high -> high
 
 // Blends two pixels together, using the equation
 // that matches the specified alpha style.
-UINT32 ASTBlendPixel(RGBA_t background, RGBA_t foreground, int style, UINT8 alpha)
+uint32_t ASTBlendPixel(RGBA_t background, RGBA_t foreground, int style, uint8_t alpha)
 {
 	RGBA_t output;
-	INT16 fullalpha = (alpha - (0xFF - foreground.s.alpha));
+	int16_t fullalpha = (alpha - (0xFF - foreground.s.alpha));
 	if (style == AST_TRANSLUCENT)
 	{
 		if (fullalpha <= 0)
@@ -76,7 +76,7 @@ UINT32 ASTBlendPixel(RGBA_t background, RGBA_t foreground, int style, UINT8 alph
 			// don't go too high
 			if (fullalpha >= 0xFF)
 				fullalpha = 0xFF;
-			alpha = (UINT8)fullalpha;
+			alpha = (uint8_t)fullalpha;
 
 			// if the background pixel is empty,
 			// match software and don't blend anything
@@ -90,7 +90,7 @@ UINT32 ASTBlendPixel(RGBA_t background, RGBA_t foreground, int style, UINT8 alph
 			}
 			else
 			{
-				UINT8 beta = (0xFF - alpha);
+				uint8_t beta = (0xFF - alpha);
 				output.s.red = ((background.s.red * beta) + (foreground.s.red * alpha)) / 0xFF;
 				output.s.green = ((background.s.green * beta) + (foreground.s.green * alpha)) / 0xFF;
 				output.s.blue = ((background.s.blue * beta) + (foreground.s.blue * alpha)) / 0xFF;
@@ -144,10 +144,10 @@ UINT32 ASTBlendPixel(RGBA_t background, RGBA_t foreground, int style, UINT8 alph
 	return 0;
 }
 
-INT32 ASTTextureBlendingThreshold[2] = {255/11, (10*255/11)};
+int32_t ASTTextureBlendingThreshold[2] = {255/11, (10*255/11)};
 
 // Blends a pixel for a texture patch.
-UINT32 ASTBlendTexturePixel(RGBA_t background, RGBA_t foreground, int style, UINT8 alpha)
+uint32_t ASTBlendTexturePixel(RGBA_t background, RGBA_t foreground, int style, uint8_t alpha)
 {
 	// Alpha style set to translucent?
 	if (style == AST_TRANSLUCENT)
@@ -170,7 +170,7 @@ UINT32 ASTBlendTexturePixel(RGBA_t background, RGBA_t foreground, int style, UIN
 
 // Blends two palette indexes for a texture patch, then
 // finds the nearest palette index from the blended output.
-UINT8 ASTBlendPaletteIndexes(UINT8 background, UINT8 foreground, int style, UINT8 alpha)
+uint8_t ASTBlendPaletteIndexes(uint8_t background, uint8_t foreground, int style, uint8_t alpha)
 {
 	// Alpha style set to translucent?
 	if (style == AST_TRANSLUCENT)
@@ -178,8 +178,8 @@ UINT8 ASTBlendPaletteIndexes(UINT8 background, UINT8 foreground, int style, UINT
 		// Is the alpha small enough for translucency?
 		if (alpha <= ASTTextureBlendingThreshold[1])
 		{
-			UINT8 *mytransmap;
-			INT32 trans;
+			uint8_t *mytransmap;
+			int32_t trans;
 
 			// Is the patch way too translucent? Don't blend then.
 			if (alpha < ASTTextureBlendingThreshold[0])
@@ -219,7 +219,7 @@ static size_t numcolormaplumps = 0;
 static inline lumpnum_t R_CheckNumForNameList(const char *name, lumplist_t *list, size_t listsize)
 {
 	size_t i;
-	UINT16 lump;
+	uint16_t lump;
 
 	for (i = listsize - 1; i < INT16_MAX; i--)
 	{
@@ -235,7 +235,7 @@ static inline lumpnum_t R_CheckNumForNameList(const char *name, lumplist_t *list
 static void R_InitExtraColormaps(void)
 {
 	lumpnum_t startnum, endnum;
-	UINT16 cfile, clump;
+	uint16_t cfile, clump;
 	static size_t maxcolormaplumps = 16;
 
 	for (cfile = clump = 0; cfile < numwadfiles; cfile++, clump = 0)
@@ -291,12 +291,12 @@ void R_InitColormaps(void)
 #endif
 }
 
-void R_ReInitColormaps(UINT16 num, void *newencoremap, size_t encoremapsize, boolean compat)
+void R_ReInitColormaps(uint16_t num, void *newencoremap, size_t encoremapsize, dboolean compat)
 {
 	char colormap[9] = "COLORMAP";
 	lumpnum_t lump;
 	const lumpnum_t basecolormaplump = W_GetNumForName(colormap);
-	boolean remap = false;
+	dboolean remap = false;
 	if (num > 0 && num <= 10000)
 		snprintf(colormap, 8, "CLM%04u", num-1);
 
@@ -345,7 +345,7 @@ void R_ReInitColormaps(UINT16 num, void *newencoremap, size_t encoremapsize, boo
 
 		if (compat)
 		{
-			UINT8 *copy = malloc(256);
+			uint8_t *copy = malloc(256);
 
 			if (copy == NULL)
 				I_Error("R_ReInitColormaps: Out of memory!\n");
@@ -388,7 +388,7 @@ void R_ClearColormaps(void)
 // R_CreateDefaultColormap()
 // NOTE: The result colormap is not added to the extra_colormaps chain. You must do that yourself!
 //
-extracolormap_t *R_CreateDefaultColormap(boolean lighttable)
+extracolormap_t *R_CreateDefaultColormap(dboolean lighttable)
 {
 	extracolormap_t *exc = Z_Calloc(sizeof (*exc), PU_LEVEL, NULL);
 	exc->fadestart = 0;
@@ -429,7 +429,7 @@ extracolormap_t *R_GetDefaultColormap(void)
 // R_CopyColormap()
 // NOTE: The result colormap is not added to the extra_colormaps chain. You must do that yourself!
 //
-extracolormap_t *R_CopyColormap(extracolormap_t *extra_colormap, boolean lighttable)
+extracolormap_t *R_CopyColormap(extracolormap_t *extra_colormap, dboolean lighttable)
 {
 	extracolormap_t *exc = Z_Calloc(sizeof (*exc), PU_LEVEL, NULL);
 
@@ -496,11 +496,11 @@ void R_AddColormapToList(extracolormap_t *extra_colormap)
 // R_CheckDefaultColormapByValues()
 //
 #ifdef EXTRACOLORMAPLUMPS
-boolean R_CheckDefaultColormapByValues(boolean checkrgba, boolean checkfadergba, boolean checkparams,
-	INT32 rgba, INT32 fadergba, UINT8 fadestart, UINT8 fadeend, UINT8 flags, lumpnum_t lump)
+dboolean R_CheckDefaultColormapByValues(dboolean checkrgba, dboolean checkfadergba, dboolean checkparams,
+	int32_t rgba, int32_t fadergba, uint8_t fadestart, uint8_t fadeend, uint8_t flags, lumpnum_t lump)
 #else
-boolean R_CheckDefaultColormapByValues(boolean checkrgba, boolean checkfadergba, boolean checkparams,
-	INT32 rgba, INT32 fadergba, UINT8 fadestart, UINT8 fadeend, UINT8 flags)
+dboolean R_CheckDefaultColormapByValues(dboolean checkrgba, dboolean checkfadergba, dboolean checkparams,
+	int32_t rgba, int32_t fadergba, uint8_t fadestart, uint8_t fadeend, uint8_t flags)
 #endif
 {
 	return (
@@ -518,7 +518,7 @@ boolean R_CheckDefaultColormapByValues(boolean checkrgba, boolean checkfadergba,
 		);
 }
 
-boolean R_CheckDefaultColormap(extracolormap_t *extra_colormap, boolean checkrgba, boolean checkfadergba, boolean checkparams)
+dboolean R_CheckDefaultColormap(extracolormap_t *extra_colormap, dboolean checkrgba, dboolean checkfadergba, dboolean checkparams)
 {
 	if (!extra_colormap)
 		return true;
@@ -530,7 +530,7 @@ boolean R_CheckDefaultColormap(extracolormap_t *extra_colormap, boolean checkrgb
 #endif
 }
 
-boolean R_CheckEqualColormaps(extracolormap_t *exc_a, extracolormap_t *exc_b, boolean checkrgba, boolean checkfadergba, boolean checkparams)
+dboolean R_CheckEqualColormaps(extracolormap_t *exc_a, extracolormap_t *exc_b, dboolean checkrgba, dboolean checkfadergba, dboolean checkparams)
 {
 	// Treat NULL as default colormap
 	// We need this because what if one exc is a default colormap, and the other is NULL? They're really both equal.
@@ -562,13 +562,13 @@ boolean R_CheckEqualColormaps(extracolormap_t *exc_a, extracolormap_t *exc_b, bo
 // NOTE: Returns NULL if no match is found
 //
 #ifdef EXTRACOLORMAPLUMPS
-extracolormap_t *R_GetColormapFromListByValues(INT32 rgba, INT32 fadergba, UINT8 fadestart, UINT8 fadeend, UINT8 flags, lumpnum_t lump)
+extracolormap_t *R_GetColormapFromListByValues(int32_t rgba, int32_t fadergba, uint8_t fadestart, uint8_t fadeend, uint8_t flags, lumpnum_t lump)
 #else
-extracolormap_t *R_GetColormapFromListByValues(INT32 rgba, INT32 fadergba, UINT8 fadestart, UINT8 fadeend, UINT8 flags)
+extracolormap_t *R_GetColormapFromListByValues(int32_t rgba, int32_t fadergba, uint8_t fadestart, uint8_t fadeend, uint8_t flags)
 #endif
 {
 	extracolormap_t *exc;
-	UINT32 dbg_i = 0;
+	uint32_t dbg_i = 0;
 
 	for (exc = extra_colormaps; exc; exc = exc->next)
 	{
@@ -652,12 +652,12 @@ static double deltas[256][3]; // for old fade colormaps
 
 static colorlookup_t lighttable_lut;
 
-static UINT8 LightTableNearest(UINT8 r, UINT8 g, UINT8 b)
+static uint8_t LightTableNearest(uint8_t r, uint8_t g, uint8_t b)
 {
 	return NearestColor(r, g, b);
 }
 
-static UINT8 LightTableNearest_LUT(UINT8 r, UINT8 g, UINT8 b)
+static uint8_t LightTableNearest_LUT(uint8_t r, uint8_t g, uint8_t b)
 {
 	return GetColorLUT(&lighttable_lut, r, g, b);
 }
@@ -669,13 +669,13 @@ lighttable_t *R_CreateLightTable(extracolormap_t *extra_colormap)
 	return extra_colormap->colormap;
 }
 
-void R_GenerateLightTable(extracolormap_t *extra_colormap, boolean uselookup)
+void R_GenerateLightTable(extracolormap_t *extra_colormap, dboolean uselookup)
 {
 	double cmaskr, cmaskg, cmaskb, cdestr, cdestg, cdestb, cdestbright;
 	double maskamt = 0, othermask = 0;
 	double fmaskamt = 0, fothermask = 0;
 
-	UINT8 cr = R_GetRgbaR(extra_colormap->rgba),
+	uint8_t cr = R_GetRgbaR(extra_colormap->rgba),
 	cg = R_GetRgbaG(extra_colormap->rgba),
 	cb = R_GetRgbaB(extra_colormap->rgba),
 	ca = R_GetRgbaA(extra_colormap->rgba),
@@ -684,7 +684,7 @@ void R_GenerateLightTable(extracolormap_t *extra_colormap, boolean uselookup)
 	cfb = R_GetRgbaB(extra_colormap->fadergba),
 	cfa = R_GetRgbaA(extra_colormap->fadergba);
 
-	UINT8 fadestart = extra_colormap->fadestart,
+	uint8_t fadestart = extra_colormap->fadestart,
 	fadedist = extra_colormap->fadeend - extra_colormap->fadestart;
 
 	size_t i;
@@ -726,7 +726,7 @@ void R_GenerateLightTable(extracolormap_t *extra_colormap, boolean uselookup)
 		int p;
 		lighttable_t *colormap_p;
 
-		UINT8 (*NearestColorFunc)(UINT8, UINT8, UINT8);
+		uint8_t (*NearestColorFunc)(uint8_t, uint8_t, uint8_t);
 
 		if (uselookup)
 		{
@@ -797,12 +797,12 @@ void R_GenerateLightTable(extracolormap_t *extra_colormap, boolean uselookup)
 		{
 			for (i = 0; i < 256; i++)
 			{
-				*colormap_p = NearestColorFunc((UINT8)M_RoundUp(map[i][0]),
-										   (UINT8)M_RoundUp(map[i][1]),
-										   (UINT8)M_RoundUp(map[i][2]));
+				*colormap_p = NearestColorFunc((uint8_t)M_RoundUp(map[i][0]),
+										   (uint8_t)M_RoundUp(map[i][1]),
+										   (uint8_t)M_RoundUp(map[i][2]));
 				colormap_p++;
 
-				if ((UINT32)p < fadestart)
+				if ((uint32_t)p < fadestart)
 					continue;
 
 				if (extra_colormap->flags & CMF_NEWFADE)
@@ -870,12 +870,12 @@ void R_GenerateLightTable(extracolormap_t *extra_colormap, boolean uselookup)
 extracolormap_t *R_CreateColormapFromLinedef(char *p1, char *p2, char *p3)
 {
 	// default values
-	UINT8 cr = 0, cg = 0, cb = 0, ca = 0, cfr = 0, cfg = 0, cfb = 0, cfa = 25;
-	UINT32 fadestart = 0, fadeend = 31;
-	UINT8 flags = 0;
-	INT32 rgba = 0, fadergba = 0x19000000;
+	uint8_t cr = 0, cg = 0, cb = 0, ca = 0, cfr = 0, cfg = 0, cfb = 0, cfa = 25;
+	uint32_t fadestart = 0, fadeend = 31;
+	uint8_t flags = 0;
+	int32_t rgba = 0, fadergba = 0x19000000;
 
-#define HEX2INT(x) (UINT32)(x >= '0' && x <= '9' ? x - '0' : x >= 'a' && x <= 'f' ? x - 'a' + 10 : x >= 'A' && x <= 'F' ? x - 'A' + 10 : 0)
+#define HEX2INT(x) (uint32_t)(x >= '0' && x <= '9' ? x - '0' : x >= 'a' && x <= 'f' ? x - 'a' + 10 : x >= 'A' && x <= 'F' ? x - 'A' + 10 : 0)
 #define ALPHA2INT(x) (x >= 'a' && x <= 'z' ? x - 'a' : x >= 'A' && x <= 'Z' ? x - 'A' : x >= '0' && x <= '9' ? 25 : 0)
 
 	// Get base colormap value
@@ -991,7 +991,7 @@ extracolormap_t *R_CreateColormapFromLinedef(char *p1, char *p2, char *p3)
 
 	if (encoremap)
 	{
-		UINT8 j = encoremap[NearestColor((UINT8)cr, (UINT8)cg, (UINT8)cb)];
+		uint8_t j = encoremap[NearestColor((uint8_t)cr, (uint8_t)cg, (uint8_t)cb)];
 		//CONS_Printf("R_CreateColormap: encoremap[%d] = %d\n", j, encoremap[j]);
 		cr = pLocalPalette[j].s.red;
 		cg = pLocalPalette[j].s.green;
@@ -999,7 +999,7 @@ extracolormap_t *R_CreateColormapFromLinedef(char *p1, char *p2, char *p3)
 
 		if (mapnamespace == MNS_SRB2KART)
 		{
-			j = encoremap[NearestColor((UINT8)cfr, (UINT8)cfg, (UINT8)cfb)];
+			j = encoremap[NearestColor((uint8_t)cfr, (uint8_t)cfg, (uint8_t)cfb)];
 			cfr = pLocalPalette[j].s.red;
 			cfg = pLocalPalette[j].s.green;
 			cfb = pLocalPalette[j].s.blue;
@@ -1014,7 +1014,7 @@ extracolormap_t *R_CreateColormapFromLinedef(char *p1, char *p2, char *p3)
 	return R_CreateColormap(rgba, fadergba, fadestart, fadeend, flags);
 }
 
-extracolormap_t *R_CreateColormap(INT32 rgba, INT32 fadergba, UINT8 fadestart, UINT8 fadeend, UINT8 flags)
+extracolormap_t *R_CreateColormap(int32_t rgba, int32_t fadergba, uint8_t fadestart, uint8_t fadeend, uint8_t flags)
 {
 	extracolormap_t *extra_colormap;
 
@@ -1040,8 +1040,8 @@ extracolormap_t *R_CreateColormap(INT32 rgba, INT32 fadergba, UINT8 fadestart, U
 
 	extra_colormap = Z_Calloc(sizeof(*extra_colormap), PU_LEVEL, NULL);
 
-	extra_colormap->fadestart = (UINT16)fadestart;
-	extra_colormap->fadeend = (UINT16)fadeend;
+	extra_colormap->fadestart = (uint16_t)fadestart;
+	extra_colormap->fadeend = (uint16_t)fadeend;
 	extra_colormap->flags = flags;
 
 	extra_colormap->rgba = rgba;
@@ -1067,12 +1067,12 @@ extracolormap_t *R_CreateColormap(INT32 rgba, INT32 fadergba, UINT8 fadestart, U
 // NOTE: The result colormap is not added to the extra_colormaps chain. You must do that yourself!
 //
 extracolormap_t *R_AddColormaps(extracolormap_t *exc_augend, extracolormap_t *exc_addend,
-	boolean subR, boolean subG, boolean subB, boolean subA,
-	boolean subFadeR, boolean subFadeG, boolean subFadeB, boolean subFadeA,
-	boolean subFadeStart, boolean subFadeEnd, boolean ignoreFlags,
-	boolean lighttable)
+	dboolean subR, dboolean subG, dboolean subB, dboolean subA,
+	dboolean subFadeR, dboolean subFadeG, dboolean subFadeB, dboolean subFadeA,
+	dboolean subFadeStart, dboolean subFadeEnd, dboolean ignoreFlags,
+	dboolean lighttable)
 {
-	INT16 red, green, blue, alpha;
+	int16_t red, green, blue, alpha;
 
 	// exc_augend is added (or subtracted) onto by exc_addend
 	// In Rennaisance times, the first number was considered the augend, the second number the addend
@@ -1170,7 +1170,7 @@ extracolormap_t *R_AddColormaps(extracolormap_t *exc_augend, extracolormap_t *ex
 
 // Thanks to quake2 source!
 // utils3/qdata/images.c
-UINT8 NearestPaletteColor(UINT8 r, UINT8 g, UINT8 b, RGBA_t *palette)
+uint8_t NearestPaletteColor(uint8_t r, uint8_t g, uint8_t b, RGBA_t *palette)
 {
 	int dr, dg, db;
 	int distortion, bestdistortion = 256 * 256 * 4, bestcolor = 0, i;
@@ -1188,14 +1188,14 @@ UINT8 NearestPaletteColor(UINT8 r, UINT8 g, UINT8 b, RGBA_t *palette)
 		if (distortion < bestdistortion)
 		{
 			if (!distortion)
-				return (UINT8)i;
+				return (uint8_t)i;
 
 			bestdistortion = distortion;
 			bestcolor = i;
 		}
 	}
 
-	return (UINT8)bestcolor;
+	return (uint8_t)bestcolor;
 }
 
 #ifdef EXTRACOLORMAPLUMPS
@@ -1227,7 +1227,7 @@ FUNCMATH static inline int makecol15(int r, int g, int b)
 
 static void R_Init8to16(void)
 {
-	UINT8 *palette;
+	uint8_t *palette;
 	int i;
 
 	palette = W_CacheLumpName("PLAYPAL",PU_CACHE);
@@ -1235,14 +1235,14 @@ static void R_Init8to16(void)
 	for (i = 0; i < 256; i++)
 	{
 		// PLAYPAL uses 8 bit values
-		color8to16[i] = (INT16)makecol15(palette[0], palette[1], palette[2]);
+		color8to16[i] = (int16_t)makecol15(palette[0], palette[1], palette[2]);
 		palette += 3;
 	}
 
 	// test a big colormap
 	hicolormaps = Z_Malloc(16384*sizeof(*hicolormaps), PU_STATIC, NULL);
 	for (i = 0; i < 16384; i++)
-		hicolormaps[i] = (INT16)(i<<1);
+		hicolormaps[i] = (int16_t)(i<<1);
 }
 
 //
@@ -1278,7 +1278,7 @@ static void R_PrecacheLevelTextures(void)
 	char *texturepresent;
 	anim_t *anim;
 	size_t j;
-	INT32 h;
+	int32_t h;
 	// no need to precache all software textures in 3D mode
 	// (note they are still used with the reference software view)
 	texturepresent = calloc(numtextures, sizeof (*texturepresent));

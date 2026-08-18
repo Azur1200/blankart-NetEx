@@ -51,27 +51,27 @@ typedef struct SDLJoyInfo_s
 	/// name of controller
 	//const char *name;
 	/// scale of axises
-	INT32 scale;
+	int32_t scale;
 
 	// Rumble Support
-	boolean hasrumble;
+	dboolean hasrumble;
 	// Mono LED Support
-	boolean hasmonoled;
+	dboolean hasmonoled;
 	// RGB LED Support
-	boolean hasrgbled;
+	dboolean hasrgbled;
 	// Player LED Support
-	boolean hasplayerled;
+	dboolean hasplayerled;
 
 	// Accelerometer Support
-	boolean hasaccelerometer;
+	dboolean hasaccelerometer;
 	// Gyroscope Support
-	boolean hasgyro;
+	dboolean hasgyro;
 
 	// you can pry my nintendo button layout out of my cold dead hands, SDL3
-	boolean flipbuttons;
+	dboolean flipbuttons;
 	// >swapping X and B
 	// ?????????????????????????????
-	boolean flipgc;
+	dboolean flipgc;
 } controllerinfo_t;
 
 /**	\brief SDL info about controllers
@@ -81,10 +81,10 @@ extern controllerinfo_t controllerInfo[MAXSPLITSCREENPLAYERS];
 void I_ShutdownControllerSystem(void);
 
 // So we can call this from i_video event loop
-void I_ShutdownController(UINT8 index);
+void I_ShutdownController(uint8_t index);
 
 // Cheat to get the device index for a game controller handle
-INT32 I_GetControllerID(SDL_Gamepad *dev);
+int32_t I_GetControllerID(SDL_Gamepad *dev);
 
 void I_UpdateControllerList(void);
 

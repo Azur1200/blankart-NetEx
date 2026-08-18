@@ -29,8 +29,8 @@ extern consvar_t cv_addons_option, cv_addons_folder, cv_addons_md5, cv_addons_sh
 
 */
 
-filestatus_t filesearch(char *filename, const char *startpath, UINT64 wantedhash,
-	boolean completepath, int maxsearchdepth);
+filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedhash,
+	dboolean completepath, int maxsearchdepth);
 
 #define menudepth 20
 
@@ -45,7 +45,7 @@ extern textinput_t menusearch;
 extern char **dirmenu;
 extern size_t sizedirmenu;
 extern size_t dir_on[menudepth];
-extern UINT8 refreshdirmenu;
+extern uint8_t refreshdirmenu;
 extern char *refreshdirname;
 
 typedef enum
@@ -95,9 +95,9 @@ typedef enum
 	REFRESHDIR_GAMEDATA = 64
 } refreshdir_enum;
 
-void closefilemenu(boolean validsize);
+void closefilemenu(dboolean validsize);
 void searchfilemenu(char *tempname);
-boolean preparefilemenu(boolean samedepth, boolean replayhut);
+dboolean preparefilemenu(dboolean samedepth, dboolean replayhut);
 
 #ifdef __cplusplus
 } // extern "C"

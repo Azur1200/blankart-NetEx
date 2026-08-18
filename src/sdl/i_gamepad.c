@@ -37,7 +37,7 @@
 
 // information on the Controller a player uses
 controllerinfo_t controllerInfo[MAXSPLITSCREENPLAYERS] = {};
-static INT32 numcontrollers = 0;
+static int32_t numcontrollers = 0;
 
 //
 // I_ControllerReset
@@ -65,9 +65,9 @@ static void I_ControllerReset(controllerinfo_t *controller)
 //
 // I_ShutdownController
 //
-void I_ShutdownController(UINT8 index)
+void I_ShutdownController(uint8_t index)
 {
-	INT32 i;
+	int32_t i;
 	event_t event;
 
 	event.device = index+1;
@@ -113,7 +113,7 @@ void I_ShutdownController(UINT8 index)
 
 void I_ShutdownControllerSystem(void)
 {
-	UINT8 i;
+	uint8_t i;
 
 	// Yes, the name is misleading: these send neutral events to
 	// clean up the unplugged joystick's input
@@ -143,7 +143,7 @@ void I_ShutdownControllerSystem(void)
 //
 // I_InitController
 //
-void I_InitController(UINT8 playernum)
+void I_InitController(uint8_t playernum)
 {
 	SDL_Gamepad *newcontroller = NULL;
 	SDL_JoystickID *controller_list = NULL;
@@ -154,13 +154,13 @@ void I_InitController(UINT8 playernum)
 
 	{
 		char dbpath[1024];
-		sprintf(dbpath, "%s" PATHSEP "gamecontrollerdb.txt", srb2path);
+		snprintf(dbpath, sizeof(dbpath), "%s" PATHSEP "gamecontrollerdb.txt", srb2path);
 		SDL_AddGamepadMappingsFromFile(dbpath);
 	}
 
 	{
 		char dbpath[1024];
-		sprintf(dbpath, "%s" PATHSEP "gamecontrollerdb_user.txt", srb2home);
+		snprintf(dbpath, sizeof(dbpath), "%s" PATHSEP "gamecontrollerdb_user.txt", srb2home);
 		SDL_AddGamepadMappingsFromFile(dbpath);
 	}
 
@@ -339,17 +339,17 @@ void I_UpdateControllerList(void)
 // I_GetControllerID
 // Cheat to get the device index for a game controller handle
 //
-INT32 I_GetControllerID(SDL_Gamepad *dev)
+int32_t I_GetControllerID(SDL_Gamepad *dev)
 {
 	if (dev)
 	{
-		return (INT32)SDL_GetGamepadID(dev);
+		return (int32_t)SDL_GetGamepadID(dev);
 	}
 
 	return -1;
 }
 
-INT32 I_GetControllerSlotfromID(INT32 id)
+int32_t I_GetControllerSlotfromID(int32_t id)
 {
 	if (id < 0)
 		return -1;
@@ -375,11 +375,11 @@ INT32 I_GetControllerSlotfromID(INT32 id)
 // I_GetControllerIDForPlayer
 // Cheat to get the device index for a specified player
 //
-INT32 I_GetControllerIDForPlayer(UINT8 pnum)
+int32_t I_GetControllerIDForPlayer(uint8_t pnum)
 {
 	if (controllerInfo[pnum].dev)
 	{
-		return (INT32)controllerInfo[pnum].id;
+		return (int32_t)controllerInfo[pnum].id;
 	}
 
 	return -1;
@@ -389,7 +389,7 @@ INT32 I_GetControllerIDForPlayer(UINT8 pnum)
 // I_NumControllers
 // Updates the number of connected controllers
 //
-INT32 I_NumControllers(void)
+int32_t I_NumControllers(void)
 {
 	return numcontrollers;
 }
@@ -398,7 +398,7 @@ INT32 I_NumControllers(void)
 // I_GetControllerName
 // joystick name is straight from the driver
 //
-const char *I_GetControllerName(INT32 joyid)
+const char *I_GetControllerName(int32_t joyid)
 {
 	if (SDL_WasInit(SDL_INIT_GAMEPAD) == SDL_INIT_GAMEPAD)
 	{
@@ -420,37 +420,37 @@ const char *I_GetControllerName(INT32 joyid)
 // Controller Rumble and RGB LED stuff
 //
 
-boolean I_ControllerSupportsRumble(INT32 playernum)
+dboolean I_ControllerSupportsRumble(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasrumble);
 }
 
-boolean I_ControllerSupportsIndicatorMono(INT32 playernum)
+dboolean I_ControllerSupportsIndicatorMono(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasmonoled);
 }
 
-boolean I_ControllerSupportsIndicatorColor(INT32 playernum)
+dboolean I_ControllerSupportsIndicatorColor(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasrgbled);
 }
 
-boolean I_ControllerSupportsIndicatorPlayer(INT32 playernum)
+dboolean I_ControllerSupportsIndicatorPlayer(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasplayerled);
 }
 
-boolean I_ControllerSupportsSensorAccelerometer(INT32 playernum)
+dboolean I_ControllerSupportsSensorAccelerometer(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasaccelerometer);
 }
 
-boolean I_ControllerSupportsSensorGyro(INT32 playernum)
+dboolean I_ControllerSupportsSensorGyro(int32_t playernum)
 {
 	return (controllerInfo[playernum].dev && controllerInfo[playernum].hasgyro);
 }
 
-void I_ControllerRumble(INT32 playernum, UINT16 low_strength, UINT16 high_strength, UINT32 duration)
+void I_ControllerRumble(int32_t playernum, uint16_t low_strength, uint16_t high_strength, uint32_t duration)
 {
 	SDL_Gamepad *controller = controllerInfo[playernum].dev;
 
@@ -462,7 +462,7 @@ void I_ControllerRumble(INT32 playernum, UINT16 low_strength, UINT16 high_streng
 	SDL_RumbleGamepad(controller, low_strength, high_strength, duration);
 }
 
-void I_SetControllerIndicatorColor(INT32 playernum, UINT8 red, UINT8 green, UINT8 blue)
+void I_SetControllerIndicatorColor(int32_t playernum, uint8_t red, uint8_t green, uint8_t blue)
 {
 	SDL_Gamepad *controller = controllerInfo[playernum].dev;
 
@@ -474,7 +474,7 @@ void I_SetControllerIndicatorColor(INT32 playernum, UINT8 red, UINT8 green, UINT
 	SDL_SetGamepadLED(controller, red, green, blue);
 }
 
-void I_SetControllerIndicatorMonochrome(INT32 playernum, UINT8 brightness)
+void I_SetControllerIndicatorMonochrome(int32_t playernum, uint8_t brightness)
 {
 	SDL_Gamepad *controller = controllerInfo[playernum].dev;
 
@@ -486,7 +486,7 @@ void I_SetControllerIndicatorMonochrome(INT32 playernum, UINT8 brightness)
 	SDL_SetGamepadLED(controller, brightness, 0, 0);
 }
 
-void I_SetControllerPlayerNumber(INT32 playernum, INT32 number)
+void I_SetControllerPlayerNumber(int32_t playernum, int32_t number)
 {
 	SDL_Gamepad *controller = controllerInfo[playernum].dev;
 

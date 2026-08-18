@@ -21,14 +21,14 @@ extern "C" {
 #endif
 
 extern tic_t leveltime;
-extern boolean thinkersCompleted;
+extern dboolean thinkersCompleted;
 
 // Called by G_Ticker. Carries out all thinking of enemies and players.
 void Command_Numthinkers_f(void);
 void Command_CountMobjs_f(void);
 
 void P_RunChaseCameras(void);
-void P_Ticker(boolean run);
+void P_Ticker(dboolean run);
 void P_DoTeamscrambling(void);
 void P_RemoveThinkerDelayed(thinker_t *thinker); //killed
 
@@ -48,10 +48,10 @@ mobj_t *P_SetTarget2(mobj_t **mo, mobj_t *target
 const char *P_MobjTypeName(const mobj_t *mobj);
 #endif
 
-extern UINT32 thinker_era;
+extern uint32_t thinker_era;
 
 // Negate the value for tics
-INT32 P_AltFlip(INT32 value, tic_t tics);
+int32_t P_AltFlip(int32_t value, tic_t tics);
 #define P_RandomFlip(value) P_AltFlip(value, 1)
 
 #ifdef __cplusplus

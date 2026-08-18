@@ -23,7 +23,7 @@
 
 static int tag_iterator(lua_State *L)
 {
-	INT32 tag = lua_isnil(L, 2) ? -1 : lua_tonumber(L, 2);
+	int32_t tag = lua_isnil(L, 2) ? -1 : lua_tonumber(L, 2);
 	do
 	{
 		if (++tag >= MAXTAGS)
@@ -44,7 +44,7 @@ enum {
 #undef UPVALUE
 };
 
-static INT32 next_element(lua_State *L, const mtag_t tag, const size_t p)
+static int32_t next_element(lua_State *L, const mtag_t tag, const size_t p)
 {
 	taggroup_t ** garray = lua_touserdata(L, up_garray);
 	const size_t * max_elements = lua_touserdata(L, up_max_elements);
@@ -60,7 +60,7 @@ static void push_element(lua_State *L, void *element)
 	}
 }
 
-static void push_next_element(lua_State *L, const INT32 element)
+static void push_next_element(lua_State *L, const int32_t element)
 {
 	char * element_array = *(char **)lua_touserdata(L, up_element_array);
 	const size_t sizeof_element = lua_tonumber(L, up_sizeof_element);
@@ -132,7 +132,7 @@ static int lib_getTaggroupElement(lua_State *L)
 {
 	const size_t p = luaL_checknumber(L, 2) - 1;
 	const mtag_t tag = *(mtag_t *)lua_touserdata(L, 1);
-	const INT32 element = next_element(L, tag, p);
+	const int32_t element = next_element(L, tag, p);
 
 	if (element == -1)
 		return 0;
@@ -169,14 +169,14 @@ static int has_valid_field(lua_State *L)
 	return equal;
 }
 
-static taglist_t * valid_taglist(lua_State *L, int idx, boolean getting)
+static taglist_t * valid_taglist(lua_State *L, int idx, dboolean getting)
 {
 	taglist_t *list = *(taglist_t **)lua_touserdata(L, idx);
 
 	if (list == NULL)
 	{
 		if (getting && has_valid_field(L))
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 		else
 			LUA_ErrInvalid(L, "taglist");/* doesn't actually return */
 		return NULL;
@@ -223,7 +223,7 @@ static int taglist_get(lua_State *L)
 	}
 	else if (has_valid_field(L))
 	{
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	}
 	else
@@ -246,7 +246,7 @@ static int taglist_equal(lua_State *L)
 {
 	const taglist_t *lhs = check_taglist(L, 1);
 	const taglist_t *rhs = check_taglist(L, 2);
-	lua_pushboolean(L, Tag_Compare(lhs, rhs));
+	lua_pushdboolean(L, Tag_Compare(lhs, rhs));
 	return 1;
 }
 
@@ -280,7 +280,7 @@ static int taglist_find(lua_State *L)
 {
 	const taglist_t *list = check_taglist(L, 1);
 	const mtag_t tag = luaL_checknumber(L, 2);
-	lua_pushboolean(L, Tag_Find(list, tag));
+	lua_pushdboolean(L, Tag_Find(list, tag));
 	return 1;
 }
 
@@ -288,7 +288,7 @@ static int taglist_shares(lua_State *L)
 {
 	const taglist_t *lhs = check_taglist(L, 1);
 	const taglist_t *rhs = check_taglist(L, 2);
-	lua_pushboolean(L, Tag_Share(lhs, rhs));
+	lua_pushdboolean(L, Tag_Share(lhs, rhs));
 	return 1;
 }
 

@@ -107,7 +107,7 @@ void K_StatRound(void)
 void K_EraseStats(void)
 {
 	// The only field we want to remember
-	boolean vanilla = kartstats.vanilla;
+	dboolean vanilla = kartstats.vanilla;
 
 	Z_Free(kartstats.copy);
 
@@ -144,7 +144,7 @@ static void K_ReadStatsCustom(savebuffer_t *save)
 	//kartstats.somenewfield = READUINT32(save->p);
 }
 
-void K_ReadStats(savebuffer_t *save, boolean vanilla)
+void K_ReadStats(savebuffer_t *save, dboolean vanilla)
 {
 	// Basically, free old kartstats.copy if needed and memset kartstats with zeros
 	K_EraseStats();
@@ -159,7 +159,7 @@ void K_ReadStats(savebuffer_t *save, boolean vanilla)
 		return;
 
 	// Save where block of custom stats starts
-	UINT8 *customblockstart = save->p;
+	uint8_t *customblockstart = save->p;
 
 	K_ReadStatsCustom(save);
 
@@ -200,7 +200,7 @@ static void K_WriteStatsCustom(savebuffer_t *save)
 	//WRITEUINT32(save->p, kartstats.somenewfield);
 }
 
-void K_WriteStats(savebuffer_t *save, boolean vanilla)
+void K_WriteStats(savebuffer_t *save, dboolean vanilla)
 {
 	WRITEUINT32(save->p, kartstats.totalplaytime);
 	WRITEUINT32(save->p, kartstats.matchesplayed);
@@ -210,13 +210,13 @@ void K_WriteStats(savebuffer_t *save, boolean vanilla)
 		return;
 
 	// Now need to be careful... We save start of custom stats block
-	UINT8 *customblockstart = save->p;
+	uint8_t *customblockstart = save->p;
 
 	// Write everything we know how to write
 	K_WriteStatsCustom(save);
 
 	// Calculate size of data that we wrote
-	UINT32 size = (UINT32)(save->p - customblockstart);
+	uint32_t size = (uint32_t)(save->p - customblockstart);
 
 	// Now, if we wrote less data than save originally had, that means our copy that we kept in K_ReadStats
 	// has stats from newer version that we need to append

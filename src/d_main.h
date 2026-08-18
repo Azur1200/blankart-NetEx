@@ -52,13 +52,13 @@ typedef enum
 } mainwad_t;
 
 // make sure not to write back the config until it's been correctly loaded
-extern boolean gameconfig_loaded;
+extern dboolean gameconfig_loaded;
 extern tic_t rendergametic;
 
-extern boolean loaded_config;
+extern dboolean loaded_config;
 
 extern char srb2home[256]; //Alam: My Home
-extern boolean usehome; //Alam: which path?
+extern dboolean usehome; //Alam: which path?
 extern const char *pandf; //Alam: how to path?
 extern char srb2path[256]; //Alam: SRB2's Home
 
@@ -70,7 +70,7 @@ extern uint8_t	g_secret_key[MAXSPLITSCREENPLAYERS][PRIVKEYLENGTH];
 // the infinite loop of D_SRB2Loop() called from win_main for windows version
 void D_SRB2Loop(void) FUNCNORETURN;
 
-boolean D_RenderLevel(void);
+dboolean D_RenderLevel(void);
 
 typedef enum
 {
@@ -80,7 +80,7 @@ typedef enum
 	WIPELOOP_TITLEBLACK,
 } wipelooptype_t;
 
-void D_WipeLoop(wipelooptype_t type, UINT8 wipetype, boolean drawMenu);
+void D_WipeLoop(wipelooptype_t type, uint8_t wipetype, dboolean drawMenu);
 
 //
 // D_SRB2Main()

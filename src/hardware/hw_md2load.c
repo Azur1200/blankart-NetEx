@@ -231,7 +231,7 @@ typedef struct
 } md2frame_t;
 
 // Load the model
-model_t *MD2_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, boolean useFloat)
+model_t *MD2_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, dboolean useFloat)
 {
 	(void)bufsize;
 	model_t *retModel = NULL;
@@ -372,7 +372,7 @@ model_t *MD2_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, bo
 					*ptr++ = 'z';
 					*ptr++ = '\0';
 
-					sprintf(openfilename, "%s/%s", "textures", normalMapName);
+					snprintf(openfilename, sizeof(openfilename), "%s/%s", "textures", normalMapName);
 					// Convert backslashes to forward slashes
 					for (int k = 0; k < 1024; k++)
 					{

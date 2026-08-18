@@ -14,6 +14,7 @@
 #ifndef __S_SOUND__
 #define __S_SOUND__
 
+#include "doomtype.h"
 #include "i_sound.h" // musictype_t
 #include "sounds.h"
 #include "m_fixed.h"
@@ -83,11 +84,15 @@ struct channel_t
 	const void *origin;
 
 	// initial volume of sound, which is applied after distance and direction
-	INT32 volume;
+	int32_t volume;
 
 	// handle of the sound being played
-	INT32 handle;
-
+#ifdef DUALSNDBUFFER
+	int32_t handleL;
+	int32_t handleR;
+#else
+	int32_t handle;
+#endif
 	// length sound has been playing
 	float duration;
 	float endtime;
@@ -100,8 +105,8 @@ struct channel_t
 struct caption_t {
 	channel_t *c;
 	sfxinfo_t *s;
-	UINT16 t;
-	UINT8 b;
+	uint16_t t;
+	uint8_t b;
 };
 
 #define NUMCAPTIONS 8
@@ -109,7 +114,7 @@ struct caption_t {
 #define CAPTIONFADETICS 20
 
 extern caption_t closedcaptions[NUMCAPTIONS];
-void S_StartCaption(sfxenum_t sfx_id, INT32 cnum, UINT16 lifespan);
+void S_StartCaption(sfxenum_t sfx_id, int32_t cnum, uint16_t lifespan);
 void S_ResetCaptions(void);
 
 // register sound vars and commands at game startup
@@ -119,7 +124,7 @@ void S_RegisterSoundStuff(void);
 // Initializes sound stuff, including volume
 // Sets channels, SFX, allocates channel buffer, sets S_sfx lookup.
 //
-void S_InitSfxChannels(INT32 sfxVolume);
+void S_InitSfxChannels(int32_t sfxVolume);
 
 //
 // Per level startup code.
@@ -127,7 +132,7 @@ void S_InitSfxChannels(INT32 sfxVolume);
 //
 void S_StopSounds(void);
 void S_ClearSfx(void);
-void S_InitLevelMusic(boolean fromnetsave);
+void S_InitLevelMusic(dboolean fromnetsave);
 
 //
 // Basically a W_GetNumForName that adds "ds" at the beginning of the string. Returns a lumpnum.
@@ -138,7 +143,7 @@ lumpnum_t S_GetSfxLumpNum(sfxinfo_t *sfx);
 // Sound Status
 //
 
-boolean S_SoundDisabled(void);
+dboolean S_SoundDisabled(void);
 
 //
 // Start sound for thing at <origin> using <sound_id> from sounds.h
@@ -146,7 +151,7 @@ boolean S_SoundDisabled(void);
 void S_StartSound(const void *origin, sfxenum_t sound_id);
 
 // Will start a sound at a given volume.
-void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, INT32 volume, efx_t *efx);
+void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, int32_t volume, efx_t *efx);
 #define S_StartSoundAtVolume(origin, sound_id, volume) S_StartSoundAtVolumeEx(origin, sound_id, volume, NULL)
 
 // Stop sound for thing at <origin>
@@ -156,17 +161,17 @@ void S_StopSound(void *origin);
 // Music Status
 //
 
-boolean S_DigMusicDisabled(void);
-boolean S_MusicDisabled(void);
-boolean S_MusicPlaying(void);
-boolean S_MusicPaused(void);
-boolean S_MusicNotInFocus(void);
+dboolean S_DigMusicDisabled(void);
+dboolean S_MusicDisabled(void);
+dboolean S_MusicPlaying(void);
+dboolean S_MusicPaused(void);
+dboolean S_MusicNotInFocus(void);
 musictype_t S_MusicType(void);
 const char *S_MusicTypeName(musictype_t mustype);
 const char *S_MusicName(void);
 
-boolean S_MusicExists(const char *mname);
-boolean S_MusicInfo(char *mname, UINT16 *mflags, boolean *looping);
+dboolean S_MusicExists(const char *mname);
+dboolean S_MusicInfo(char *mname, uint16_t *mflags, dboolean *looping);
 
 
 //
@@ -174,7 +179,7 @@ boolean S_MusicInfo(char *mname, UINT16 *mflags, boolean *looping);
 //
 
 // Set Speed of Music
-boolean S_SpeedMusic(float speed);
+dboolean S_SpeedMusic(float speed);
 
 #define MAXDEFTRACKS 3
 
@@ -182,28 +187,28 @@ boolean S_SpeedMusic(float speed);
 struct musicdef_t
 {
 	char name[MAXDEFTRACKS][7];
-	UINT32 hash[MAXDEFTRACKS];
-	UINT8 numtracks;
+	uint32_t hash[MAXDEFTRACKS];
+	uint8_t numtracks;
 	char *title;
 	char *author;
 	char *source;
 	char *composers;
 	char *usage;
 	int volume;
-	boolean contentidunsafe;
-	boolean legacy;
+	dboolean contentidunsafe;
+	dboolean legacy;
 	musicdef_t *next;
 };
 
 extern struct cursongcredit
 {
 	char *text;
-	UINT16 anim;
-	UINT8 trans;
+	uint16_t anim;
+	uint8_t trans;
 	fixed_t x;
 	fixed_t old_x;
 	fixed_t y;
-	INT32 snapflags;
+	int32_t snapflags;
 } cursongcredit;
 
 extern char *g_realsongcredit;
@@ -211,38 +216,38 @@ extern char *g_realsongcredit;
 extern musicdef_t soundtestsfx;
 extern musicdef_t *musicdefstart;
 extern musicdef_t **soundtestdefs;
-extern INT32 numsoundtestdefs;
-extern UINT8 soundtestpage;
+extern int32_t numsoundtestdefs;
+extern uint8_t soundtestpage;
 extern int musicdef_volume;
 
-void S_LoadMusicDefs(UINT16 wadnum);
+void S_LoadMusicDefs(uint16_t wadnum);
 void S_InitMusicDefs(void);
-musicdef_t *S_FindMusicDef(const char *name, UINT8 *i);
+musicdef_t *S_FindMusicDef(const char *name, uint8_t *i);
 void S_LoadMusicCredit(void);
 void S_UnloadMusicCredit(void);
-void S_ShowMusicCredit(fixed_t yoffset, UINT16 animtime, INT32 snapflags);
-void S_ChangeMusicCreditSettings(INT32 yoffset, INT32 snapflags);
+void S_ShowMusicCredit(fixed_t yoffset, uint16_t animtime, int32_t snapflags);
+void S_ChangeMusicCreditSettings(int32_t yoffset, int32_t snapflags);
 void S_StopMusicCredit(void);
-boolean S_PrepareSoundTest(void);
+dboolean S_PrepareSoundTest(void);
 
 //
 // Music Seeking
 //
 
 // Get Length of Music
-UINT32 S_GetMusicLength(void);
+uint32_t S_GetMusicLength(void);
 
 // Set LoopPoint of Music
-boolean S_SetMusicLoopPoint(UINT32 looppoint);
+dboolean S_SetMusicLoopPoint(uint32_t looppoint);
 
 // Get LoopPoint of Music
-UINT32 S_GetMusicLoopPoint(void);
+uint32_t S_GetMusicLoopPoint(void);
 
 // Set Position of Music
-boolean S_SetMusicPosition(UINT32 position);
+dboolean S_SetMusicPosition(uint32_t position);
 
 // Get Position of Music
-UINT32 S_GetMusicPosition(void);
+uint32_t S_GetMusicPosition(void);
 
 //
 // Music Stacking (Jingles)
@@ -251,27 +256,27 @@ UINT32 S_GetMusicPosition(void);
 struct musicstack_t
 {
 	char musname[7];
-	UINT16 musflags;
-	boolean looping;
-	UINT32 position;
+	uint16_t musflags;
+	dboolean looping;
+	uint32_t position;
 	tic_t tic;
-	UINT16 status;
+	uint16_t status;
 	lumpnum_t mlumpnum;
-	boolean noposition; // force music stack resuming from zero (like music_stack_noposition)
+	dboolean noposition; // force music stack resuming from zero (like music_stack_noposition)
 
     musicstack_t *prev;
     musicstack_t *next;
 };
 
 extern char music_stack_nextmusname[7];
-extern boolean music_stack_noposition;
-extern UINT32 music_stack_fadeout;
-extern UINT32 music_stack_fadein;
+extern dboolean music_stack_noposition;
+extern uint32_t music_stack_fadeout;
+extern uint32_t music_stack_fadein;
 
 void S_SetStackAdjustmentStart(void);
 void S_AdjustMusicStackTics(void);
-void S_RetainMusic(const char *mname, UINT16 mflags, boolean looping, UINT32 position, UINT16 status);
-boolean S_RecallMusic(UINT16 status, boolean fromfirst);
+void S_RetainMusic(const char *mname, uint16_t mflags, dboolean looping, uint32_t position, uint16_t status);
+dboolean S_RecallMusic(uint16_t status, dboolean fromfirst);
 
 //
 // Music Playback
@@ -280,11 +285,11 @@ boolean S_RecallMusic(UINT16 status, boolean fromfirst);
 /* this is for the sake of the hook */
 struct MusicChange {
 	char    * newname;
-	UINT16  * mflags;
-	boolean * looping;
-	UINT32  * position;
-	UINT32  * prefadems;
-	UINT32  * fadeinms;
+	uint16_t  * mflags;
+	dboolean * looping;
+	uint32_t  * position;
+	uint32_t  * prefadems;
+	uint32_t  * fadeinms;
 };
 
 enum
@@ -296,7 +301,7 @@ enum
 // note: music flags 12 bits for tracknum (gme, other formats with more than one track)
 //       13-15 aren't used yet
 //       and the last bit we ignore (internal game flag for resetting music on reload)
-void S_ChangeMusicEx(const char *mmusic, UINT16 mflags, boolean looping, UINT32 position, UINT32 prefadems, UINT32 fadeinms);
+void S_ChangeMusicEx(const char *mmusic, uint16_t mflags, dboolean looping, uint32_t position, uint32_t prefadems, uint32_t fadeinms);
 #define S_ChangeMusicInternal(a,b) S_ChangeMusicEx(a,0,b,0,0,0)
 #define S_ChangeMusic(a,b,c) S_ChangeMusicEx(a,b,c,0,0,0)
 
@@ -325,12 +330,12 @@ void S_DisableSound(void);
 // Music Fading
 //
 
-void S_SetInternalMusicVolume(INT32 volume);
+void S_SetInternalMusicVolume(int32_t volume);
 void S_StopFadingMusic(void);
-boolean S_FadeMusicFromVolume(UINT8 target_volume, INT16 source_volume, UINT32 ms);
+dboolean S_FadeMusicFromVolume(uint8_t target_volume, int16_t source_volume, uint32_t ms);
 #define S_FadeMusic(a, b) S_FadeMusicFromVolume(a, -1, b)
 #define S_FadeInChangeMusic(a,b,c,d) S_ChangeMusicEx(a,b,c,0,0,d)
-boolean S_FadeOutStopMusic(UINT32 ms);
+dboolean S_FadeOutStopMusic(uint32_t ms);
 
 //
 // Updates music & sounds
@@ -340,16 +345,16 @@ void S_UpdateClosedCaptions(void);
 
 FUNCMATH fixed_t S_CalculateSoundDistance(fixed_t px1, fixed_t py1, fixed_t pz1, fixed_t px2, fixed_t py2, fixed_t pz2);
 
-INT32 S_GetSoundVolume(sfxinfo_t *sfx, INT32 volume);
+int32_t S_GetSoundVolume(sfxinfo_t *sfx, int32_t volume);
 
-void S_SetSfxVolume(INT32 volume);
-void S_SetMusicVolume(INT32 digvolume);
+void S_SetSfxVolume(int32_t volume);
+void S_SetMusicVolume(int32_t digvolume);
 #define S_SetDigMusicVolume S_SetMusicVolume
 #define S_InitMusicVolume() S_SetMusicVolume(-1)
 
-INT32 S_OriginPlaying(void *origin);
-INT32 S_IdPlaying(sfxenum_t id);
-INT32 S_SoundPlaying(void *origin, sfxenum_t id);
+int32_t S_OriginPlaying(void *origin);
+int32_t S_IdPlaying(sfxenum_t id);
+int32_t S_SoundPlaying(void *origin, sfxenum_t id);
 
 void S_StartSoundName(void *mo, const  char *soundname);
 

@@ -45,30 +45,30 @@
 //  new column_ts generated.
 //
 
-INT32 numtextures = 0; // total number of textures found,
+int32_t numtextures = 0; // total number of textures found,
 // size of following tables
 
 texture_t **textures = NULL;
-UINT32 **texturecolumnofs; // column offset lookup table for each texture
-UINT8 **texturecache; // graphics data for each generated full-size texture
-UINT8 **texturebrightmapcache; // graphics data for brightmap converted for use with a specific texture
+uint32_t **texturecolumnofs; // column offset lookup table for each texture
+uint8_t **texturecache; // graphics data for each generated full-size texture
+uint8_t **texturebrightmapcache; // graphics data for brightmap converted for use with a specific texture
 
-INT32 *texturewidth = NULL;
+int32_t *texturewidth = NULL;
 fixed_t *textureheight = NULL; // needed for texture pegging
 
-INT32 *texturetranslation = NULL;
-INT32 *texturebrightmaps = NULL;
+int32_t *texturetranslation = NULL;
+int32_t *texturebrightmaps = NULL;
 
-INT32 g_texturenum_dbgline;
+int32_t g_texturenum_dbgline;
 
 // Painfully simple texture id cacheing to make maps load faster. :3
 static struct {
 	char name[9];
-	UINT32 hash;
-	INT32 id;
-	UINT8 type;
+	uint32_t hash;
+	int32_t id;
+	uint8_t type;
 } *tidcache = NULL;
-static INT32 tidcachelen = 0;
+static int32_t tidcachelen = 0;
 
 //
 // MAPTEXTURE_T CACHING
@@ -84,12 +84,12 @@ static INT32 tidcachelen = 0;
 // R_DrawColumnInCache
 // Clip and draw a column from a patch into a cached post.
 //
-static inline void R_DrawColumnInCache(column_t *patch, UINT8 *cache, texpatch_t *originPatch, INT32 cacheheight, INT32 patchheight)
+static inline void R_DrawColumnInCache(column_t *patch, uint8_t *cache, texpatch_t *originPatch, int32_t cacheheight, int32_t patchheight)
 {
-	INT32 count, position;
-	UINT8 *source;
-	INT32 topdelta, prevdelta = -1;
-	INT32 originy = originPatch->originy;
+	int32_t count, position;
+	uint8_t *source;
+	int32_t topdelta, prevdelta = -1;
+	int32_t originy = originPatch->originy;
 
 	(void)patchheight; // This parameter is unused
 
@@ -99,7 +99,7 @@ static inline void R_DrawColumnInCache(column_t *patch, UINT8 *cache, texpatch_t
 		if (topdelta <= prevdelta)
 			topdelta += prevdelta;
 		prevdelta = topdelta;
-		source = (UINT8 *)patch + 3;
+		source = (uint8_t *)patch + 3;
 		count = patch->length;
 		position = originy + topdelta;
 
@@ -116,7 +116,7 @@ static inline void R_DrawColumnInCache(column_t *patch, UINT8 *cache, texpatch_t
 		if (count > 0)
 			memcpy(cache + position, source, count);
 
-		patch = (column_t *)((UINT8 *)patch + patch->length + 4);
+		patch = (column_t *)((uint8_t *)patch + patch->length + 4);
 	}
 }
 
@@ -124,12 +124,12 @@ static inline void R_DrawColumnInCache(column_t *patch, UINT8 *cache, texpatch_t
 // R_DrawFlippedColumnInCache
 // Similar to R_DrawColumnInCache; it draws the column inverted, however.
 //
-static inline void R_DrawFlippedColumnInCache(column_t *patch, UINT8 *cache, texpatch_t *originPatch, INT32 cacheheight, INT32 patchheight)
+static inline void R_DrawFlippedColumnInCache(column_t *patch, uint8_t *cache, texpatch_t *originPatch, int32_t cacheheight, int32_t patchheight)
 {
-	INT32 count, position;
-	UINT8 *source, *dest;
-	INT32 topdelta, prevdelta = -1;
-	INT32 originy = originPatch->originy;
+	int32_t count, position;
+	uint8_t *source, *dest;
+	int32_t topdelta, prevdelta = -1;
+	int32_t originy = originPatch->originy;
 
 	while (patch->topdelta != 0xff)
 	{
@@ -138,7 +138,7 @@ static inline void R_DrawFlippedColumnInCache(column_t *patch, UINT8 *cache, tex
 			topdelta += prevdelta;
 		prevdelta = topdelta;
 		topdelta = patchheight-patch->length-topdelta;
-		source = (UINT8 *)patch + 2 + patch->length; // patch + 3 + (patch->length-1)
+		source = (uint8_t *)patch + 2 + patch->length; // patch + 3 + (patch->length-1)
 		count = patch->length;
 		position = originy + topdelta;
 
@@ -159,7 +159,7 @@ static inline void R_DrawFlippedColumnInCache(column_t *patch, UINT8 *cache, tex
 				*dest++ = *source;
 		}
 
-		patch = (column_t *)((UINT8 *)patch + patch->length + 4);
+		patch = (column_t *)((uint8_t *)patch + patch->length + 4);
 	}
 }
 
@@ -167,12 +167,12 @@ static inline void R_DrawFlippedColumnInCache(column_t *patch, UINT8 *cache, tex
 // R_DrawBlendColumnInCache
 // Draws a translucent column into the cache, applying a half-cooked equation to get a proper translucency value (Needs code in R_GenerateTexture()).
 //
-static inline void R_DrawBlendColumnInCache(column_t *patch, UINT8 *cache, texpatch_t *originPatch, INT32 cacheheight, INT32 patchheight)
+static inline void R_DrawBlendColumnInCache(column_t *patch, uint8_t *cache, texpatch_t *originPatch, int32_t cacheheight, int32_t patchheight)
 {
-	INT32 count, position;
-	UINT8 *source, *dest;
-	INT32 topdelta, prevdelta = -1;
-	INT32 originy = originPatch->originy;
+	int32_t count, position;
+	uint8_t *source, *dest;
+	int32_t topdelta, prevdelta = -1;
+	int32_t originy = originPatch->originy;
 
 	(void)patchheight; // This parameter is unused
 
@@ -182,7 +182,7 @@ static inline void R_DrawBlendColumnInCache(column_t *patch, UINT8 *cache, texpa
 		if (topdelta <= prevdelta)
 			topdelta += prevdelta;
 		prevdelta = topdelta;
-		source = (UINT8 *)patch + 3;
+		source = (uint8_t *)patch + 3;
 		count = patch->length;
 		position = originy + topdelta;
 
@@ -204,7 +204,7 @@ static inline void R_DrawBlendColumnInCache(column_t *patch, UINT8 *cache, texpa
 					*dest = ASTBlendPaletteIndexes(*dest, *source, originPatch->style, originPatch->alpha);
 		}
 
-		patch = (column_t *)((UINT8 *)patch + patch->length + 4);
+		patch = (column_t *)((uint8_t *)patch + patch->length + 4);
 	}
 }
 
@@ -212,12 +212,12 @@ static inline void R_DrawBlendColumnInCache(column_t *patch, UINT8 *cache, texpa
 // R_DrawBlendFlippedColumnInCache
 // Similar to the one above except that the column is inverted.
 //
-static inline void R_DrawBlendFlippedColumnInCache(column_t *patch, UINT8 *cache, texpatch_t *originPatch, INT32 cacheheight, INT32 patchheight)
+static inline void R_DrawBlendFlippedColumnInCache(column_t *patch, uint8_t *cache, texpatch_t *originPatch, int32_t cacheheight, int32_t patchheight)
 {
-	INT32 count, position;
-	UINT8 *source, *dest;
-	INT32 topdelta, prevdelta = -1;
-	INT32 originy = originPatch->originy;
+	int32_t count, position;
+	uint8_t *source, *dest;
+	int32_t topdelta, prevdelta = -1;
+	int32_t originy = originPatch->originy;
 
 	while (patch->topdelta != 0xff)
 	{
@@ -226,7 +226,7 @@ static inline void R_DrawBlendFlippedColumnInCache(column_t *patch, UINT8 *cache
 			topdelta += prevdelta;
 		prevdelta = topdelta;
 		topdelta = patchheight-patch->length-topdelta;
-		source = (UINT8 *)patch + 2 + patch->length; // patch + 3 + (patch->length-1)
+		source = (uint8_t *)patch + 2 + patch->length; // patch + 3 + (patch->length-1)
 		count = patch->length;
 		position = originy + topdelta;
 
@@ -248,23 +248,23 @@ static inline void R_DrawBlendFlippedColumnInCache(column_t *patch, UINT8 *cache
 					*dest = ASTBlendPaletteIndexes(*dest, *source, originPatch->style, originPatch->alpha);
 		}
 
-		patch = (column_t *)((UINT8 *)patch + patch->length + 4);
+		patch = (column_t *)((uint8_t *)patch + patch->length + 4);
 	}
 }
 
-static UINT8 *R_AllocateTextureBlock(size_t blocksize, UINT8 **user)
+static uint8_t *R_AllocateTextureBlock(size_t blocksize, uint8_t **user)
 {
 	texturememory += blocksize;
 
 	return Z_Malloc(blocksize, PU_LEVEL, user);
 }
 
-static UINT8 *R_AllocateDummyTextureBlock(size_t width, UINT8 **user)
+static uint8_t *R_AllocateDummyTextureBlock(size_t width, uint8_t **user)
 {
 	// Allocate dummy data. Keep 4-bytes aligned.
 	// Column offsets will be initialized to 0, which points to the 0xff byte (empty column flag).
 	size_t blocksize = 4 + (width * 4);
-	UINT8 *block = R_AllocateTextureBlock(blocksize, user);
+	uint8_t *block = R_AllocateTextureBlock(blocksize, user);
 
 	memset(block, 0, blocksize);
 	block[0] = 0xff;
@@ -272,10 +272,10 @@ static UINT8 *R_AllocateDummyTextureBlock(size_t width, UINT8 **user)
 	return block;
 }
 
-static boolean R_CheckTextureLumpLength(texture_t *texture, size_t patch)
+static dboolean R_CheckTextureLumpLength(texture_t *texture, size_t patch)
 {
-	UINT16 wadnum = texture->patches[patch].wad;
-	UINT16 lumpnum = texture->patches[patch].lump;
+	uint16_t wadnum = texture->patches[patch].wad;
+	uint16_t lumpnum = texture->patches[patch].lump;
 	size_t lumplength = W_LumpLengthPwad(wadnum, lumpnum);
 
 	// The header does not exist
@@ -305,11 +305,11 @@ void R_DoPaletteRemapPatch(softwarepatch_t *patch, size_t size)
 	// i now have to make sure i don't accidentally remap a column twice. cool!
 	// yes, it assumes all columns are sequential in the patch,
 	// but it's efficient so who cares
-	UINT8 *last = 0;
+	uint8_t *last = 0;
 
-	for (INT16 i = 0; i < patch->width; i++)
+	for (int16_t i = 0; i < patch->width; i++)
 	{
-		UINT8 *p = (UINT8 *)patch + patch->columnofs[i];
+		uint8_t *p = (uint8_t *)patch + patch->columnofs[i];
 		if (p <= last)
 			continue;
 		else
@@ -323,7 +323,7 @@ void R_DoPaletteRemapPatch(softwarepatch_t *patch, size_t size)
 	}
 }
 
-void R_DoPaletteRemapFlat(UINT8 *data, size_t size)
+void R_DoPaletteRemapFlat(uint8_t *data, size_t size)
 {
 	for (size_t i = 0; i < size; i++, data++)
 		*data = R_GetPaletteRemap(*data);
@@ -340,23 +340,23 @@ void R_DoPaletteRemapFlat(UINT8 *data, size_t size)
 // This is not optimised, but it's supposed to be executed only once
 // per level, when enough memory is available.
 //
-UINT8 *R_GenerateTexture(size_t texnum)
+uint8_t *R_GenerateTexture(size_t texnum)
 {
-	UINT8 *block;
-	UINT8 *blocktex;
+	uint8_t *block;
+	uint8_t *blocktex;
 	texture_t *texture;
 	texpatch_t *patch;
 	softwarepatch_t *realpatch;
-	UINT8 *pdata;
+	uint8_t *pdata;
 	int x, x1, x2, i, width, height;
 	size_t blocksize;
 	column_t *patchcol;
-	UINT8 *colofs;
+	uint8_t *colofs;
 
-	UINT16 wadnum;
+	uint16_t wadnum;
 	lumpnum_t lumpnum;
 	size_t lumplength;
-	boolean doremap;
+	dboolean doremap;
 
 	I_Assert(texnum <= (size_t)numtextures);
 	texture = textures[texnum];
@@ -371,7 +371,7 @@ UINT8 *R_GenerateTexture(size_t texnum)
 	// so check if there's holes and if not strip the posts.
 	if (texture->patchcount == 1)
 	{
-		boolean holey = false;
+		dboolean holey = false;
 		patch = texture->patches;
 
 		wadnum = patch->wad;
@@ -382,7 +382,7 @@ UINT8 *R_GenerateTexture(size_t texnum)
 		if (R_CheckTextureLumpLength(texture, 0) == false)
 		{
 			block = R_AllocateDummyTextureBlock(texture->width, &texturecache[texnum]);
-			texturecolumnofs[texnum] = (UINT32*)&block[4];
+			texturecolumnofs[texnum] = (uint32_t*)&block[4];
 			textures[texnum]->holes = true;
 			return block;
 		}
@@ -401,13 +401,13 @@ UINT8 *R_GenerateTexture(size_t texnum)
 			R_DoPaletteRemapPatch(realpatch, lumplength);
 
 		// Check the patch for holes.
-		if (texture->width > SHORT(realpatch->width) || texture->height > SHORT(realpatch->height))
+		if (texture->width > LSBF_SHORT(realpatch->width) || texture->height > LSBF_SHORT(realpatch->height))
 			holey = true;
-		colofs = (UINT8 *)realpatch->columnofs;
+		colofs = (uint8_t *)realpatch->columnofs;
 		for (x = 0; x < texture->width && !holey; x++)
 		{
-			column_t *col = (column_t *)((UINT8 *)realpatch + LONG(*(UINT32 *)&colofs[x<<2]));
-			INT32 topdelta, prevdelta = -1, y = 0;
+			column_t *col = (column_t *)((uint8_t *)realpatch + LSBF_LONG(*(uint32_t *)&colofs[x<<2]));
+			int32_t topdelta, prevdelta = -1, y = 0;
 			while (col->topdelta != 0xff)
 			{
 				topdelta = col->topdelta;
@@ -417,7 +417,7 @@ UINT8 *R_GenerateTexture(size_t texnum)
 				if (topdelta > y)
 					break;
 				y = topdelta + col->length + 1;
-				col = (column_t *)((UINT8 *)col + col->length + 4);
+				col = (column_t *)((uint8_t *)col + col->length + 4);
 			}
 			if (y < texture->height)
 				holey = true; // this texture is HOLEy! D:
@@ -436,18 +436,18 @@ UINT8 *R_GenerateTexture(size_t texnum)
 
 			// use the patch's column lookup
 			colofs = (block + 8);
-			texturecolumnofs[texnum] = (UINT32 *)colofs;
+			texturecolumnofs[texnum] = (uint32_t *)colofs;
 			blocktex = block;
 			if (patch->flip & 1) // flip the patch horizontally
 			{
-				UINT8 *realcolofs = (UINT8 *)realpatch->columnofs;
+				uint8_t *realcolofs = (uint8_t *)realpatch->columnofs;
 				for (x = 0; x < texture->width; x++)
-					*(UINT32 *)&colofs[x<<2] = realcolofs[( texture->width-1-x )<<2]; // swap with the offset of the other side of the texture
+					*(uint32_t *)&colofs[x<<2] = realcolofs[( texture->width-1-x )<<2]; // swap with the offset of the other side of the texture
 			}
 			// we can't as easily flip the patch vertically sadly though,
 			//  we have wait until the texture itself is drawn to do that
 			for (x = 0; x < texture->width; x++)
-				*(UINT32 *)&colofs[x<<2] = LONG(LONG(*(UINT32 *)&colofs[x<<2]) + 3);
+				*(uint32_t *)&colofs[x<<2] = LSBF_LONG(LSBF_LONG(*(uint32_t *)&colofs[x<<2]) + 3);
 			goto done;
 		}
 
@@ -466,7 +466,7 @@ UINT8 *R_GenerateTexture(size_t texnum)
 
 	// columns lookup table
 	colofs = block;
-	texturecolumnofs[texnum] = (UINT32 *)colofs;
+	texturecolumnofs[texnum] = (uint32_t *)colofs;
 
 	// texture data after the lookup table
 	blocktex = block + (texture->width*4);
@@ -474,14 +474,14 @@ UINT8 *R_GenerateTexture(size_t texnum)
 	for (x = 0; x < texture->width; ++x)
 	{
 		// generate column ofset lookup
-		*(UINT32 *)&colofs[x<<2] = LONG((x * texture->height) + (texture->width*4));
+		*(uint32_t *)&colofs[x<<2] = LSBF_LONG((x * texture->height) + (texture->width*4));
 	}
 
 	// Composite the columns together.
 	for (i = 0, patch = texture->patches; i < texture->patchcount; i++, patch++)
 	{
-		boolean dealloc = true;
-		static void (*ColumnDrawerPointer)(column_t *, UINT8 *, texpatch_t *, INT32, INT32); // Column drawing function pointer.
+		dboolean dealloc = true;
+		static void (*ColumnDrawerPointer)(column_t *, uint8_t *, texpatch_t *, int32_t, int32_t); // Column drawing function pointer.
 		if (patch->style != AST_COPY)
 			ColumnDrawerPointer = (patch->flip & 2) ? R_DrawBlendFlippedColumnInCache : R_DrawBlendColumnInCache;
 		else
@@ -496,8 +496,8 @@ UINT8 *R_GenerateTexture(size_t texnum)
 		dealloc = true;
 
 #ifndef NO_PNG_LUMPS
-		if (Picture_IsLumpPNG((UINT8 *)realpatch, lumplength))
-			realpatch = (softwarepatch_t *)Picture_PNGConvert((UINT8 *)realpatch, PICFMT_DOOMPATCH, NULL, NULL, NULL, NULL, lumplength, NULL, 0);
+		if (Picture_IsLumpPNG((uint8_t *)realpatch, lumplength))
+			realpatch = (softwarepatch_t *)Picture_PNGConvert((uint8_t *)realpatch, PICFMT_DOOMPATCH, NULL, NULL, NULL, NULL, lumplength, NULL, 0);
 		else
 #endif
 		if (texture->type == TEXTURETYPE_FLAT)
@@ -514,8 +514,8 @@ UINT8 *R_GenerateTexture(size_t texnum)
 		}
 
 		x1 = patch->originx;
-		width = SHORT(realpatch->width);
-		height = SHORT(realpatch->height);
+		width = LSBF_SHORT(realpatch->width);
+		height = LSBF_SHORT(realpatch->height);
 		x2 = x1 + width;
 
 		if (x1 > texture->width || x2 < 0)
@@ -548,11 +548,11 @@ UINT8 *R_GenerateTexture(size_t texnum)
 		for (; x < x2; x++)
 		{
 			if (patch->flip & 1)
-				patchcol = (column_t *)((UINT8 *)realpatch + LONG(realpatch->columnofs[(x1+width-1)-x]));
+				patchcol = (column_t *)((uint8_t *)realpatch + LSBF_LONG(realpatch->columnofs[(x1+width-1)-x]));
 			else
-				patchcol = (column_t *)((UINT8 *)realpatch + LONG(realpatch->columnofs[x-x1]));
+				patchcol = (column_t *)((uint8_t *)realpatch + LSBF_LONG(realpatch->columnofs[x-x1]));
 
-			ColumnDrawerPointer(patchcol, block + LONG(*(UINT32 *)&colofs[x<<2]), patch, texture->height, height);
+			ColumnDrawerPointer(patchcol, block + LSBF_LONG(*(uint32_t *)&colofs[x<<2]), patch, texture->height, height);
 		}
 
 		if (dealloc)
@@ -563,7 +563,7 @@ done:
 	return blocktex;
 }
 
-UINT8 *R_GetFlatForTexture(size_t texnum)
+uint8_t *R_GetFlatForTexture(size_t texnum)
 {
 	if (texnum >= (unsigned)numtextures)
 		return NULL;
@@ -576,10 +576,10 @@ UINT8 *R_GetFlatForTexture(size_t texnum)
 	if (texture->type == TEXTURETYPE_FLAT)
 	{
 		texpatch_t *patch = &texture->patches[0];
-		UINT16 wadnum = patch->wad;
+		uint16_t wadnum = patch->wad;
 		lumpnum_t lumpnum = patch->lump;
-		boolean doremap = W_NeedPaletteRemapPwad(wadnum, lumpnum, false);
-		UINT8 *pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
+		dboolean doremap = W_NeedPaletteRemapPwad(wadnum, lumpnum, false);
+		uint8_t *pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
 		size_t lumplength = W_LumpLengthPwad(wadnum, lumpnum);
 
 #ifndef NO_PNG_LUMPS
@@ -600,7 +600,7 @@ UINT8 *R_GetFlatForTexture(size_t texnum)
 		Z_Free(pdata);
 	}
 	else
-		texture->flat = (UINT8 *)Picture_TextureToFlat(texnum);
+		texture->flat = (uint8_t *)Picture_TextureToFlat(texnum);
 
 	flatmemory += texture->width * texture->height;
 
@@ -611,7 +611,7 @@ UINT8 *R_GetFlatForTexture(size_t texnum)
 // tcol, but the pixel values from bcol. If bcol is larger
 // than tcol, the pixels are cropped. If bcol is smaller than
 // tcol, the empty space is filled with TRANSPARENTPIXEL.
-static void R_ConvertBrightmapColumn(UINT8 *p, const column_t *tcol, const column_t *bcol)
+static void R_ConvertBrightmapColumn(uint8_t *p, const column_t *tcol, const column_t *bcol)
 {
 	/*
 
@@ -638,17 +638,17 @@ static void R_ConvertBrightmapColumn(UINT8 *p, const column_t *tcol, const colum
 	// copy post header
 	memcpy(&p[-3], tcol, 3);
 
-	INT32 ttop = tcol->topdelta;
-	INT32 btop = bcol->topdelta;
+	int32_t ttop = tcol->topdelta;
+	int32_t btop = bcol->topdelta;
 
-	INT32 y = ttop;
+	int32_t y = ttop;
 
 	while (tcol->topdelta != 0xff && bcol->topdelta != 0xff)
 	{
-		INT32 tbot = ttop + tcol->length;
-		INT32 bbot = btop + bcol->length;
+		int32_t tbot = ttop + tcol->length;
+		int32_t bbot = btop + bcol->length;
 
-		INT32 n;
+		int32_t n;
 
 		// t1 to b1
 		// b2 to b3
@@ -670,13 +670,13 @@ static void R_ConvertBrightmapColumn(UINT8 *p, const column_t *tcol, const colum
 		// line up with the texture column.
 
 		n = max(0, min(bbot, tbot) - y);
-		memcpy(&p[y - ttop], (const UINT8*)bcol + 3 + (y - btop), n);
+		memcpy(&p[y - ttop], (const uint8_t*)bcol + 3 + (y - btop), n);
 		y += n;
 
 		if (y == tbot)
 		{
 			p += 4 + tcol->length;
-			tcol = (const column_t*)((const UINT8*)tcol + 4 + tcol->length);
+			tcol = (const column_t*)((const uint8_t*)tcol + 4 + tcol->length);
 
 			memcpy(&p[-3], tcol, 3); // copy post header
 
@@ -688,7 +688,7 @@ static void R_ConvertBrightmapColumn(UINT8 *p, const column_t *tcol, const colum
 
 		if (y >= bbot)
 		{
-			bcol = (const column_t*)((const UINT8*)bcol + 4 + bcol->length);
+			bcol = (const column_t*)((const uint8_t*)bcol + 4 + bcol->length);
 			btop = bcol->topdelta <= btop ? btop + bcol->topdelta : bcol->topdelta; // tall patches
 		}
 	}
@@ -709,7 +709,7 @@ static void R_ConvertBrightmapColumn(UINT8 *p, const column_t *tcol, const colum
 		(
 			(
 				p += 4 + tcol->length,
-				tcol = (const column_t*)((const UINT8*)tcol + 4 + tcol->length)
+				tcol = (const column_t*)((const uint8_t*)tcol + 4 + tcol->length)
 			)->topdelta != 0xff
 		)
 		{
@@ -725,7 +725,7 @@ struct rawcheckcolumn_state
 {
 	softwarepatch_t *patch;
 	size_t data_size;
-	boolean error;
+	dboolean error;
 	const char *name;
 };
 
@@ -754,7 +754,7 @@ static void R_CheckRawColumn_Error(struct rawcheckcolumn_state *state, const cha
 	state->error = true;
 }
 
-static column_t *R_CheckRawColumn(struct rawcheckcolumn_state *state, INT32 x)
+static column_t *R_CheckRawColumn(struct rawcheckcolumn_state *state, int32_t x)
 {
 	static column_t empty = {0xff, 0};
 
@@ -763,13 +763,13 @@ static column_t *R_CheckRawColumn(struct rawcheckcolumn_state *state, INT32 x)
 		return &empty;
 	}
 
-	if (x < SHORT(state->patch->width))
+	if (x < LSBF_SHORT(state->patch->width))
 	{
-		size_t ofs = LONG(state->patch->columnofs[x]);
+		size_t ofs = LSBF_LONG(state->patch->columnofs[x]);
 
 		if (ofs < state->data_size)
 		{
-			return (column_t*)((UINT8*)state->patch + ofs);
+			return (column_t*)((uint8_t*)state->patch + ofs);
 		}
 		else
 		{
@@ -785,7 +785,7 @@ static column_t *R_CheckRawColumn(struct rawcheckcolumn_state *state, INT32 x)
 // matches the layout of texnum. It must have the same width
 // and same columns. Only the pixels that overlap are copied
 // from the brightmap texture.
-UINT8 *R_GenerateTextureBrightmap(size_t texnum)
+uint8_t *R_GenerateTextureBrightmap(size_t texnum)
 {
 	texture_t *texture = textures[texnum];
 	texture_t *bright = textures[R_GetTextureBrightmap(texnum)];
@@ -811,8 +811,8 @@ UINT8 *R_GenerateTextureBrightmap(size_t texnum)
 
 	if (R_TextureHasBrightmap(texnum) && R_CheckTextureLumpLength(bright, 0))
 	{
-		INT32 wad = bright->patches[0].wad;
-		INT32 lump = bright->patches[0].lump;
+		int32_t wad = bright->patches[0].wad;
+		int32_t lump = bright->patches[0].lump;
 
 		bmap = W_CacheLumpNumPwad(wad, lump, PU_STATIC);
 		R_InitRawCheckColumn(&rchk, bmap, W_LumpLengthPwad(wad, lump), bright->name);
@@ -822,7 +822,7 @@ UINT8 *R_GenerateTextureBrightmap(size_t texnum)
 		R_InitRawCheckColumn(&rchk, NULL, 0, bright->name);
 	}
 
-	UINT8 *block;
+	uint8_t *block;
 
 	if (texture->holes)
 	{
@@ -831,14 +831,14 @@ UINT8 *R_GenerateTextureBrightmap(size_t texnum)
 				&texturebrightmapcache[texnum]
 		);
 
-		INT32 x;
+		int32_t x;
 
 		for (x = 0; x < texture->width; ++x)
 		{
 			const column_t *tcol = (column_t*)(R_GetColumn(texnum, x) - 3);
 			const column_t *bcol = R_CheckRawColumn(&rchk, x);
 
-			R_ConvertBrightmapColumn(block + LONG(texturecolumnofs[texnum][x]), tcol, bcol);
+			R_ConvertBrightmapColumn(block + LSBF_LONG(texturecolumnofs[texnum][x]), tcol, bcol);
 		}
 	}
 	else
@@ -850,16 +850,16 @@ UINT8 *R_GenerateTextureBrightmap(size_t texnum)
 		memset(block, TRANSPARENTPIXEL, blocksize); // Transparency hack
 
 		texpatch_t origin = {0};
-		INT32 x;
+		int32_t x;
 
 		for (x = 0; x < texture->width; ++x)
 		{
 			R_DrawColumnInCache(
 					R_CheckRawColumn(&rchk, x),
-					block + LONG(texturecolumnofs[texnum][x]),
+					block + LSBF_LONG(texturecolumnofs[texnum][x]),
 					&origin,
 					texture->height,
-					SHORT(bmap->height)
+					LSBF_SHORT(bmap->height)
 			);
 		}
 	}
@@ -876,7 +876,7 @@ UINT8 *R_GenerateTextureBrightmap(size_t texnum)
 // This can either be texnum, the current frame for texnum's anim (if animated),
 // or 0 if not valid.
 //
-INT32 R_GetTextureNum(INT32 texnum)
+int32_t R_GetTextureNum(int32_t texnum)
 {
 	if (texnum < 0 || texnum >= numtextures)
 		return 0;
@@ -890,19 +890,19 @@ INT32 R_GetTextureNum(INT32 texnum)
 // This can either be the texture's brightmap,
 // or 0 if not valid.
 //
-INT32 R_GetTextureBrightmap(INT32 texnum)
+int32_t R_GetTextureBrightmap(int32_t texnum)
 {
 	if (texnum < 0 || texnum >= numtextures)
 		return 0;
 	return texturebrightmaps[texnum];
 }
 
-boolean R_TextureHasBrightmap(INT32 texnum)
+dboolean R_TextureHasBrightmap(int32_t texnum)
 {
 	return R_GetTextureBrightmap(texnum) != 0;
 }
 
-boolean R_TextureCanRemap(INT32 texnum)
+dboolean R_TextureCanRemap(int32_t texnum)
 {
 	const terrain_t *t = K_GetTerrainForTextureNum(texnum);
 	return !t || t->flags & TRF_REMAP;
@@ -914,18 +914,18 @@ boolean R_TextureCanRemap(INT32 texnum)
 // Use this if you need to make sure the texture is cached before R_GetColumn calls
 // e.g.: midtextures and FOF walls
 //
-void R_CheckTextureCache(INT32 tex)
+void R_CheckTextureCache(int32_t tex)
 {
 	if (!texturecache[tex])
 		R_GenerateTexture(tex);
 }
 
-static inline INT32 wrap_column(fixed_t tex, INT32 col)
+static inline int32_t wrap_column(fixed_t tex, int32_t col)
 {
-	INT32 width = texturewidth[tex];
+	int32_t width = texturewidth[tex];
 
 	if (width & (width - 1))
-		col = (UINT32)col % width;
+		col = (uint32_t)col % width;
 	else
 		col &= (width - 1);
 
@@ -935,23 +935,23 @@ static inline INT32 wrap_column(fixed_t tex, INT32 col)
 //
 // R_GetColumn
 //
-UINT8 *R_GetColumn(fixed_t tex, INT32 col)
+uint8_t *R_GetColumn(fixed_t tex, int32_t col)
 {
-	return texturecache[tex] + LONG(texturecolumnofs[tex][wrap_column(tex, col)]);
+	return texturecache[tex] + LSBF_LONG(texturecolumnofs[tex][wrap_column(tex, col)]);
 }
 
 //
 // R_GetBrightmapColumn
 //
-UINT8 *R_GetBrightmapColumn(fixed_t tex, INT32 col)
+uint8_t *R_GetBrightmapColumn(fixed_t tex, int32_t col)
 {
 	if (!texturebrightmapcache[tex])
 		R_GenerateTextureBrightmap(tex);
 
-	return texturebrightmapcache[tex] + LONG(texturecolumnofs[tex][wrap_column(tex, col)]);
+	return texturebrightmapcache[tex] + LSBF_LONG(texturecolumnofs[tex][wrap_column(tex, col)]);
 }
 
-INT32 R_GetTextureNumForFlat(levelflat_t *levelflat)
+int32_t R_GetTextureNumForFlat(levelflat_t *levelflat)
 {
 	return texturetranslation[levelflat->texture_id];
 }
@@ -969,10 +969,10 @@ void *R_GetFlat(levelflat_t *levelflat)
 //
 // Sets ds_powersoftwo true if the flat's dimensions are powers of two, and returns that.
 //
-boolean R_CheckPowersOfTwo(drawspandata_t* ds)
+dboolean R_CheckPowersOfTwo(drawspandata_t* ds)
 {
-	boolean wpow2 = (!(ds->flatwidth & (ds->flatwidth - 1)));
-	boolean hpow2 = (!(ds->flatheight & (ds->flatheight - 1)));
+	dboolean wpow2 = (!(ds->flatwidth & (ds->flatwidth - 1)));
+	dboolean hpow2 = (!(ds->flatheight & (ds->flatheight - 1)));
 
 	// Initially, the flat isn't powers-of-two-sized.
 	ds->powersoftwo = false;
@@ -1104,7 +1104,7 @@ void R_CheckFlatLength(drawspandata_t* ds, size_t size)
 //
 void R_FlushTextureCache(void)
 {
-	INT32 i;
+	int32_t i;
 
 	if (numtextures)
 		for (i = 0; i < numtextures; i++)
@@ -1115,27 +1115,27 @@ void R_FlushTextureCache(void)
 }
 
 // Need these prototypes for later; defining them here instead of r_textures.h so they're "private"
-int R_CountTexturesInTEXTURESLump(UINT16 wadNum, UINT16 lumpNum);
-void R_ParseTEXTURESLump(UINT16 wadNum, UINT16 lumpNum, INT32 *index);
+int R_CountTexturesInTEXTURESLump(uint16_t wadNum, uint16_t lumpNum);
+void R_ParseTEXTURESLump(uint16_t wadNum, uint16_t lumpNum, int32_t *index);
 
-static INT32
-Rloadflats (INT32 i, INT32 w)
+static int32_t
+Rloadflats (int32_t i, int32_t w)
 {
-	UINT16 j;
-	UINT16 texstart, texend;
+	uint16_t j;
+	uint16_t texstart, texend;
 	texture_t *texture;
 	texpatch_t *patch;
-	UINT8 header[PNG_HEADER_SIZE];
+	uint8_t header[PNG_HEADER_SIZE];
 
 	if (wadfiles[w]->type == RET_PK3)
 	{
-		texstart = W_CheckNumForFolderStartPK3("flats/", (UINT16)w, 0);
-		texend = W_CheckNumForFolderEndPK3("flats/", (UINT16)w, texstart);
+		texstart = W_CheckNumForFolderStartPK3("flats/", (uint16_t)w, 0);
+		texend = W_CheckNumForFolderEndPK3("flats/", (uint16_t)w, texstart);
 	}
 	else
 	{
-		texstart = W_CheckNumForMarkerStartPwad("F_START", (UINT16)w, 0);
-		texend = W_CheckNumForNamePwad("F_END", (UINT16)w, texstart);
+		texstart = W_CheckNumForMarkerStartPwad("F_START", (uint16_t)w, 0);
+		texend = W_CheckNumForNamePwad("F_END", (uint16_t)w, texstart);
 	}
 
 	if (!( texstart == INT16_MAX || texend == INT16_MAX ))
@@ -1143,7 +1143,7 @@ Rloadflats (INT32 i, INT32 w)
 		// Work through each lump between the markers in the WAD.
 		for (j = 0; j < (texend - texstart); j++)
 		{
-			UINT16 wadnum = (UINT16)w;
+			uint16_t wadnum = (uint16_t)w;
 			lumpnum_t lumpnum = texstart + j;
 
 			if (wadfiles[w]->type == RET_PK3)
@@ -1155,7 +1155,7 @@ Rloadflats (INT32 i, INT32 w)
 			size_t lumplength = W_LumpLengthPwad(wadnum, lumpnum);
 			size_t flatsize = R_FlatDimensionsFromLumpSize(lumplength);
 
-			//CONS_Printf("\n\"%s\" is a flat, dimensions %d x %d",W_CheckNameForNumPwad((UINT16)w,texstart+j),flatsize,flatsize);
+			//CONS_Printf("\n\"%s\" is a flat, dimensions %d x %d",W_CheckNameForNumPwad((uint16_t)w,texstart+j),flatsize,flatsize);
 			texture = textures[i] = Z_Calloc(sizeof(texture_t) + sizeof(texpatch_t), PU_STATIC, NULL);
 
 			// Set texture properties.
@@ -1167,11 +1167,11 @@ Rloadflats (INT32 i, INT32 w)
 
 			if (Picture_IsLumpPNG(header, lumplength))
 			{
-				UINT8 *flatlump = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
-				INT32 width, height;
-				Picture_PNGDimensions((UINT8 *)flatlump, &width, &height, NULL, NULL, lumplength);
-				texture->width = (INT16)width;
-				texture->height = (INT16)height;
+				uint8_t *flatlump = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
+				int32_t width, height;
+				Picture_PNGDimensions((uint8_t *)flatlump, &width, &height, NULL, NULL, lumplength);
+				texture->width = (int16_t)width;
+				texture->height = (int16_t)height;
 				Z_Free(flatlump);
 			}
 			else
@@ -1188,7 +1188,7 @@ Rloadflats (INT32 i, INT32 w)
 			patch = &texture->patches[0];
 
 			patch->originx = patch->originy = 0;
-			patch->wad = (UINT16)w;
+			patch->wad = (uint16_t)w;
 			patch->lump = texstart + j;
 			patch->flip = 0;
 
@@ -1204,11 +1204,11 @@ Rloadflats (INT32 i, INT32 w)
 #define TX_START "TX_START"
 #define TX_END "TX_END"
 
-static INT32
-Rloadtextures (INT32 i, INT32 w)
+static int32_t
+Rloadtextures (int32_t i, int32_t w)
 {
-	UINT16 j;
-	UINT16 texstart, texend, texturesLumpPos;
+	uint16_t j;
+	uint16_t texstart, texend, texturesLumpPos;
 	texture_t *texture;
 	texpatch_t *patch;
 	softwarepatch_t patchlump;
@@ -1216,20 +1216,20 @@ Rloadtextures (INT32 i, INT32 w)
 	// Get the lump numbers for the markers in the WAD, if they exist.
 	if (wadfiles[w]->type == RET_PK3)
 	{
-		texstart = W_CheckNumForFolderStartPK3("textures/", (UINT16)w, 0);
-		texend = W_CheckNumForFolderEndPK3("textures/", (UINT16)w, texstart);
-		texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (UINT16)w, 0);
+		texstart = W_CheckNumForFolderStartPK3("textures/", (uint16_t)w, 0);
+		texend = W_CheckNumForFolderEndPK3("textures/", (uint16_t)w, texstart);
+		texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (uint16_t)w, 0);
 		while (texturesLumpPos != INT16_MAX)
 		{
 			R_ParseTEXTURESLump(w, texturesLumpPos, &i);
-			texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (UINT16)w, texturesLumpPos + 1);
+			texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (uint16_t)w, texturesLumpPos + 1);
 		}
 	}
 	else
 	{
-		texstart = W_CheckNumForMarkerStartPwad(TX_START, (UINT16)w, 0);
-		texend = W_CheckNumForNamePwad(TX_END, (UINT16)w, 0);
-		texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (UINT16)w, 0);
+		texstart = W_CheckNumForMarkerStartPwad(TX_START, (uint16_t)w, 0);
+		texend = W_CheckNumForNamePwad(TX_END, (uint16_t)w, 0);
+		texturesLumpPos = W_CheckNumForNamePwad("TEXTURES", (uint16_t)w, 0);
 		if (texturesLumpPos != INT16_MAX)
 			R_ParseTEXTURESLump(w, texturesLumpPos, &i);
 	}
@@ -1239,7 +1239,7 @@ Rloadtextures (INT32 i, INT32 w)
 		// Work through each lump between the markers in the WAD.
 		for (j = 0; j < (texend - texstart); j++)
 		{
-			UINT16 wadnum = (UINT16)w;
+			uint16_t wadnum = (uint16_t)w;
 			lumpnum_t lumpnum = texstart + j;
 #ifndef NO_PNG_LUMPS
 			size_t lumplength;
@@ -1256,7 +1256,7 @@ Rloadtextures (INT32 i, INT32 w)
 			lumplength = W_LumpLengthPwad(wadnum, lumpnum);
 #endif
 
-			//CONS_Printf("\n\"%s\" is a single patch, dimensions %d x %d",W_CheckNameForNumPwad((UINT16)w,texstart+j),patchlump->width, patchlump->height);
+			//CONS_Printf("\n\"%s\" is a single patch, dimensions %d x %d",W_CheckNameForNumPwad((uint16_t)w,texstart+j),patchlump->width, patchlump->height);
 			texture = textures[i] = Z_Calloc(sizeof(texture_t) + sizeof(texpatch_t), PU_STATIC, NULL);
 
 			// Set texture properties.
@@ -1264,20 +1264,20 @@ Rloadtextures (INT32 i, INT32 w)
 			texture->hash = FNV1a_QuickCaseHash(texture->name, 8);
 
 #ifndef NO_PNG_LUMPS
-			if (Picture_IsLumpPNG((UINT8 *)&patchlump, lumplength))
+			if (Picture_IsLumpPNG((uint8_t *)&patchlump, lumplength))
 			{
-				UINT8 *png = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
-				INT32 width, height;
+				uint8_t *png = W_CacheLumpNumPwad(wadnum, lumpnum, PU_CACHE);
+				int32_t width, height;
 				Picture_PNGDimensions(png, &width, &height, NULL, NULL, lumplength);
-				texture->width = (INT16)width;
-				texture->height = (INT16)height;
+				texture->width = (int16_t)width;
+				texture->height = (int16_t)height;
 				Z_Free(png);
 			}
 			else
 #endif
 			{
-				texture->width = SHORT(patchlump.width);
-				texture->height = SHORT(patchlump.height);
+				texture->width = LSBF_SHORT(patchlump.width);
+				texture->height = LSBF_SHORT(patchlump.height);
 			}
 
 			texture->type = TEXTURETYPE_TEXTURE;
@@ -1290,7 +1290,7 @@ Rloadtextures (INT32 i, INT32 w)
 			patch = &texture->patches[0];
 
 			patch->originx = patch->originy = 0;
-			patch->wad = (UINT16)w;
+			patch->wad = (uint16_t)w;
 			patch->lump = texstart + j;
 			patch->flip = 0;
 
@@ -1303,16 +1303,16 @@ Rloadtextures (INT32 i, INT32 w)
 	return i;
 }
 
-static INT32
+static int32_t
 count_range
 (		const char * marker_start,
 		const char * marker_end,
 		const char * folder,
-		UINT16 wadnum)
+		uint16_t wadnum)
 {
-	UINT16 j;
-	UINT16 texstart, texend;
-	INT32 count = 0;
+	uint16_t j;
+	uint16_t texstart, texend;
+	int32_t count = 0;
 
 	// Count flats
 	if (wadfiles[wadnum]->type == RET_PK3)
@@ -1346,10 +1346,10 @@ count_range
 	return count;
 }
 
-static INT32 R_CountTextures(UINT16 wadnum)
+static int32_t R_CountTextures(uint16_t wadnum)
 {
-	UINT16 texturesLumpPos;
-	INT32 count = 0;
+	uint16_t texturesLumpPos;
+	int32_t count = 0;
 
 	// Load patches and textures.
 
@@ -1389,13 +1389,13 @@ recallocuser
 		memset(&p[old], 0, (new - old));
 }
 
-static void R_AllocateTextures(INT32 add)
+static void R_AllocateTextures(int32_t add)
 {
-	const INT32 newtextures = (numtextures + add);
+	const int32_t newtextures = (numtextures + add);
 	const size_t newsize = newtextures * sizeof (void*);
 	const size_t oldsize = numtextures * sizeof (void*);
 
-	INT32 i;
+	int32_t i;
 
 	// Allocate memory and initialize to 0 for all the textures we are initialising.
 	recallocuser(&textures, oldsize, newsize);
@@ -1431,7 +1431,7 @@ static void R_AllocateTextures(INT32 add)
 	}
 }
 
-void R_UpdateTextureBrightmap(INT32 tx, INT32 bm)
+void R_UpdateTextureBrightmap(int32_t tx, int32_t bm)
 {
 	I_Assert(tx > 0 && tx < numtextures);
 	I_Assert(bm >= 0 && bm < numtextures);
@@ -1439,13 +1439,13 @@ void R_UpdateTextureBrightmap(INT32 tx, INT32 bm)
 	texturebrightmaps[tx] = bm;
 }
 
-static INT32 R_DefineTextures(INT32 i, UINT16 w)
+static int32_t R_DefineTextures(int32_t i, uint16_t w)
 {
 	i = Rloadtextures(i, w);
 	return Rloadflats(i, w);
 }
 
-static void R_FinishLoadingTextures(INT32 add)
+static void R_FinishLoadingTextures(int32_t add)
 {
 	numtextures += add;
 
@@ -1463,12 +1463,12 @@ static void R_FinishLoadingTextures(INT32 add)
 //
 void R_LoadTextures(void)
 {
-	INT32 i, w;
-	INT32 newtextures = 0;
+	int32_t i, w;
+	int32_t newtextures = 0;
 
 	for (w = 0; w < numwadfiles; w++)
 	{
-		newtextures += R_CountTextures((UINT16)w);
+		newtextures += R_CountTextures((uint16_t)w);
 	}
 
 	// If no textures found by this point, bomb out
@@ -1485,25 +1485,25 @@ void R_LoadTextures(void)
 	R_FinishLoadingTextures(newtextures);
 }
 
-void R_LoadTexturesPwad(UINT16 wadnum)
+void R_LoadTexturesPwad(uint16_t wadnum)
 {
-	INT32 newtextures = R_CountTextures(wadnum);
+	int32_t newtextures = R_CountTextures(wadnum);
 
 	R_AllocateTextures(newtextures);
 	R_DefineTextures(numtextures, wadnum);
 	R_FinishLoadingTextures(newtextures);
 }
 
-static texpatch_t *R_ParsePatch(boolean actuallyLoadPatch)
+static texpatch_t *R_ParsePatch(dboolean actuallyLoadPatch)
 {
 	char *texturesToken;
 	size_t texturesTokenLength;
 	char *endPos;
 	char *patchName = NULL;
-	INT16 patchXPos;
-	INT16 patchYPos;
-	UINT8 flip = 0;
-	UINT8 alpha = 255;
+	int16_t patchXPos;
+	int16_t patchYPos;
+	uint8_t flip = 0;
+	uint8_t alpha = 255;
 	patchalphastyle_t style = AST_COPY;
 	texpatch_t *resultPatch = NULL;
 	lumpnum_t patchLumpNum;
@@ -1688,13 +1688,13 @@ static texpatch_t *R_ParsePatch(boolean actuallyLoadPatch)
 	}
 }
 
-static texture_t *R_ParseTexture(boolean actuallyLoadTexture)
+static texture_t *R_ParseTexture(dboolean actuallyLoadTexture)
 {
 	char *texturesToken;
 	size_t texturesTokenLength;
 	char *endPos;
-	INT32 newTextureWidth;
-	INT32 newTextureHeight;
+	int32_t newTextureWidth;
+	int32_t newTextureHeight;
 	texture_t *resultTexture = NULL;
 	texpatch_t *newPatch;
 	char newTextureName[9]; // no longer dynamically allocated
@@ -1862,12 +1862,12 @@ static texture_t *R_ParseTexture(boolean actuallyLoadTexture)
 }
 
 // Parses the TEXTURES lump... but just to count the number of textures.
-int R_CountTexturesInTEXTURESLump(UINT16 wadNum, UINT16 lumpNum)
+int R_CountTexturesInTEXTURESLump(uint16_t wadNum, uint16_t lumpNum)
 {
 	char *texturesLump;
 	size_t texturesLumpLength;
 	char *texturesText;
-	UINT32 numTexturesInLump = 0;
+	uint32_t numTexturesInLump = 0;
 	char *texturesToken;
 
 	// Since lumps AREN'T \0-terminated like I'd assumed they should be, I'll
@@ -1909,7 +1909,7 @@ int R_CountTexturesInTEXTURESLump(UINT16 wadNum, UINT16 lumpNum)
 }
 
 // Parses the TEXTURES lump... for real, this time.
-void R_ParseTEXTURESLump(UINT16 wadNum, UINT16 lumpNum, INT32 *texindex)
+void R_ParseTEXTURESLump(uint16_t wadNum, uint16_t lumpNum, int32_t *texindex)
 {
 	char *texturesLump;
 	size_t texturesLumpLength;
@@ -1980,7 +1980,7 @@ static void PaletteTextureHack(const char **name)
 	}
 }
 
-void R_ClearTextureNumCache(boolean btell)
+void R_ClearTextureNumCache(dboolean btell)
 {
 	Z_Free(tidcache);
 	tidcache = NULL;
@@ -1989,7 +1989,7 @@ void R_ClearTextureNumCache(boolean btell)
 	tidcachelen = 0;
 }
 
-static void AddTextureToCache(const char *name, UINT32 hash, INT32 id, UINT8 type)
+static void AddTextureToCache(const char *name, uint32_t hash, int32_t id, uint8_t type)
 {
 	tidcachelen++;
 	Z_Realloc(tidcache, tidcachelen * sizeof(*tidcache), PU_STATIC, &tidcache);
@@ -2008,10 +2008,10 @@ static void AddTextureToCache(const char *name, UINT32 hash, INT32 id, UINT8 typ
 //
 // Check whether texture is available. Filter out NoTexture indicator.
 //
-INT32 R_CheckTextureNumForName(const char *name, UINT8 type)
+int32_t R_CheckTextureNumForName(const char *name, uint8_t type)
 {
-	INT32 i;
-	UINT32 hash;
+	int32_t i;
+	uint32_t hash;
 
 	// "NoTexture" marker.
 	if (name[0] == '-')
@@ -2040,9 +2040,9 @@ INT32 R_CheckTextureNumForName(const char *name, UINT8 type)
 //
 // Calls R_CheckTextureNumForName. Returns REDWALL if not found.
 //
-INT32 R_TextureNumForNameEx(const char *name, boolean lua)
+int32_t R_TextureNumForNameEx(const char *name, dboolean lua)
 {
-	INT32 i = R_CheckTextureNumForName(name, TEXTURETYPE_TEXTURE);
+	int32_t i = R_CheckTextureNumForName(name, TEXTURETYPE_TEXTURE);
 
 	// Didn't find it, so look for a flat
 	if (i == -1)
@@ -2053,7 +2053,7 @@ INT32 R_TextureNumForNameEx(const char *name, boolean lua)
 	// Still didn't find it, so return REDWALL
 	if (i == -1)
 	{
-		static INT32 redwall = -2;
+		static int32_t redwall = -2;
 		CONS_Debug(DBG_SETUP, "WARNING: R_TextureNumForName: %.8s not found\n", name);
 		if (redwall == -2)
 		{

@@ -41,7 +41,7 @@ void K_ResetBossInfo(void)
 --------------------------------------------------*/
 void K_BossInfoTicker(void)
 {
-	UINT8 i;
+	uint8_t i;
 
 	if (bossinfo.boss == false)
 		return;
@@ -97,12 +97,12 @@ void K_BossInfoTicker(void)
 }
 
 /*--------------------------------------------------
-	void K_InitBossHealthBar(const char *enemyname, const char *subtitle, sfxenum_t titlesound, fixed_t pinchmagnitude, UINT8 divisions)
+	void K_InitBossHealthBar(const char *enemyname, const char *subtitle, sfxenum_t titlesound, fixed_t pinchmagnitude, uint8_t divisions)
 
 		See header file for description.
 --------------------------------------------------*/
 
-void K_InitBossHealthBar(const char *enemyname, const char *subtitle, sfxenum_t titlesound, fixed_t pinchmagnitude, UINT8 divisions)
+void K_InitBossHealthBar(const char *enemyname, const char *subtitle, sfxenum_t titlesound, fixed_t pinchmagnitude, uint8_t divisions)
 {
 	if (enemyname && enemyname[0])
 	{
@@ -165,13 +165,13 @@ void K_UpdateBossHealthBar(fixed_t magnitude, tic_t jitterlen)
 }
 
 /*--------------------------------------------------
-	void K_DeclareWeakspot(mobj_t *weakspot, spottype_t spottype, boolean minimap)
+	void K_DeclareWeakspot(mobj_t *weakspot, spottype_t spottype, dboolean minimap)
 
 		See header file for description.
 --------------------------------------------------*/
-void K_DeclareWeakspot(mobj_t *spot, spottype_t spottype, UINT16 color, boolean minimap)
+void K_DeclareWeakspot(mobj_t *spot, spottype_t spottype, uint16_t color, dboolean minimap)
 {
-	UINT8 i;
+	uint8_t i;
 
 	// First check whether the spot is already in the list and simply redeclaring weakness (for example, a vulnerable moment in the pattern).
 	for (i = 0; i < NUMWEAKSPOTS; i++)

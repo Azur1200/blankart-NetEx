@@ -67,7 +67,7 @@ static char soundnames[NUMSFX][7] = {
 void S_InitRuntimeSounds (void)
 {
 	sfxenum_t i;
-	INT32 value;
+	int32_t value;
 	char soundname[10];
 
 	for (i = 0; i < NUMSFX; i++)
@@ -75,7 +75,7 @@ void S_InitRuntimeSounds (void)
 		if (i >= sfx_freeslot0)
 		{
 			value = (i+1) - sfx_freeslot0;
-			sprintf(soundname, "fr%04x", value);
+			snprintf(soundname, sizeof(soundname), "fr%04x", value);
 			strcpy(soundnames[i], soundname);
 		}
 
@@ -85,6 +85,9 @@ void S_InitRuntimeSounds (void)
 		S_sfx[i].flags = 0;
 		S_sfx[i].volume = -1;
 		S_sfx[i].data = NULL;
+#ifdef DUALSNDBUFFER
+		S_sfx[i].stereo = false;
+#endif
 		S_sfx[i].length = 0;
 		S_sfx[i].usefulness = -1;
 		S_sfx[i].lumpnum = LUMPERROR;
@@ -97,7 +100,7 @@ sfxenum_t sfxfree = sfx_freeslot0, skinsfxfree = sfx_skinsoundslot0;
 
 // Add a new sound fx into a free sfx slot.
 //
-sfxenum_t S_AddSoundFx(const char *name, boolean skinsound)
+sfxenum_t S_AddSoundFx(const char *name, dboolean skinsound)
 {
 	sfxenum_t i;
 
@@ -130,6 +133,10 @@ sfxenum_t S_AddSoundFx(const char *name, boolean skinsound)
 
 	/// \todo if precached load it here
 	S_sfx[i].data = NULL;
+
+#ifdef DUALSNDBUFFER
+	S_sfx[i].stereo = false;
+#endif
 
 	return i;
 }

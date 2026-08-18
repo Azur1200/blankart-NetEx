@@ -25,7 +25,7 @@ typedef struct
 {
 	union {
 		precise_t p;
-		INT32 i;
+		int32_t i;
 	} value;
 	void *history;
 } ps_metric_t;
@@ -75,7 +75,7 @@ void PS_SetPostThinkFrameHookInfo(int index, precise_t time_taken, char* short_s
 
 struct ps_botinfo_t
 {
-	boolean isBot;
+	dboolean isBot;
 	precise_t total;
 	precise_t prediction; // K_CreateBotPrediction
 	precise_t nudge; // K_NudgePredictionTowardsObjects

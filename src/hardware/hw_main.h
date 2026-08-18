@@ -31,61 +31,61 @@ void HWR_Startup(void);
 void HWR_Switch(void);
 void HWR_Shutdown(void);
 
-void HWR_drawAMline(const fline_t *fl, INT32 color);
-void HWR_FadeScreenMenuBack(UINT16 color, UINT8 strength);
-void HWR_DrawConsoleBack(UINT32 color, INT32 height);
+void HWR_drawAMline(const fline_t *fl, int32_t color);
+void HWR_FadeScreenMenuBack(uint16_t color, uint8_t strength);
+void HWR_DrawConsoleBack(uint32_t color, int32_t height);
 void HWR_EncoreInvertScreen(void);
-void HWR_DrawTutorialBack(UINT32 color, INT32 boxheight);
+void HWR_DrawTutorialBack(uint32_t color, int32_t boxheight);
 void HWR_RenderSkyboxView(player_t *player);
 void HWR_RenderPlayerView(void);
-void HWR_DrawFlatFill(INT32 x, INT32 y, INT32 w, INT32 h, lumpnum_t flatlumpnum);
+void HWR_DrawFlatFill(int32_t x, int32_t y, int32_t w, int32_t h, lumpnum_t flatlumpnum);
 void HWR_SetViewSize(void);
-void HWR_SetTransformAiming(FTransform *trans, player_t *player, boolean skybox, boolean side_effect);
+void HWR_SetTransformAiming(FTransform *trans, player_t *player, dboolean skybox, dboolean side_effect);
 void HWR_RollTransform(FTransform *tr, angle_t roll);
-boolean HWR_BlendMidtextureSurface(FSurfaceInfo *pSurf);
-void HWR_DrawStretchyFixedPatch(patch_t *gpatch, fixed_t x, fixed_t y, fixed_t pscale, fixed_t vscale, INT32 option, const UINT8 *colormap);
-void HWR_DrawCroppedPatch(patch_t *gpatch, fixed_t x, fixed_t y, fixed_t scale, INT32 option, fixed_t sx, fixed_t sy, fixed_t w, fixed_t h);
-void HWR_DrawAffinePatch(patch_t *gpatch, fixed_t x, fixed_t y, const affine_t *transform, INT32 option, const UINT8 *colormap);
-void HWR_MakePatch(const patch_t *patch, GLPatch_t *grPatch, GLMipmap_t *grMipmap, boolean makebitmap);
-void HWR_CreatePlanePolygons(INT32 bspnum);
-void HWR_CreateStaticLightmaps(INT32 bspnum);
-void HWR_DrawFill(INT32 x, INT32 y, INT32 w, INT32 h, INT32 color);
-void HWR_DrawFixedLine(INT32 x1, INT32 y1, INT32 x2, INT32 y2, fixed_t w, INT32 color);
-void HWR_DrawFadeFill(INT32 x, INT32 y, INT32 w, INT32 h, INT32 color, UINT16 actualcolor, UINT8 strength);
-void HWR_DrawConsoleFill(INT32 x, INT32 y, INT32 w, INT32 h, INT32 color, UINT32 actualcolor);	// Lat: separate flags from color since color needs to be an uint to work right.
-void HWR_DrawDiag(INT32 x, INT32 y, INT32 wh, INT32 color);
-void HWR_DrawPic(INT32 x,INT32 y,lumpnum_t lumpnum);
-boolean HWR_IsWireframeMode(void);
+dboolean HWR_BlendMidtextureSurface(FSurfaceInfo *pSurf);
+void HWR_DrawStretchyFixedPatch(patch_t *gpatch, fixed_t x, fixed_t y, fixed_t pscale, fixed_t vscale, int32_t option, const uint8_t *colormap);
+void HWR_DrawCroppedPatch(patch_t *gpatch, fixed_t x, fixed_t y, fixed_t scale, int32_t option, fixed_t sx, fixed_t sy, fixed_t w, fixed_t h);
+void HWR_DrawAffinePatch(patch_t *gpatch, fixed_t x, fixed_t y, const affine_t *transform, int32_t option, const uint8_t *colormap);
+void HWR_MakePatch(const patch_t *patch, GLPatch_t *grPatch, GLMipmap_t *grMipmap, dboolean makebitmap);
+void HWR_CreatePlanePolygons(int32_t bspnum);
+void HWR_CreateStaticLightmaps(int32_t bspnum);
+void HWR_DrawFill(int32_t x, int32_t y, int32_t w, int32_t h, int32_t color);
+void HWR_DrawFixedLine(int32_t x1, int32_t y1, int32_t x2, int32_t y2, fixed_t w, int32_t color);
+void HWR_DrawFadeFill(int32_t x, int32_t y, int32_t w, int32_t h, int32_t color, uint16_t actualcolor, uint8_t strength);
+void HWR_DrawConsoleFill(int32_t x, int32_t y, int32_t w, int32_t h, int32_t color, uint32_t actualcolor);	// Lat: separate flags from color since color needs to be an uint to work right.
+void HWR_DrawDiag(int32_t x, int32_t y, int32_t wh, int32_t color);
+void HWR_DrawPic(int32_t x,int32_t y,lumpnum_t lumpnum);
+dboolean HWR_IsWireframeMode(void);
 
-UINT8 *HWR_GetScreenshot(INT32 scale);
+uint8_t *HWR_GetScreenshot(int32_t scale);
 
 void HWR_AddCommands(void);
 void HWR_AddSessionCommands(void);
 void transform(float *cx, float *cy, float *cz);
-INT32 HWR_GetTextureUsed(void);
+int32_t HWR_GetTextureUsed(void);
 void HWR_DoPostProcessor(player_t *player);
 void HWR_StartScreenWipe(void);
 void HWR_EndScreenWipe(void);
 void HWR_MakeIntermissionBG(void);
 void HWR_DrawIntermissionBG(void);
-void HWR_DoWipe(UINT8 wipenum, UINT8 scrnnum);
-void HWR_DoTintedWipe(UINT8 wipenum, UINT8 scrnnum);
-void HWR_RenderVhsEffect(fixed_t upbary, fixed_t downbary, UINT8 updistort, UINT8 downdistort, UINT8 barsize);
+void HWR_DoWipe(uint8_t wipenum, uint8_t scrnnum);
+void HWR_DoTintedWipe(uint8_t wipenum, uint8_t scrnnum);
+void HWR_RenderVhsEffect(fixed_t upbary, fixed_t downbary, uint8_t updistort, uint8_t downdistort, uint8_t barsize);
 void HWR_MakeScreenFinalTexture(void);
 void HWR_DrawScreenFinalTexture(int width, int height);
 
 // This stuff is put here so models can use them
-boolean HWR_UseShader(void);
-boolean HWR_OverrideObjectLightLevel(mobj_t *thing, INT32 *lightlevel);
-void HWR_Lighting(FSurfaceInfo *Surface, INT32 light_level, extracolormap_t *colormap, const boolean directional);
-UINT8 HWR_FogBlockAlpha(INT32 light, extracolormap_t *colormap); // Let's see if this can work
+dboolean HWR_UseShader(void);
+dboolean HWR_OverrideObjectLightLevel(mobj_t *thing, int32_t *lightlevel);
+void HWR_Lighting(FSurfaceInfo *Surface, int32_t light_level, extracolormap_t *colormap, const dboolean directional);
+uint8_t HWR_FogBlockAlpha(int32_t light, extracolormap_t *colormap); // Let's see if this can work
 
-UINT8 HWR_GetTranstableAlpha(INT32 transtablenum);
-FBITFIELD HWR_GetBlendModeFlag(INT32 ast);
-FBITFIELD HWR_SurfaceBlend(INT32 style, INT32 transtablenum, FSurfaceInfo *pSurf);
-FBITFIELD HWR_TranstableToAlpha(INT32 transtablenum, FSurfaceInfo *pSurf);
+uint8_t HWR_GetTranstableAlpha(int32_t transtablenum);
+FBITFIELD HWR_GetBlendModeFlag(int32_t ast);
+FBITFIELD HWR_SurfaceBlend(int32_t style, int32_t transtablenum, FSurfaceInfo *pSurf);
+FBITFIELD HWR_TranstableToAlpha(int32_t transtablenum, FSurfaceInfo *pSurf);
 
-boolean HWR_ShouldUsePaletteRendering(void);
+dboolean HWR_ShouldUsePaletteRendering(void);
 
 extern CV_PossibleValue_t glanisotropicmode_cons_t[];
 
@@ -107,12 +107,10 @@ extern consvar_t cv_glmodellighting;
 extern consvar_t cv_glfiltermode;
 extern consvar_t cv_glanisotropicmode;
 extern consvar_t cv_fovchange;
-
+extern consvar_t cv_glsolvetjoin;
 extern consvar_t cv_glshearing;
 extern consvar_t cv_glspritebillboarding;
 extern consvar_t cv_glskydome;
-
-extern consvar_t cv_glsolvetjoin, cv_glpolytile, cv_glpolyshape;
 
 extern consvar_t cv_glbatching;
 extern consvar_t cv_glwireframe;
@@ -155,12 +153,12 @@ extern ps_metric_t ps_hw_numcolors;
 extern ps_metric_t ps_hw_batchsorttime;
 extern ps_metric_t ps_hw_batchdrawtime;
 
-extern boolean gl_init;
-extern boolean gl_maploaded;
-extern boolean gl_sessioncommandsadded;
-extern boolean gl_shadersavailable;
+extern dboolean gl_init;
+extern dboolean gl_maploaded;
+extern dboolean gl_sessioncommandsadded;
+extern dboolean gl_shadersavailable;
 
-extern boolean gl_rendering_skybox;
+extern dboolean gl_rendering_skybox;
 
 #ifdef __cplusplus
 } // extern "C"

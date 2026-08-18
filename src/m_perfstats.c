@@ -32,12 +32,12 @@ struct perfstatrow {
 	const char  * lores_label;
 	const char  * hires_label;
 	ps_metric_t * metric;
-	UINT8         flags;
+	uint8_t         flags;
 };
 
 // perfstatrow_t flags
 
-#define PS_TIME      1  // metric measures time (uses precise_t instead of INT32)
+#define PS_TIME      1  // metric measures time (uses precise_t instead of int32_t)
 #define PS_LEVEL     2  // metric is valid only when a level is active
 #define PS_SW        4  // metric is valid only in software mode
 #define PS_HW        8  // metric is valid only in opengl mode
@@ -311,18 +311,18 @@ void PS_ResetBotInfo(void)
 	ps_botticcmd_time.value.p = 0;
 }
 
-static boolean PS_HighResolution(void)
+static dboolean PS_HighResolution(void)
 {
 	return (vid.width >= 640 && vid.height >= 400);
 }
 
-static boolean PS_IsLevelActive(void)
+static dboolean PS_IsLevelActive(void)
 {
 	return gamestate == GS_LEVEL;
 }
 
 // Is the row valid in the current context?
-static boolean PS_IsRowValid(perfstatrow_t *row)
+static dboolean PS_IsRowValid(perfstatrow_t *row)
 {
 	return !((row->flags & PS_LEVEL && !PS_IsLevelActive())
 		|| (row->flags & PS_SW && rendermode != render_soft)
@@ -334,9 +334,9 @@ static boolean PS_IsRowValid(perfstatrow_t *row)
 }
 
 // Should the row be visible on the screen?
-static boolean PS_IsRowVisible(perfstatrow_t *row)
+static dboolean PS_IsRowVisible(perfstatrow_t *row)
 {
-	boolean value_is_zero;
+	dboolean value_is_zero;
 
 	if (row->flags & PS_TIME)
 		value_is_zero = row->metric->value.p == 0;
@@ -350,17 +350,17 @@ static boolean PS_IsRowVisible(perfstatrow_t *row)
 typedef union
 {
 	char *c;
-	UINT32 *i;
+	uint32_t *i;
 	precise_t *p;
 } history_read_pos_t;
 
-static INT32 PS_GetMetricAverage(ps_metric_t *metric, boolean time_metric)
+static int32_t PS_GetMetricAverage(ps_metric_t *metric, dboolean time_metric)
 {
 	history_read_pos_t history_read_pos;
 	history_read_pos.c = metric->history; // char* used for pointer arithmetic
-	INT64 sum = 0;
+	int64_t sum = 0;
 	int i;
-	int value_size = time_metric ? sizeof(precise_t) : sizeof(INT32);
+	int value_size = time_metric ? sizeof(precise_t) : sizeof(int32_t);
 
 	for (i = 0; i < cv_ps_samplesize.value; i++)
 	{
@@ -374,17 +374,17 @@ static INT32 PS_GetMetricAverage(ps_metric_t *metric, boolean time_metric)
 	return sum / cv_ps_samplesize.value;
 }
 
-static INT32 PS_GetMetricMinOrMax(ps_metric_t *metric, boolean time_metric, boolean get_max)
+static int32_t PS_GetMetricMinOrMax(ps_metric_t *metric, dboolean time_metric, dboolean get_max)
 {
 	history_read_pos_t history_read_pos;
 	history_read_pos.c = metric->history; // char* used for pointer arithmetic
-	INT32 found_value = get_max ? INT32_MIN : INT32_MAX;
+	int32_t found_value = get_max ? INT32_MIN : INT32_MAX;
 	int i;
-	int value_size = time_metric ? sizeof(precise_t) : sizeof(INT32);
+	int value_size = time_metric ? sizeof(precise_t) : sizeof(int32_t);
 
 	for (i = 0; i < cv_ps_samplesize.value; i++)
 	{
-		INT32 value;
+		int32_t value;
 
 		if (time_metric)
 			value = *history_read_pos.p / (I_GetPrecisePrecision() / 1000000);
@@ -404,18 +404,18 @@ static INT32 PS_GetMetricMinOrMax(ps_metric_t *metric, boolean time_metric, bool
 }
 
 // Calculates the standard deviation for metric.
-static INT32 PS_GetMetricSD(ps_metric_t *metric, boolean time_metric)
+static int32_t PS_GetMetricSD(ps_metric_t *metric, dboolean time_metric)
 {
 	history_read_pos_t history_read_pos;
 	history_read_pos.c = metric->history; // char* used for pointer arithmetic
-	INT64 sum = 0;
+	int64_t sum = 0;
 	int i;
-	int value_size = time_metric ? sizeof(precise_t) : sizeof(INT32);
-	INT32 avg = PS_GetMetricAverage(metric, time_metric);
+	int value_size = time_metric ? sizeof(precise_t) : sizeof(int32_t);
+	int32_t avg = PS_GetMetricAverage(metric, time_metric);
 
 	for (i = 0; i < cv_ps_samplesize.value; i++)
 	{
-		INT64 value;
+		int64_t value;
 
 		if (time_metric)
 			value = *history_read_pos.p / (I_GetPrecisePrecision() / 1000000);
@@ -432,7 +432,7 @@ static INT32 PS_GetMetricSD(ps_metric_t *metric, boolean time_metric)
 }
 
 // Returns the value to show on screen for metric.
-static INT32 PS_GetMetricScreenValue(ps_metric_t *metric, boolean time_metric)
+static int32_t PS_GetMetricScreenValue(ps_metric_t *metric, dboolean time_metric)
 {
 	if (cv_ps_samplesize.value > 1 && metric->history)
 	{
@@ -459,8 +459,8 @@ static INT32 PS_GetMetricScreenValue(ps_metric_t *metric, boolean time_metric)
 
 static int PS_DrawPerfRows(int x, int y, int color, perfstatrow_t *rows)
 {
-	const boolean hires = PS_HighResolution();
-	INT32 draw_flags = V_MONOSPACE | color;
+	const dboolean hires = PS_HighResolution();
+	int32_t draw_flags = V_MONOSPACE | color;
 	perfstatrow_t * row;
 	int draw_y = y;
 
@@ -470,7 +470,7 @@ static int PS_DrawPerfRows(int x, int y, int color, perfstatrow_t *rows)
 	for (row = rows; row->lores_label; ++row)
 	{
 		const char *label;
-		INT32 value;
+		int32_t value;
 		char *final_str;
 
 		if (!PS_IsRowVisible(row))
@@ -495,14 +495,14 @@ static int PS_DrawPerfRows(int x, int y, int color, perfstatrow_t *rows)
 	return draw_y;
 }
 
-static void PS_UpdateMetricHistory(ps_metric_t *metric, boolean time_metric, boolean frame_metric)
+static void PS_UpdateMetricHistory(ps_metric_t *metric, dboolean time_metric, dboolean frame_metric)
 {
 	int index = frame_metric ? ps_frame_index : ps_tick_index;
 
 	if (!metric->history)
 	{
 		// allocate history table
-		int value_size = time_metric ? sizeof(precise_t) : sizeof(INT32);
+		int value_size = time_metric ? sizeof(precise_t) : sizeof(int32_t);
 		void** memory_user = &metric->history;
 
 		metric->history = Z_Calloc(value_size * cv_ps_samplesize.value, PU_PERFSTATS,
@@ -522,12 +522,12 @@ static void PS_UpdateMetricHistory(ps_metric_t *metric, boolean time_metric, boo
 	}
 	else
 	{
-		INT32 *history = (INT32*)metric->history;
+		int32_t *history = (int32_t*)metric->history;
 		history[index] = metric->value.i;
 	}
 }
 
-static void PS_UpdateRowHistories(perfstatrow_t *rows, boolean frame_metric)
+static void PS_UpdateRowHistories(perfstatrow_t *rows, dboolean frame_metric)
 {
 	perfstatrow_t *row;
 	for (row = rows; row->lores_label; row++)
@@ -746,9 +746,9 @@ static void PS_DrawDescriptorHeader(void)
 			"maximum"
 		};
 
-		const boolean hires = PS_HighResolution();
+		const dboolean hires = PS_HighResolution();
 		char* str;
-		INT32 flags = V_MONOSPACE | V_ALLOWLOWERCASE;
+		int32_t flags = V_MONOSPACE | V_ALLOWLOWERCASE;
 		int samples_left = max(ps_frame_samples_left, ps_tick_samples_left);
 		int x, y;
 
@@ -784,7 +784,7 @@ static void PS_DrawDescriptorHeader(void)
 
 static void PS_DrawRenderStats(void)
 {
-	const boolean hires = PS_HighResolution();
+	const dboolean hires = PS_HighResolution();
 	const int half_row = hires ? 5 : 4;
 	int x, y, cy = 10;
 
@@ -821,7 +821,7 @@ static void PS_DrawRenderStats(void)
 
 static void PS_DrawGameLogicStats(void)
 {
-	const boolean hires = PS_HighResolution();
+	const dboolean hires = PS_HighResolution();
 	int x, y;
 
 	PS_DrawDescriptorHeader();
@@ -862,11 +862,11 @@ static void draw_think_frame_stats(int hook_length, ps_hookinfo_t *hook)
 	// text writing position
 	int x = START_X;
 	int y = START_Y;
-	UINT32 text_color;
+	uint32_t text_color;
 	char tempbuffer[LUA_IDSIZE];
 	char last_mod_name[LUA_IDSIZE];
 	last_mod_name[0] = '\0';
-	INT32 total = 0;
+	int32_t total = 0;
 
 	//Decide page length based and drawn text on choosen thinker type
 	switch (cv_perfstats.value)
@@ -909,7 +909,7 @@ static void draw_think_frame_stats(int hook_length, ps_hookinfo_t *hook)
 	{
 #define NEXT_ROW() y += HEIGHT;
 
-		INT32 value = PS_GetMetricScreenValue(&hook[i].time_taken, true);
+		int32_t value = PS_GetMetricScreenValue(&hook[i].time_taken, true);
 		total += value;
 
 		if (i < pagestart || i >= pageend) continue;

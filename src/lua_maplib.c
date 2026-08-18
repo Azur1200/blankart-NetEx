@@ -605,12 +605,12 @@ static int sectorlines_get(lua_State *L)
 		if (!seclines || !(*seclines))
 		{
 			if (field == 0) {
-				lua_pushboolean(L, 0);
+				lua_pushdboolean(L, 0);
 				return 1;
 			}
 			return luaL_error(L, "accessed sector_t.lines doesn't exist anymore.");
 		} else if (field == 0) {
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 		}
 	}
@@ -668,7 +668,7 @@ static int sectorlines_num(lua_State *L)
 // args, i -> args[i]
 static int sectorargs_get(lua_State *L)
 {
-	INT32 *args = *((INT32**)luaL_checkudata(L, 1, META_SECTORARGS));
+	int32_t *args = *((int32_t**)luaL_checkudata(L, 1, META_SECTORARGS));
 	int i = luaL_checkinteger(L, 2);
 	if (i < 0 || i >= NUM_SCRIPT_ARGS)
 		return luaL_error(L, LUA_QL("sector_t.args") " index cannot be %d", i);
@@ -707,12 +707,12 @@ static int sector_get(lua_State *L)
 {
 	sector_t *sector = *((sector_t **)luaL_checkudata(L, 1, META_SECTOR));
 	enum sector_e field = Lua_optoption(L, 2, sector_valid, sector_fields_ref);
-	INT16 i;
+	int16_t i;
 
 	if (!sector)
 	{
 		if (field == sector_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed sector_t doesn't exist anymore.");
@@ -721,7 +721,7 @@ static int sector_get(lua_State *L)
 	switch(field)
 	{
 	case sector_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case sector_floorheight:
 		lua_pushfixed(L, sector->floorheight);
@@ -754,19 +754,19 @@ static int sector_get(lua_State *L)
 		lua_pushinteger(L, sector->floorlightlevel);
 		return 1;
 	case sector_floorlightabsolute:
-		lua_pushboolean(L, sector->floorlightabsolute);
+		lua_pushdboolean(L, sector->floorlightabsolute);
 		return 1;
 	case sector_ceilinglightlevel:
 		lua_pushinteger(L, sector->ceilinglightlevel);
 		return 1;
 	case sector_ceilinglightabsolute:
-		lua_pushboolean(L, sector->ceilinglightabsolute);
+		lua_pushdboolean(L, sector->ceilinglightabsolute);
 		return 1;
 	case sector_special:
 		lua_pushinteger(L, sector->special);
 		return 1;
 	case sector_tag:
-		lua_pushinteger(L, (UINT16)Tag_FGet(&sector->tags));
+		lua_pushinteger(L, (uint16_t)Tag_FGet(&sector->tags));
 		return 1;
 	case sector_taglist:
 		LUA_PushUserdata(L, &sector->tags, META_SECTORTAGLIST);
@@ -816,16 +816,16 @@ static int sector_get(lua_State *L)
 		lua_pushinteger(L, sector->specialflags);
 		return 1;
 	case sector_damagetype: // damagetype
-		lua_pushinteger(L, (UINT8)sector->damagetype);
+		lua_pushinteger(L, (uint8_t)sector->damagetype);
 		return 1;
 	case sector_offroad: // offroad
 		lua_pushfixed(L, sector->offroad);
 		return 1;
 	case sector_triggertag: // triggertag
-		lua_pushinteger(L, (INT16)sector->triggertag);
+		lua_pushinteger(L, (int16_t)sector->triggertag);
 		return 1;
 	case sector_triggerer: // triggerer
-		lua_pushinteger(L, (UINT8)sector->triggerer);
+		lua_pushinteger(L, (uint8_t)sector->triggerer);
 		return 1;
 	case sector_friction: // friction
 		lua_pushfixed(L, sector->friction);
@@ -837,7 +837,7 @@ static int sector_get(lua_State *L)
 		LUA_PushUserdata(L, &sector->botController, META_BOTCONTROLLER);
 		return 1;
 	case sector_action: // action
-		lua_pushinteger(L, (INT16)sector->action);
+		lua_pushinteger(L, (int16_t)sector->action);
 		return 1;
 	case sector_args:
 		LUA_PushUserdata(L, sector->args, META_SECTORARGS);
@@ -881,7 +881,7 @@ static int sector_set(lua_State *L)
 	default:
 		return luaL_error(L, "sector_t has no field named " LUA_QS ".", lua_tostring(L, 2));
 	case sector_floorheight: { // floorheight
-		boolean flag;
+		dboolean flag;
 		tm_t ptm = g_tm;
 
 		fixed_t lastpos = sector->floorheight;
@@ -896,7 +896,7 @@ static int sector_set(lua_State *L)
 		break;
 	}
 	case sector_ceilingheight: { // ceilingheight
-		boolean flag;
+		dboolean flag;
 		tm_t ptm = g_tm;
 
 		fixed_t lastpos = sector->ceilingheight;
@@ -917,25 +917,25 @@ static int sector_set(lua_State *L)
 		sector->ceilingpic = P_AddLevelFlatRuntime(luaL_checkstring(L, 3));
 		break;
 	case sector_lightlevel:
-		sector->lightlevel = (INT16)luaL_checkinteger(L, 3);
+		sector->lightlevel = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_floorlightlevel:
-		sector->floorlightlevel = (INT16)luaL_checkinteger(L, 3);
+		sector->floorlightlevel = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_floorlightabsolute:
-		sector->floorlightabsolute = luaL_checkboolean(L, 3);
+		sector->floorlightabsolute = luaL_checkdboolean(L, 3);
 		break;
 	case sector_ceilinglightlevel:
-		sector->ceilinglightlevel = (INT16)luaL_checkinteger(L, 3);
+		sector->ceilinglightlevel = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_ceilinglightabsolute:
-		sector->ceilinglightabsolute = luaL_checkboolean(L, 3);
+		sector->ceilinglightabsolute = luaL_checkdboolean(L, 3);
 		break;
 	case sector_special:
-		sector->special = (INT16)luaL_checkinteger(L, 3);
+		sector->special = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_tag:
-		Tag_SectorFSet((UINT32)(sector - sectors), (INT16)luaL_checkinteger(L, 3));
+		Tag_SectorFSet((uint32_t)(sector - sectors), (int16_t)luaL_checkinteger(L, 3));
 		break;
 	case sector_taglist:
 		return LUA_ErrSetDirectly(L, "sector_t", "taglist");
@@ -947,22 +947,22 @@ static int sector_set(lua_State *L)
 		sector->specialflags = luaL_checkinteger(L, 3);
 		break;
 	case sector_damagetype:
-		sector->damagetype = (UINT8)luaL_checkinteger(L, 3);
+		sector->damagetype = (uint8_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_offroad:
 		sector->offroad = luaL_checkfixed(L, 3);
 		break;
 	case sector_triggertag:
-		sector->triggertag = (INT16)luaL_checkinteger(L, 3);
+		sector->triggertag = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_triggerer:
-		sector->triggerer = (UINT8)luaL_checkinteger(L, 3);
+		sector->triggerer = (uint8_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_gravity:
 		sector->gravity = luaL_checkfixed(L, 3);
 		break;
 	case sector_action:
-		sector->action = (INT16)luaL_checkinteger(L, 3);
+		sector->action = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case sector_activation:
 		sector->activation = luaL_checkinteger(L, 3);
@@ -992,7 +992,7 @@ static int subsector_get(lua_State *L)
 	if (!subsector)
 	{
 		if (field == subsector_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed subsector_t doesn't exist anymore.");
@@ -1001,7 +1001,7 @@ static int subsector_get(lua_State *L)
 	switch(field)
 	{
 	case subsector_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case subsector_sector:
 		LUA_PushUserdata(L, subsector->sector, META_SECTOR);
@@ -1035,7 +1035,7 @@ static int subsector_num(lua_State *L)
 // args, i -> args[i]
 static int lineargs_get(lua_State *L)
 {
-	INT32 *args = *((INT32**)luaL_checkudata(L, 1, META_LINEARGS));
+	int32_t *args = *((int32_t**)luaL_checkudata(L, 1, META_LINEARGS));
 	int i = luaL_checkinteger(L, 2);
 	if (i < 0 || i >= NUM_SCRIPT_ARGS)
 		return luaL_error(L, LUA_QL("line_t.args") " index cannot be %d", i);
@@ -1078,7 +1078,7 @@ static int line_get(lua_State *L)
 	if (!line)
 	{
 		if (field == line_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed line_t doesn't exist anymore.");
@@ -1087,7 +1087,7 @@ static int line_get(lua_State *L)
 	switch(field)
 	{
 	case line_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case line_v1:
 		LUA_PushUserdata(L, line->v1, META_VERTEX);
@@ -1202,7 +1202,7 @@ static int line_num(lua_State *L)
 
 static int sidenum_get(lua_State *L)
 {
-	UINT16 *sidenum = *((UINT16 **)luaL_checkudata(L, 1, META_SIDENUM));
+	uint16_t *sidenum = *((uint16_t **)luaL_checkudata(L, 1, META_SIDENUM));
 	int i;
 	lua_settop(L, 2);
 	if (!lua_isnumber(L, 2))
@@ -1211,12 +1211,12 @@ static int sidenum_get(lua_State *L)
 		if (!sidenum)
 		{
 			if (field == 0) {
-				lua_pushboolean(L, 0);
+				lua_pushdboolean(L, 0);
 				return 1;
 			}
 			return luaL_error(L, "accessed line_t doesn't exist anymore.");
 		} else if (field == 0) {
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 		}
 	}
@@ -1242,7 +1242,7 @@ static int side_get(lua_State *L)
 	if (!side)
 	{
 		if (field == side_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed side_t doesn't exist anymore.");
@@ -1251,7 +1251,7 @@ static int side_get(lua_State *L)
 	switch(field)
 	{
 	case side_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case side_textureoffset:
 		lua_pushfixed(L, side->textureoffset);
@@ -1313,7 +1313,7 @@ static int side_set(lua_State *L)
 	if (!side)
 	{
 		if (field == side_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed side_t doesn't exist anymore.");
@@ -1390,7 +1390,7 @@ static int vertex_get(lua_State *L)
 	if (!vertex)
 	{
 		if (field == vertex_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed vertex_t doesn't exist anymore.");
@@ -1399,7 +1399,7 @@ static int vertex_get(lua_State *L)
 	switch(field)
 	{
 	case vertex_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case vertex_x:
 		lua_pushfixed(L, vertex->x);
@@ -1408,10 +1408,10 @@ static int vertex_get(lua_State *L)
 		lua_pushfixed(L, vertex->y);
 		return 1;
 	case vertex_floorzset:
-		lua_pushboolean(L, vertex->floorzset);
+		lua_pushdboolean(L, vertex->floorzset);
 		return 1;
 	case vertex_ceilingzset:
-		lua_pushboolean(L, vertex->ceilingzset);
+		lua_pushdboolean(L, vertex->ceilingzset);
 		return 1;
 	case vertex_floorz:
 		lua_pushfixed(L, vertex->floorz);
@@ -1448,7 +1448,7 @@ static int seg_get(lua_State *L)
 	if (!seg)
 	{
 		if (field == seg_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed seg_t doesn't exist anymore.");
@@ -1457,7 +1457,7 @@ static int seg_get(lua_State *L)
 	switch(field)
 	{
 	case seg_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case seg_v1:
 		LUA_PushUserdata(L, seg->v1, META_VERTEX);
@@ -1514,7 +1514,7 @@ static int node_get(lua_State *L)
 	if (!node)
 	{
 		if (field == node_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed node_t doesn't exist anymore.");
@@ -1523,7 +1523,7 @@ static int node_get(lua_State *L)
 	switch(field)
 	{
 	case node_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case node_x:
 		lua_pushfixed(L, node->x);
@@ -1574,12 +1574,12 @@ static int nodebbox_get(lua_State *L)
 		if (!bbox)
 		{
 			if (field == 0) {
-				lua_pushboolean(L, 0);
+				lua_pushdboolean(L, 0);
 				return 1;
 			}
 			return luaL_error(L, "accessed node_t doesn't exist anymore.");
 		} else if (field == 0) {
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 		}
 	}
@@ -1647,7 +1647,7 @@ static int nodebbox_call(lua_State *L)
 // node.children[i]: i = 0 or 1
 static int nodechildren_get(lua_State *L)
 {
-	UINT16 *children = *((UINT16 **)luaL_checkudata(L, 1, META_NODECHILDREN));
+	uint16_t *children = *((uint16_t **)luaL_checkudata(L, 1, META_NODECHILDREN));
 	int i;
 	lua_settop(L, 2);
 	if (!lua_isnumber(L, 2))
@@ -1656,12 +1656,12 @@ static int nodechildren_get(lua_State *L)
 		if (!children)
 		{
 			if (field == nodechild_valid) {
-				lua_pushboolean(L, 0);
+				lua_pushdboolean(L, 0);
 				return 1;
 			}
 			return luaL_error(L, "accessed node_t doesn't exist anymore.");
 		} else if (field == nodechild_valid) {
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 		} else switch (field) {
 			case nodechild_right: i = 0; break;
@@ -1696,12 +1696,12 @@ static int bbox_get(lua_State *L)
 		if (!bbox)
 		{
 			if (field == bbox_valid) {
-				lua_pushboolean(L, 0);
+				lua_pushdboolean(L, 0);
 				return 1;
 			}
 			return luaL_error(L, "accessed bbox doesn't exist anymore.");
 		} else if (field == bbox_valid) {
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 		} else switch (field) {
 			case bbox_top:    i = BOXTOP;    break;
@@ -2073,9 +2073,9 @@ static int lib_numnodes(lua_State *L)
 // ffloor_t //
 //////////////
 
-static INT32 P_GetOldFOFFlags(ffloor_t *fflr)
+static int32_t P_GetOldFOFFlags(ffloor_t *fflr)
 {
-	INT32 result = 0;
+	int32_t result = 0;
 	if (fflr->fofflags & FOF_EXISTS)
 		result |= FF_OLD_EXISTS;
 	if (fflr->fofflags & FOF_BLOCKPLAYER)
@@ -2153,12 +2153,12 @@ static int ffloor_get(lua_State *L)
 {
 	ffloor_t *ffloor = *((ffloor_t **)luaL_checkudata(L, 1, META_FFLOOR));
 	enum ffloor_e field = Lua_optoption(L, 2, ffloor_valid, ffloor_fields_ref);
-	INT16 i;
+	int16_t i;
 
 	if (!ffloor)
 	{
 		if (field == ffloor_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed ffloor_t doesn't exist anymore.");
@@ -2167,7 +2167,7 @@ static int ffloor_get(lua_State *L)
 	switch(field)
 	{
 	case ffloor_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case ffloor_topheight:
 		lua_pushfixed(L, *ffloor->topheight);
@@ -2358,7 +2358,7 @@ static int ffloor_set(lua_State *L)
 	default:
 		return luaL_error(L, "ffloor_t has no field named " LUA_QS ".", lua_tostring(L, 2));
 	case ffloor_topheight: { // topheight
-		boolean flag;
+		dboolean flag;
 		fixed_t lastpos = *ffloor->topheight;
 		tm_t ptm = g_tm;
 
@@ -2377,10 +2377,10 @@ static int ffloor_set(lua_State *L)
 		*ffloor->toppic = P_AddLevelFlatRuntime(luaL_checkstring(L, 3));
 		break;
 	case ffloor_toplightlevel:
-		*ffloor->toplightlevel = (INT16)luaL_checkinteger(L, 3);
+		*ffloor->toplightlevel = (int16_t)luaL_checkinteger(L, 3);
 		break;
 	case ffloor_bottomheight: { // bottomheight
-		boolean flag;
+		dboolean flag;
 		fixed_t lastpos = *ffloor->bottomheight;
 		tm_t ptm = g_tm;
 
@@ -2416,10 +2416,10 @@ static int ffloor_set(lua_State *L)
 		break;
 	}
 	case ffloor_alpha:
-		ffloor->alpha = (INT32)luaL_checkinteger(L, 3);
+		ffloor->alpha = (int32_t)luaL_checkinteger(L, 3);
 		break;
 	case ffloor_blend:
-		ffloor->blend = (INT32)luaL_checkinteger(L, 3);
+		ffloor->blend = (int32_t)luaL_checkinteger(L, 3);
 		break;
 	}
 	return 0;
@@ -2439,7 +2439,7 @@ static int slope_get(lua_State *L)
 	if (!slope)
 	{
 		if (field == slope_valid) {
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 		return luaL_error(L, "accessed pslope_t doesn't exist anymore.");
@@ -2448,7 +2448,7 @@ static int slope_get(lua_State *L)
 	switch(field)
 	{
 	case slope_valid: // valid
-		lua_pushboolean(L, 1);
+		lua_pushdboolean(L, 1);
 		return 1;
 	case slope_o: // o
 	{
@@ -2590,7 +2590,7 @@ static int lib_getMapheaderinfo(lua_State *L)
 	lua_remove(L, 1); // dummy userdata table is unused.
 	if (lua_isnumber(L, 1))
 	{
-		INT32 i = lua_tointeger(L, 1);
+		int32_t i = lua_tointeger(L, 1);
 		if (lua_compatmode)
 			i = G_KartMapToNative(i);
 		if (--i < 0 || i >= nummapheaders)
@@ -2648,7 +2648,7 @@ static int mapheaderinfo_get(lua_State *L)
 			lua_pushstring(L, header->musname[0]);
 			return 1;
 		}
-		UINT8 j;
+		uint8_t j;
 		lua_createtable(L, header->musname_size, 0);
 		for (j = 0; j < header->musname_size; j++)
 		{
@@ -2663,7 +2663,7 @@ static int mapheaderinfo_get(lua_State *L)
 			lua_pushstring(L, header->encoremusname[0]);
 			return 1;
 		}
-		UINT8 j;
+		uint8_t j;
 		lua_createtable(L, header->encoremusname_size, 0);
 		for (j = 0; j < header->encoremusname_size; j++)
 		{
@@ -2718,13 +2718,13 @@ static int mapheaderinfo_get(lua_State *L)
 	else if (fastcmp(field, "gravity"))
 		lua_pushfixed(L, header->gravity);
 	else if (fastcmp(field, "use_walltransfer"))
-		lua_pushboolean(L, header->use_walltransfer);
+		lua_pushdboolean(L, header->use_walltransfer);
 	else if (fastcmp(field, "use_terrain"))
-		lua_pushboolean(L, header->use_terrain);
+		lua_pushdboolean(L, header->use_terrain);
 	else {
 		// Read custom vars now
 		// (note: don't include the "LUA." in your lua scripts!)
-		UINT8 j = 0;
+		uint8_t j = 0;
 		for (;j < header->numCustomOptions && !fastcmp(field, header->customopts[j].option); ++j);
 
 		if(j < header->numCustomOptions)
@@ -2750,7 +2750,7 @@ static int activator_get(lua_State *L)
 	{
 		if (field == activator_valid)
 		{
-			lua_pushboolean(L, 0);
+			lua_pushdboolean(L, 0);
 			return 1;
 		}
 
@@ -2760,7 +2760,7 @@ static int activator_get(lua_State *L)
 	switch (field)
 	{
 		case activator_valid:
-			lua_pushboolean(L, 1);
+			lua_pushdboolean(L, 1);
 			return 1;
 
 		case activator_mo:
@@ -2804,7 +2804,7 @@ static int botcontroller_get(lua_State *L)
 	if (!botcontroller)
 	{
 		if (field == botcontroller_valid) {
-			lua_pushboolean(L, false);
+			lua_pushdboolean(L, false);
 			return 1;
 		}
 		return luaL_error(L, "accessed botcontroller_t doesn't exist anymore.");
@@ -2813,7 +2813,7 @@ static int botcontroller_get(lua_State *L)
 	switch (field)
 	{
 		case botcontroller_valid:
-			lua_pushboolean(L, true);
+			lua_pushdboolean(L, true);
 			return 1;
 
 		//case botcontroller_trick:

@@ -110,12 +110,12 @@ void P_ClosestPointOnLine3D(const vector3_t *p, const vector3_t *Line, vector3_t
 // killough 5/3/98: reformatted, cleaned up
 // ioanch 20151228: made line const
 //
-INT32 P_PointOnLineSide(fixed_t x, fixed_t y, const line_t *line)
+int32_t P_PointOnLineSide(fixed_t x, fixed_t y, const line_t *line)
 {
 	return
 		!line->dx ? x <= line->v1->x ? line->dy > 0 : line->dy < 0 :
 		!line->dy ? y <= line->v1->y ? line->dx < 0 : line->dx > 0 :
-		((INT64)y - line->v1->y) * line->dx >= line->dy * ((INT64)x - line->v1->x);
+		((int64_t)y - line->v1->y) * line->dx >= line->dy * ((int64_t)x - line->v1->x);
 }
 
 //
@@ -125,9 +125,9 @@ INT32 P_PointOnLineSide(fixed_t x, fixed_t y, const line_t *line)
 //
 // killough 5/3/98: reformatted, cleaned up
 //
-INT32 P_BoxOnLineSide(const fixed_t *tmbox, const line_t *ld)
+int32_t P_BoxOnLineSide(const fixed_t *tmbox, const line_t *ld)
 {
-	INT32 p;
+	int32_t p;
 
 	switch (ld->slopetype)
 	{
@@ -157,13 +157,13 @@ INT32 P_BoxOnLineSide(const fixed_t *tmbox, const line_t *ld)
 //
 // killough 5/3/98: reformatted, cleaned up
 //
-static INT32 P_PointOnDivlineSide(fixed_t x, fixed_t y, const divline_t *line)
+static int32_t P_PointOnDivlineSide(fixed_t x, fixed_t y, const divline_t *line)
 {
 	return
 		line->dx == 0 ? x <= line->x ? line->dy > 0 : line->dy < 0 :
 		line->dy == 0 ? y <= line->y ? line->dx < 0 : line->dx > 0 :
 		(line->dy ^ line->dx ^ (x -= line->x) ^ (y -= line->y)) < 0 ? (line->dy ^ x) < 0 :
-		(INT64)(y) * line->dx >= (INT64)(line->dy) * x;
+		(int64_t)(y) * line->dx >= (int64_t)(line->dy) * x;
 }
 
 //
@@ -191,7 +191,7 @@ fixed_t P_InterceptVector(const divline_t *v2, const divline_t *v1)
 {
 	// This is from PRBoom+ by Colin Phipps , GPL 2
 	// no precision/overflow problems
-	INT64 den = (INT64)(v1->dy) * v2->dx - (INT64)(v1->dx) * v2->dy;
+	int64_t den = (int64_t)(v1->dy) * v2->dx - (int64_t)(v1->dx) * v2->dy;
 	den >>= 16;
 
 	if (!den)
@@ -199,7 +199,7 @@ fixed_t P_InterceptVector(const divline_t *v2, const divline_t *v1)
 		return 0;
 	}
 
-	return (fixed_t)(((INT64)(v1->x - v2->x) * v1->dy - (INT64)(v1->y - v2->y) * v1->dx) / den);
+	return (fixed_t)(((int64_t)(v1->x - v2->x) * v1->dy - (int64_t)(v1->y - v2->y) * v1->dx) / den);
 }
 
 static fixed_t dist2line(const line_t *ld, const fixed_t x, const fixed_t y)
@@ -236,12 +236,12 @@ line_t * P_FindNearestLine
 (		const fixed_t    x,
 		const fixed_t    y,
 		const sector_t * sector,
-		const INT32      special)
+		const int32_t      special)
 {
 	fixed_t nearest = INT32_MAX;
 	line_t *near_line = NULL;
 	size_t i;
-	INT32 line = -1;
+	int32_t line = -1;
 
 	if (special == -1)
 	{
@@ -264,7 +264,7 @@ line_t * P_FindNearestLine
 	else
 	{
 		// if all linedefs are exhausted, this returns numlines...
-		while (line = P_FindSpecialLineFromTag(special, -1, line), line != -1 && line != (INT32)numlines)
+		while (line = P_FindSpecialLineFromTag(special, -1, line), line != -1 && line != (int32_t)numlines)
 		{
 			checknearline(&lines[line], &nearest, &near_line, x, y);
 		}
@@ -422,7 +422,7 @@ void P_CameraLineOpening(line_t *linedef, opening_t *open)
 	open->range = (open->ceiling - open->floor);
 }
 
-boolean
+dboolean
 P_GetMidtextureTopBottom
 (		line_t * linedef,
 		opening_t *open,
@@ -431,7 +431,7 @@ P_GetMidtextureTopBottom
 {
 	side_t *side = &sides[linedef->sidenum[0]];
 	fixed_t textop, texbottom, texheight;
-	INT32 texnum = R_GetTextureNum(side->midtexture); // make sure the texture is actually valid
+	int32_t texnum = R_GetTextureNum(side->midtexture); // make sure the texture is actually valid
 
 	//sector_t *front = linedef->frontsector;
 	//sector_t *back = linedef->backsector;
@@ -499,7 +499,7 @@ P_GetMidtextureTopBottom
 	return true;
 }
 
-boolean
+dboolean
 P_GetTripwireTopBottom
 (		line_t * linedef,
 		fixed_t x,
@@ -509,7 +509,7 @@ P_GetTripwireTopBottom
 {
 	side_t *side = &sides[linedef->sidenum[0]];
 	fixed_t textop, texbottom, texheight;
-	INT32 texnum = R_GetTextureNum(side->midtexture); // make sure the texture is actually valid
+	int32_t texnum = R_GetTextureNum(side->midtexture); // make sure the texture is actually valid
 
 	sector_t *front = linedef->frontsector;
 	sector_t *back = linedef->backsector;
@@ -588,7 +588,7 @@ P_GetTripwireTopBottom
 	return true;
 }
 
-boolean P_MidtextureIsSolid(line_t *linedef, mobj_t *mobj)
+dboolean P_MidtextureIsSolid(line_t *linedef, mobj_t *mobj)
 {
 	if (linedef->polyobj)
 	{
@@ -1203,8 +1203,8 @@ void P_UnsetPrecipThingPosition(precipmobj_t *thing)
 
 static void P_LinkToBlockMap(mobj_t *thing, mobj_t **bmap)
 {
-	const INT32 blockx = (unsigned)(thing->x - bmaporgx) >> MAPBLOCKSHIFT;
-	const INT32 blocky = (unsigned)(thing->y - bmaporgy) >> MAPBLOCKSHIFT;
+	const int32_t blockx = (unsigned)(thing->x - bmaporgx) >> MAPBLOCKSHIFT;
+	const int32_t blocky = (unsigned)(thing->y - bmaporgy) >> MAPBLOCKSHIFT;
 
 	if (blockx >= 0 && blockx < bmapwidth
 		&& blocky >= 0 && blocky < bmapheight)
@@ -1376,10 +1376,10 @@ void P_SetPrecipitationThingPosition(precipmobj_t *thing)
 // to P_BlockLinesIterator, then make one or more calls
 // to it.
 //
-boolean P_BlockLinesIterator(INT32 x, INT32 y, BlockItReturn_t (*func)(line_t *))
+dboolean P_BlockLinesIterator(int32_t x, int32_t y, BlockItReturn_t (*func)(line_t *))
 {
-	INT32 offset;
-	const INT32 *list; // Big blockmap
+	int32_t offset;
+	const int32_t *list; // Big blockmap
 	polymaplink_t *plink; // haleyjd 02/22/06
 	line_t *ld;
 
@@ -1454,7 +1454,7 @@ boolean P_BlockLinesIterator(INT32 x, INT32 y, BlockItReturn_t (*func)(line_t *)
 //
 // P_BlockThingsIterator
 //
-boolean P_BlockThingsIterator(INT32 x, INT32 y, BlockItReturn_t (*func)(mobj_t *))
+dboolean P_BlockThingsIterator(int32_t x, int32_t y, BlockItReturn_t (*func)(mobj_t *))
 {
 	mobj_t *mobj, *bnext = NULL;
 
@@ -1527,7 +1527,7 @@ static void P_CheckIntercepts(void)
 //
 static BlockItReturn_t PIT_AddLineIntercepts(line_t *ld)
 {
-	INT32 s1, s2;
+	int32_t s1, s2;
 	fixed_t frac;
 	divline_t dl;
 
@@ -1580,7 +1580,7 @@ static BlockItReturn_t PIT_AddThingIntercepts(mobj_t *thing)
 {
 	size_t numfronts = 0;
 	divline_t line;
-	INT32 i;
+	int32_t i;
 
 	// [RH] Don't check a corner to corner crossection for hit.
 	// Instead, check against the actual bounding box
@@ -1693,7 +1693,7 @@ static BlockItReturn_t PIT_AddThingIntercepts(mobj_t *thing)
 //
 // killough 5/3/98: reformatted, cleaned up
 //
-static boolean P_TraverseIntercepts(traverser_t func, fixed_t maxfrac)
+static dboolean P_TraverseIntercepts(traverser_t func, fixed_t maxfrac)
 {
 	size_t count;
 	intercept_t *in = NULL;
@@ -1740,8 +1740,8 @@ static boolean P_TraverseIntercepts(traverser_t func, fixed_t maxfrac)
 // Returns true if the traverser function returns true
 // for all lines.
 //
-boolean P_PathTraverse(fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2,
-	INT32 flags, traverser_t trav)
+dboolean P_PathTraverse(fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2,
+	int32_t flags, traverser_t trav)
 {
 	validcount++;
 	intercept_p = intercepts;
@@ -1878,11 +1878,11 @@ boolean P_PathTraverse(fixed_t px1, fixed_t py1, fixed_t px2, fixed_t py2,
 
 //abandoned, maybe I'll need it someday..
 /*
-boolean P_RadiusLinesCheck(fixed_t radius, fixed_t x, fixed_t y,
-	boolean (*func)(line_t *))
+dboolean P_RadiusLinesCheck(fixed_t radius, fixed_t x, fixed_t y,
+	dboolean (*func)(line_t *))
 {
-	INT32 xl, xh, yl, yh;
-	INT32 bx, by;
+	int32_t xl, xh, yl, yh;
+	int32_t bx, by;
 
 	g_tm.bbox[BOXTOP] = y + radius;
 	g_tm.bbox[BOXBOTTOM] = y - radius;

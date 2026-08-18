@@ -114,7 +114,7 @@ jingle_t jingleinfo[NUMJINGLES] = {
 // 16 pixels of bob
 //#define MAXBOB (0x10 << FRACBITS)
 
-static boolean onground;
+static dboolean onground;
 
 //
 // P_Thrust
@@ -194,7 +194,7 @@ fixed_t P_ReturnThrustY(mobj_t *mo, angle_t angle, fixed_t move)
 // P_AutoPause
 // Returns true when gameplay should be halted even if the game isn't necessarily paused.
 //
-boolean P_AutoPause(void)
+dboolean P_AutoPause(void)
 {
 	// Don't pause even on menu-up or focus-lost in netgames or record attack
 	if (netgame || modeattacking || gamestate == GS_TITLESCREEN)
@@ -292,7 +292,7 @@ void P_CalcHeight(player_t *player)
   * \return True if the player is considered to be moving.
   * \author Graue <graue@oceanbase.org>
   */
-boolean P_PlayerMoving(INT32 pnum)
+dboolean P_PlayerMoving(int32_t pnum)
 {
 	player_t *p = &players[pnum];
 
@@ -312,7 +312,7 @@ boolean P_PlayerMoving(INT32 pnum)
 //
 // Gets the number (0 based) of the next emerald to obtain
 //
-UINT8 P_GetNextEmerald(void)
+uint8_t P_GetNextEmerald(void)
 {
 	mapnum_t mapnum = gamemap-1;
 
@@ -331,9 +331,9 @@ UINT8 P_GetNextEmerald(void)
 // Award an emerald upon completion
 // of a special stage.
 //
-void P_GiveEmerald(boolean spawnObj)
+void P_GiveEmerald(dboolean spawnObj)
 {
-	UINT8 em = P_GetNextEmerald();
+	uint8_t em = P_GetNextEmerald();
 
 	S_StartSound(NULL, sfx_cgot); // Got the emerald!
 	emeralds |= (1 << em);
@@ -343,7 +343,7 @@ void P_GiveEmerald(boolean spawnObj)
 	{
 		// The Chaos Emerald begins to orbit us!
 		// Only visibly give it to ONE person!
-		UINT8 i, pnum = ((playeringame[consoleplayer]) && (!players[consoleplayer].spectator) && (players[consoleplayer].mo)) ? consoleplayer : 255;
+		uint8_t i, pnum = ((playeringame[consoleplayer]) && (!players[consoleplayer].spectator) && (players[consoleplayer].mo)) ? consoleplayer : 255;
 		for (i = 0; i < MAXPLAYERS; i++)
 		{
 			mobj_t *emmo;
@@ -388,7 +388,7 @@ void P_GiveEmerald(boolean spawnObj)
 void P_GiveFinishFlags(player_t *player)
 {
 	angle_t angle = FixedAngle(player->mo->angle << FRACBITS);
-	UINT8 i;
+	uint8_t i;
 
 	if (!player->mo)
 		return;
@@ -414,10 +414,10 @@ void P_GiveFinishFlags(player_t *player)
 //
 // SRB2Kart, a similar function as above for finding the lowest lap
 //
-UINT8 P_FindLowestLap(void)
+uint8_t P_FindLowestLap(void)
 {
-	INT32 i;
-	UINT8 lowest = UINT8_MAX;
+	int32_t i;
+	uint8_t lowest = UINT8_MAX;
 
 	if (!(gametypes[gametype]->rules & GTR_CIRCUIT))
 		return 0;
@@ -441,10 +441,10 @@ UINT8 P_FindLowestLap(void)
 //
 // P_FindHighestLap
 //
-UINT8 P_FindHighestLap(void)
+uint8_t P_FindHighestLap(void)
 {
-	INT32 i;
-	UINT8 highest = 0;
+	int32_t i;
+	uint8_t highest = 0;
 
 	if (!(gametypes[gametype]->rules & GTR_CIRCUIT))
 		return 0;
@@ -469,7 +469,7 @@ UINT8 P_FindHighestLap(void)
 // Is player in pain??
 // Checks for painstate and flashing, if both found return true
 //
-boolean P_PlayerInPain(const player_t *player)
+dboolean P_PlayerInPain(const player_t *player)
 {
 	if (K_IsPlayerDamaged(player) || player->squishedtimer)
 		return true;
@@ -501,9 +501,9 @@ void P_ResetPlayer(player_t *player)
 // Returns the number of rings successfully given (or taken).
 //
 
-INT32 P_GivePlayerRings(player_t *player, INT32 num_rings)
+int32_t P_GivePlayerRings(player_t *player, int32_t num_rings)
 {
-	INT32 test;
+	int32_t test;
 
 	if (!player->mo)
 		return 0;
@@ -528,7 +528,7 @@ INT32 P_GivePlayerRings(player_t *player, INT32 num_rings)
 // Gives the player an extra life.
 // Call this function when you want to add lives to the player.
 //
-void P_GivePlayerLives(player_t *player, INT32 numlives)
+void P_GivePlayerLives(player_t *player, int32_t numlives)
 {
 	player->lives += numlives;
 
@@ -539,7 +539,7 @@ void P_GivePlayerLives(player_t *player, INT32 numlives)
 }
 
 // Adds to the player's score
-void P_AddPlayerScore(player_t *player, UINT32 amount)
+void P_AddPlayerScore(player_t *player, uint32_t amount)
 {
 	if (!(gametypes[gametype]->rules & GTR_POINTS))
 		return;
@@ -575,8 +575,8 @@ void P_PlayLivesJingle(player_t *player)
 void P_PlayJingle(player_t *player, jingletype_t jingletype)
 {
 	const char *musname = jingleinfo[jingletype].musname;
-	UINT16 musflags = 0;
-	boolean looping = jingleinfo[jingletype].looping;
+	uint16_t musflags = 0;
+	dboolean looping = jingleinfo[jingletype].looping;
 
 	char newmusic[7];
 	strncpy(newmusic, musname, 7);
@@ -592,7 +592,7 @@ void P_PlayJingle(player_t *player, jingletype_t jingletype)
 //
 // P_PlayJingleMusic
 //
-void P_PlayJingleMusic(player_t *player, const char *musname, UINT16 musflags, boolean looping, UINT16 status)
+void P_PlayJingleMusic(player_t *player, const char *musname, uint16_t musflags, dboolean looping, uint16_t status)
 {
 	// If gamestate != GS_LEVEL, always play the jingle (1-up intermission)
 	if (gamestate == GS_LEVEL && player && !P_IsLocalPlayer(player))
@@ -603,11 +603,11 @@ void P_PlayJingleMusic(player_t *player, const char *musname, UINT16 musflags, b
 	S_ChangeMusicInternal(musname, looping);
 }
 
-boolean P_EvaluateMusicStatus(UINT16 status, const char *musname)
+dboolean P_EvaluateMusicStatus(uint16_t status, const char *musname)
 {
 	// \todo lua hook
 	int i;
-	boolean result = false;
+	dboolean result = false;
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
@@ -706,11 +706,11 @@ void P_PlayVictorySound(mobj_t *source)
 //
 // Consistently sets ending music!
 //
-boolean P_EndingMusic(player_t *player)
+dboolean P_EndingMusic(player_t *player)
 {
 	char buffer[9];
-	boolean looping = true;
-	INT32 bestlocalpos, test;
+	dboolean looping = true;
+	int32_t bestlocalpos, test;
 	player_t *bestlocalplayer;
 
 	if (!P_IsLocalPlayer(player)) // Only applies to a local player
@@ -728,7 +728,7 @@ boolean P_EndingMusic(player_t *player)
 
 	if (r_splitscreen)
 	{
-		const UINT8 *localplayertable = G_PartyArray(consoleplayer);
+		const uint8_t *localplayertable = G_PartyArray(consoleplayer);
 
 		if (!((players[localplayertable[0]].exiting || (players[localplayertable[0]].pflags & PF_NOCONTEST))
 			|| (players[localplayertable[1]].exiting || (players[localplayertable[1]].pflags & PF_NOCONTEST))
@@ -764,15 +764,15 @@ boolean P_EndingMusic(player_t *player)
 #undef getplayerpos
 
 	if ((gametypes[gametype]->rules & GTR_CIRCUIT) && bestlocalpos == MAXPLAYERS+1)
-		sprintf(buffer, "k*fail"); // F-Zero death results theme
+		snprintf(buffer, sizeof(buffer), "k*fail"); // F-Zero death results theme
 	else
 	{
 		if (K_IsPlayerLosing(bestlocalplayer))
-			sprintf(buffer, "k*lose");
+			snprintf(buffer, sizeof(buffer), "k*lose");
 		else if (bestlocalpos == 1)
-			sprintf(buffer, "k*win");
+			snprintf(buffer, sizeof(buffer), "k*win");
 		else
-			sprintf(buffer, "k*ok");
+			snprintf(buffer, sizeof(buffer), "k*ok");
 	}
 
 	S_SpeedMusic(1.0f);
@@ -797,7 +797,7 @@ boolean P_EndingMusic(player_t *player)
 //
 void P_RestoreMusic(player_t *player)
 {
-	UINT32 position;
+	uint32_t position;
 
 	if (!P_IsLocalPlayer(player)) // Only applies to a local player
 		return;
@@ -822,12 +822,12 @@ void P_RestoreMusic(player_t *player)
 		return;
 
 	{
-		INT32 wantedmus = 0; // 0 is level music, 1 is invincibility, 2 is grow
+		int32_t wantedmus = 0; // 0 is level music, 1 is invincibility, 2 is grow
 
 		if (r_splitscreen)
 		{
-			INT32 bestlocaltimer = 1;
-			const UINT8 *localplayertable = G_PartyArray(consoleplayer);
+			int32_t bestlocaltimer = 1;
+			const uint8_t *localplayertable = G_PartyArray(consoleplayer);
 
 #define setbests(p) \
 	if (players[p].playerstate == PST_LIVE) \
@@ -912,7 +912,7 @@ void P_RestoreMusic(player_t *player)
 // Returns true if the object is inside goop water.
 // (Spectators and objects otherwise without gravity cannot have goop gravity!)
 //
-boolean P_IsObjectInGoop(const mobj_t *mo)
+dboolean P_IsObjectInGoop(const mobj_t *mo)
 {
 	if (mo->player && mo->player->spectator)
 		return false;
@@ -930,7 +930,7 @@ boolean P_IsObjectInGoop(const mobj_t *mo)
 // on the ground. Takes reverse
 // gravity and FOFs into account.
 //
-boolean P_IsObjectOnGround(const mobj_t *mo)
+dboolean P_IsObjectOnGround(const mobj_t *mo)
 {
 	if (P_IsObjectInGoop(mo))
 	{
@@ -975,7 +975,7 @@ boolean P_IsObjectOnGround(const mobj_t *mo)
 // on the ground in a specific sector. Takes reverse
 // gravity and FOFs into account.
 //
-boolean P_IsObjectOnGroundIn(const mobj_t *mo, const sector_t *sec)
+dboolean P_IsObjectOnGroundIn(const mobj_t *mo, const sector_t *sec)
 {
 	ffloor_t *rover;
 
@@ -1062,7 +1062,7 @@ boolean P_IsObjectOnGroundIn(const mobj_t *mo, const sector_t *sec)
 // Really simple, but personally I think it's also incredibly helpful. I think this is fine in p_user.c
 // -- Sal
 
-boolean P_IsObjectOnRealGround(const mobj_t *mo, const sector_t *sec)
+dboolean P_IsObjectOnRealGround(const mobj_t *mo, const sector_t *sec)
 {
 	// Is the object in reverse gravity?
 	if (mo->eflags & MFE_VERTICALFLIP)
@@ -1087,7 +1087,7 @@ boolean P_IsObjectOnRealGround(const mobj_t *mo, const sector_t *sec)
 // Sets the player momz appropriately.
 // Takes reverse gravity into account.
 //
-void P_SetObjectMomZ(mobj_t *mo, fixed_t value, boolean relative)
+void P_SetObjectMomZ(mobj_t *mo, fixed_t value, dboolean relative)
 {
 	if (mo->eflags & MFE_VERTICALFLIP)
 		value = -value;
@@ -1129,9 +1129,9 @@ fixed_t P_GetPlayerSpinHeight(player_t *player)
 // Returns true if player is
 // ACTUALLY on the local machine
 //
-boolean P_IsMachineLocalPlayer(player_t *player)
+dboolean P_IsMachineLocalPlayer(player_t *player)
 {
-	UINT8 i;
+	uint8_t i;
 
 	if (player == NULL)
 	{
@@ -1154,7 +1154,7 @@ boolean P_IsMachineLocalPlayer(player_t *player)
 // on the local machine
 // (or simulated party)
 //
-boolean P_IsLocalPlayer(const player_t *player)
+dboolean P_IsLocalPlayer(const player_t *player)
 {
 	if (player == NULL)
 	{
@@ -1175,9 +1175,9 @@ boolean P_IsLocalPlayer(const player_t *player)
 // Returns true if player is
 // currently being watched.
 //
-boolean P_IsDisplayPlayer(player_t *player)
+dboolean P_IsDisplayPlayer(player_t *player)
 {
-	UINT8 i;
+	uint8_t i;
 
 	if (player == NULL)
 	{
@@ -1207,7 +1207,7 @@ boolean P_IsDisplayPlayer(player_t *player)
 //
 // Spawns a ghost object on the player. Has an option for "legacy mode".
 //
-mobj_t *P_SpawnGhostMobjEX(mobj_t *mobj, boolean legacy)
+mobj_t *P_SpawnGhostMobjEX(mobj_t *mobj, dboolean legacy)
 {
 	mobj_t *ghost = P_SpawnMobj(mobj->x, mobj->y, mobj->z, MT_GHOST);
 
@@ -1317,7 +1317,7 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 
 	if (!player->spectator)
 	{
-		boolean losing;
+		dboolean losing;
 		if ((gametypes[gametype]->rules & GTR_CIRCUIT)) // If in Race Mode, allow
 		{
 			player->exiting = raceexittime+2;
@@ -1330,7 +1330,7 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 
 			if (cv_kartvoices.value)
 			{
-				//const INT32 sfx_id = (losing ? sfx_klose : sfx_kwin);
+				//const int32_t sfx_id = (losing ? sfx_klose : sfx_kwin);
 				skin_t *playerskin = skins[player->skin];
 
 				const kartvoice_t *playervoice = (!P_MobjWasRemoved(player->mo) ? P_GetMobjVoice(player->mo) : &playerskin->voices[0]);
@@ -1374,8 +1374,8 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 			}
 			else if (!losing)
 			{
-				const UINT8 lifethreshold = 20;
-				UINT8 extra = 0;
+				const uint8_t lifethreshold = 20;
+				uint8_t extra = 0;
 
 				// YOU WIN
 				grandprixinfo.wonround = true;
@@ -1416,10 +1416,10 @@ void P_DoPlayerExit(player_t *player, pflags_t flags)
 // P_DoAllPlayersExit
 //
 // All players exit the map via event
-void P_DoAllPlayersExit(pflags_t flags, boolean trygivelife)
+void P_DoAllPlayersExit(pflags_t flags, dboolean trygivelife)
 {
-	UINT8 i;
-	boolean givenlife = false;
+	uint8_t i;
+	dboolean givenlife = false;
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
@@ -1455,9 +1455,9 @@ void P_DoAllPlayersExit(pflags_t flags, boolean trygivelife)
 //
 // Handles player hitting floor surface.
 // Returns whether to clip momz.
-boolean P_PlayerHitFloor(player_t *player, boolean fromAir)
+dboolean P_PlayerHitFloor(player_t *player, dboolean fromAir)
 {
-	boolean clipmomz;
+	dboolean clipmomz;
 
 	I_Assert(player->mo != NULL);
 
@@ -1492,7 +1492,7 @@ boolean P_PlayerHitFloor(player_t *player, boolean fromAir)
 	return clipmomz;
 }
 
-boolean P_InQuicksand(const mobj_t *mo) // Returns true if you are in quicksand
+dboolean P_InQuicksand(const mobj_t *mo) // Returns true if you are in quicksand
 {
 	sector_t *sector = mo->subsector->sector;
 	fixed_t topheight, bottomheight;
@@ -1527,7 +1527,7 @@ boolean P_InQuicksand(const mobj_t *mo) // Returns true if you are in quicksand
 	return false; // No sand here, Captain!
 }
 
-static boolean P_PlayerCanBust(player_t *player, ffloor_t *rover)
+static dboolean P_PlayerCanBust(player_t *player, ffloor_t *rover)
 {
 	// TODO: Make these act like the Lua SA2 boxes.
 	// (void)player;
@@ -1838,7 +1838,7 @@ static void P_CheckInvincibilityTimer(player_t *player)
 		player->smonitorwarning = 2; // Don't attempt to restore music again.
 
 		//K_KartResetPlayerColor(player); -- this gets called every tic anyways
-		G_GhostAddColor((INT32) (player - players), GHC_NORMAL);
+		G_GhostAddColor((int32_t) (player - players), GHC_NORMAL);
 
 		P_RestoreMusic(player);
 		return;
@@ -1903,7 +1903,7 @@ static void P_3dMovement(player_t *player)
 	angle_t dangle; // replaces old quadrants bits
 	fixed_t oldMagnitude, newMagnitude;
 	vector3_t totalthrust;
-	UINT16 buttons = K_GetKartButtons(player);
+	uint16_t buttons = K_GetKartButtons(player);
 
 	totalthrust.x = totalthrust.y = 0; // I forget if this is needed
 	totalthrust.z = FRACUNIT*P_MobjFlip(player->mo)/3; // A bit of extra push-back on slopes
@@ -2092,7 +2092,7 @@ static void P_3dMovement(player_t *player)
 	TracyCZoneEnd(__zone);
 }
 
-boolean P_CanPlayerTurn(player_t *player, ticcmd_t *cmd)
+dboolean P_CanPlayerTurn(player_t *player, ticcmd_t *cmd)
 {
 	if (player->spectator || objectplacing)
 	{
@@ -2141,7 +2141,7 @@ static void P_UpdatePlayerAiming(player_t *player)
 	else
 	{
 		player->aiming += (cmd->aiming << TICCMD_REDUCE);
-		player->aiming = G_ClipAimingPitch((INT32*) &player->aiming);
+		player->aiming = G_ClipAimingPitch((int32_t*) &player->aiming);
 	}
 
 	for (i = 0; i <= r_splitscreen; i++)
@@ -2161,8 +2161,8 @@ static void P_UpdatePlayerAiming(player_t *player)
 //
 static void P_UpdatePlayerAngle(player_t *player)
 {
-	INT16 angle_diff, max_left_turn, max_right_turn;
-	boolean add_delta = true;
+	int16_t angle_diff, max_left_turn, max_right_turn;
+	dboolean add_delta = true;
 	ticcmd_t *cmd = &player->cmd;
 	angle_t anglechange = player->angleturn;
 
@@ -2202,8 +2202,8 @@ static void P_UpdatePlayerAngle(player_t *player)
 			anglechange &= ~0xFFFF; // Try to keep the turning somewhat similar to how it was before?
 			/*CONS_Printf("leftover turn (%s): %5d or %4d%%\n",
 							player_names[player-players],
-							(INT16) (cmd->angle - (player->mo->angle>>TICCMD_REDUCE)),
-							(INT16) (cmd->angle - (player->mo->angle>>TICCMD_REDUCE)) * 100 / (angle_diff ? angle_diff : 1));*/
+							(int16_t) (cmd->angle - (player->mo->angle>>TICCMD_REDUCE)),
+							(int16_t) (cmd->angle - (player->mo->angle>>TICCMD_REDUCE)) * 100 / (angle_diff ? angle_diff : 1));*/
 		}
 	}
 
@@ -2231,7 +2231,7 @@ void P_MovePlayer(player_t *player)
 {
 	TracyCZone(__zone, true);
 	ticcmd_t *cmd;
-	//INT32 i;
+	//int32_t i;
 
 	fixed_t runspd;
 
@@ -2296,7 +2296,7 @@ void P_MovePlayer(player_t *player)
 	}
 	else if ((player->spinouttimer > 0))
 	{
-		UINT16 speed = player->spinouttimer/8;
+		uint16_t speed = player->spinouttimer/8;
 		if (speed > 8)
 			speed = 8;
 		else if (speed < 1)
@@ -2375,7 +2375,7 @@ void P_MovePlayer(player_t *player)
 	{
 		fixed_t aura_scalar = P_KartAltShrinkAuraScalar(player);
 
-		INT32 auravis = 10 - FixedMul(7, Easing_OutCubic(aura_scalar, 0, FRACUNIT));
+		int32_t auravis = 10 - FixedMul(7, Easing_OutCubic(aura_scalar, 0, FRACUNIT));
 		auravis = min(9, max(1, auravis)) << FF_TRANSSHIFT;
 
 		fixed_t aura_scale = Easing_OutCubic(aura_scalar, FRACHALF, FRACUNIT + FRACHALF);
@@ -2486,7 +2486,7 @@ static void P_DoZoomTube(player_t *player)
 	fixed_t speed;
 	mobj_t *waypoint = NULL;
 	fixed_t dist;
-	boolean reverse;
+	dboolean reverse;
 
 	if (player->speed > 0)
 		reverse = false;
@@ -2575,7 +2575,7 @@ static void P_DoZoomTube(player_t *player)
 static void P_NukeAllPlayers(player_t *player)
 {
 	mobj_t *mo;
-	UINT8 i;
+	uint8_t i;
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
@@ -2653,7 +2653,7 @@ void P_NukeEnemies(mobj_t *inflictor, mobj_t *source, fixed_t radius)
 /*
 static void P_ConsiderAllGone(void)
 {
-	INT32 i, lastdeadplayer = -1, deadtimercheck = INT32_MAX;
+	int32_t i, lastdeadplayer = -1, deadtimercheck = INT32_MAX;
 
 	if (countdown2)
 		return;
@@ -2695,7 +2695,7 @@ static void P_ConsiderAllGone(void)
 //
 static void P_DeathThink(player_t *player)
 {
-	boolean playerGone = false;
+	dboolean playerGone = false;
 
 	player->deltaviewheight = 0;
 
@@ -2708,7 +2708,7 @@ static void P_DeathThink(player_t *player)
 
 		if (player->mo)
 		{
-			UINT32 intangibility = (player->extendeddeath) ? 0 : MF_NOCLIP;
+			uint32_t intangibility = (player->extendeddeath) ? 0 : MF_NOCLIP;
 
 			player->mo->flags |= (MF_NOGRAVITY|intangibility);
 			if (skins[player->skin]->flags & SF_OLDDEATH)
@@ -2851,7 +2851,7 @@ fixed_t t_cam_dist[MAXSPLITSCREENPLAYERS] = {-42,-42,-42,-42};
 fixed_t t_cam_height[MAXSPLITSCREENPLAYERS] = {-42,-42,-42,-42};
 fixed_t t_cam_rotate[MAXSPLITSCREENPLAYERS] = {-42,-42,-42,-42};
 
-void P_DemoCameraMovement(camera_t *cam, UINT8 num)
+void P_DemoCameraMovement(camera_t *cam, uint8_t num)
 {
 	ticcmd_t *cmd;
 	angle_t thrustangle;
@@ -2905,8 +2905,8 @@ void P_DemoCameraMovement(camera_t *cam, UINT8 num)
 	// slowly reset it to flat.
 	if (cam->reset_aiming || ((cmd->buttons & BT_DRIFT) && !cam->button_a_held))
 	{
-		INT32 aiming = cam->aiming;
-		INT32 smooth = FixedMul(ANGLE_11hh / 4, FCOS(cam->aiming));
+		int32_t aiming = cam->aiming;
+		int32_t smooth = FixedMul(ANGLE_11hh / 4, FCOS(cam->aiming));
 
 		if (abs(smooth) < abs(aiming))
 		{
@@ -2919,7 +2919,7 @@ void P_DemoCameraMovement(camera_t *cam, UINT8 num)
 		}
 	}
 
-	G_FinalClipAimingPitch((INT32 *)&cam->aiming, NULL, false);
+	G_FinalClipAimingPitch((int32_t *)&cam->aiming, NULL, false);
 
 	cam->momx = cam->momy = cam->momz = 0;
 
@@ -2944,7 +2944,7 @@ void P_DemoCameraMovement(camera_t *cam, UINT8 num)
 	cam->subsector = R_PointInSubsectorFast(cam->x, cam->y);
 }
 
-void P_ToggleDemoCamera(UINT8 viewnum)
+void P_ToggleDemoCamera(uint8_t viewnum)
 {
 	camera_t *cam = &camera[viewnum];
 
@@ -3000,17 +3000,17 @@ void P_ResetCamera(player_t *player, camera_t *thiscam)
 	while (!P_MoveChaseCamera(player,thiscam,true) && ++tries < 2*TICRATE);
 }
 
-boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcalled)
+dboolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, dboolean resetcalled)
 {
-	static boolean lookbackactive[MAXSPLITSCREENPLAYERS];
-	static UINT8 lookbackdelay[MAXSPLITSCREENPLAYERS];
-	UINT8 num;
+	static dboolean lookbackactive[MAXSPLITSCREENPLAYERS];
+	static uint8_t lookbackdelay[MAXSPLITSCREENPLAYERS];
+	uint8_t num;
 	angle_t angle = 0, focusangle = 0, focusaiming = 0, pitch = 0;
 	fixed_t x, y, z, dist, distxy, distz, viewpointx, viewpointy, camspeed, camdist, camheight, pviewheight;
 	fixed_t pan, xpan, ypan;
-	INT32 camrotate, camfreelookrotate = 0;
-	boolean camstill, lookback, lookbackdown;
-	UINT8 timeover;
+	int32_t camrotate, camfreelookrotate = 0;
+	dboolean camstill, lookback, lookbackdown;
+	uint8_t timeover;
 	mobj_t *mo;
 	fixed_t f1, f2;
 	fixed_t speed;
@@ -3018,7 +3018,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 	sonicloopcamvars_t *loop = &player->loop.camera;
 	tic_t loop_out = leveltime - loop->enter_tic;
 	tic_t loop_in = max(leveltime, loop->exit_tic) - loop->exit_tic;
-	boolean affected_by_loop = (loop_out <=
+	dboolean affected_by_loop = (loop_out <=
 		(loop->zoom_in_speed + loop->zoom_out_speed) && leveltime > introtime);
 
 	thiscam->old_x = thiscam->x;
@@ -3054,7 +3054,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 
 	if (thiscam->freecam || player->spectator)
 	{
-		UINT8 camnum = G_PartyPosition(g_localplayers[num]);
+		uint8_t camnum = G_PartyPosition(g_localplayers[num]);
 		P_DemoCameraMovement(thiscam, camnum);
 		P_CalcChasePostImg(player, thiscam);
 		return true;
@@ -3101,7 +3101,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 
 		if (leveltime < introtime) // Whoooshy camera!
 		{
-			const INT32 introcam = (introtime - leveltime);
+			const int32_t introcam = (introtime - leveltime);
 			camrotate += introcam*5;
 		}
 
@@ -3200,8 +3200,8 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 			tic_t accel = max(loop->pan_accel, 1);
 			fixed_t f = (min(loop_out, accel) * FRACUNIT) / accel;
 
-			INT32 turn = AngleDeltaSigned(focusangle, player->loop.yaw - loop->pan);
-			INT32 turnspeed = FixedAngle(FixedMul(f, loop->pan_speed));
+			int32_t turn = AngleDeltaSigned(focusangle, player->loop.yaw - loop->pan);
+			int32_t turnspeed = FixedAngle(FixedMul(f, loop->pan_speed));
 
 			if (turn > turnspeed)
 			{
@@ -3228,12 +3228,12 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 
 	if (timeover)
 	{
-		const INT32 timeovercam = max(0, min(180, (player->karthud[khud_timeovercam] - 2*TICRATE)*15));
+		const int32_t timeovercam = max(0, min(180, (player->karthud[khud_timeovercam] - 2*TICRATE)*15));
 		camrotate += timeovercam;
 	}
 	else if (leveltime < introtime && !(modeattacking && !demo.playback)) // Whoooshy camera! (don't do this in RA when we PLAY, still do it in replays however~)
 	{
-		const INT32 introcam = (introtime - leveltime);
+		const int32_t introcam = (introtime - leveltime);
 		camrotate += introcam*5;
 		camdist += (introcam * mapobjectscale)*3;
 		camheight += (introcam * mapobjectscale)*2;
@@ -3280,7 +3280,7 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		else
 		{
 			angle_t input = focusangle + FixedAngle(camrotate<<FRACBITS) + FixedAngle(camfreelookrotate) - thiscam->angle;
-			boolean invert = (input > ANGLE_180);
+			dboolean invert = (input > ANGLE_180);
 			if (invert)
 				input = InvAngle(input);
 
@@ -3390,8 +3390,8 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 		if (player->drift != 0)
 		{
 			fixed_t panmax = (dist/5);
-			INT32 driftval = K_GetKartDriftSparkValue(player);
-			INT32 dc = player->driftcharge;
+			int32_t driftval = K_GetKartDriftSparkValue(player);
+			int32_t dc = player->driftcharge;
 
 			if (dc > driftval || dc < 0)
 				dc = driftval;
@@ -3497,14 +3497,14 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 
 	if (!camstill && !timeover) // Keep the view still...
 	{
-		G_ClipAimingPitch((INT32 *)&angle);
+		G_ClipAimingPitch((int32_t *)&angle);
 
 		if (camspeed == FRACUNIT)
 			thiscam->aiming = angle;
 		else
 		{
 			angle_t input;
-			boolean invert;
+			dboolean invert;
 
 			input = thiscam->aiming - angle;
 			invert = (input > ANGLE_180);
@@ -3542,9 +3542,9 @@ boolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, boolean resetcall
 
 }
 
-boolean P_SpectatorJoinGame(player_t *player)
+dboolean P_SpectatorJoinGame(player_t *player)
 {
-	INT32 changeto = 0;
+	int32_t changeto = 0;
 	const char *text = NULL;
 
 	// Team changing isn't allowed.
@@ -3557,7 +3557,7 @@ boolean P_SpectatorJoinGame(player_t *player)
 	// a surprise tool that will help us later...
 	if (G_GametypeHasTeams())
 	{
-		INT32 z, numplayersred = 0, numplayersblue = 0;
+		int32_t z, numplayersred = 0, numplayersblue = 0;
 
 		//find a team by num players, score, or random if all else fails.
 		for (z = 0; z < MAXPLAYERS; ++z)
@@ -3618,7 +3618,7 @@ boolean P_SpectatorJoinGame(player_t *player)
 	return true; // no more player->mo, cannot continue.
 }
 
-static boolean P_CameraCheckHeatFirstperson(player_t *player, sector_t *sector, fixed_t pviewheight)
+static dboolean P_CameraCheckHeatFirstperson(player_t *player, sector_t *sector, fixed_t pviewheight)
 {
 	if (sector->flags & MSF_HEATWAVE)
 		return true;
@@ -3645,7 +3645,7 @@ static boolean P_CameraCheckHeatFirstperson(player_t *player, sector_t *sector, 
 	return false;
 }
 
-static boolean P_CameraCheckWaterFirstperson(player_t *player, sector_t *sector, fixed_t pviewheight)
+static dboolean P_CameraCheckWaterFirstperson(player_t *player, sector_t *sector, fixed_t pviewheight)
 {
 	if (sector->ffloors)
 	{
@@ -3672,8 +3672,8 @@ static boolean P_CameraCheckWaterFirstperson(player_t *player, sector_t *sector,
 static void P_CalcPostImg(player_t *player, camera_t *thiscam)
 {
 	sector_t *sector = NULL;
-	UINT8 postimgtype = 0;
-	//INT32 *param;
+	uint8_t postimgtype = 0;
+	//int32_t *param;
 	fixed_t pviewheight = 0;
 
 	/*for (i = 0; i <= splitscreen; i++)
@@ -3783,7 +3783,7 @@ void P_DoTimeOver(player_t *player)
 #if 0
 
 // Get an axis of a certain ID number
-static mobj_t *P_GetAxis(INT32 num)
+static mobj_t *P_GetAxis(int32_t num)
 {
 	thinker_t *th;
 	mobj_t *mobj;
@@ -3874,25 +3874,25 @@ static void P_ParabolicMove(mobj_t *mo, fixed_t x, fixed_t y, fixed_t z, fixed_t
 	/* gaysed script from me, based on Golden's sprite slope roll */
 
 // holy SHIT
-static INT32
+static int32_t
 Quaketilt (player_t *player)
 {
 	angle_t tilt;
 	fixed_t lowb; // this threshold for speed
 	angle_t moma = R_PointToAngle2(0, 0, player->mo->momx, player->mo->momy);
-	INT32 delta = (INT32)( player->mo->angle - moma );
+	int32_t delta = (int32_t)( player->mo->angle - moma );
 	fixed_t speed;
 
-	boolean sliptiding = K_Sliptiding(player);
+	dboolean sliptiding = K_Sliptiding(player);
 
-	if (delta == (INT32)ANGLE_180)/* FUCK YOU HAVE A HACK */
+	if (delta == (int32_t)ANGLE_180)/* FUCK YOU HAVE A HACK */
 	{
 		return 0;
 	}
 
 	// Hi! I'm "not a math guy"!
 	if (abs(delta) > ANGLE_90)
-		delta = (INT32)(( moma + ANGLE_180 ) - player->mo->angle );
+		delta = (int32_t)(( moma + ANGLE_180 ) - player->mo->angle );
 	if (P_IsObjectOnGround(player->mo))
 	{
 		if (sliptiding && cv_sliptidetilt.value)
@@ -4070,7 +4070,7 @@ void P_PlayerThink(player_t *player)
 	// Save the dir the player is holding
 	//  to allow items to be thrown forward or backward.
 	{
-		const INT16 threshold = 0; //(KART_FULLTURN / 2);
+		const int16_t threshold = 0; //(KART_FULLTURN / 2);
 		if (cmd->throwdir > threshold)
 		{
 			player->throwdir = 1;
@@ -4157,7 +4157,7 @@ void P_PlayerThink(player_t *player)
 	{
 		if (gametypes[gametype]->rules & GTR_CIRCUIT)
 		{
-			INT32 i;
+			int32_t i;
 
 			// Check if all the players in the race have finished. If so, end the level.
 			for (i = 0; i < MAXPLAYERS; i++)
@@ -4260,7 +4260,7 @@ void P_PlayerThink(player_t *player)
 
 	if (netgame && cv_antigrief.value != 0 && (gametypes[gametype]->rules & GTR_CIRCUIT))
 	{
-		INT32 i;
+		int32_t i;
 		for (i = 0; i < MAXPLAYERS; i++)
 		{
 			if (!playeringame[i] || players[i].spectator || players[i].bot)
@@ -4273,7 +4273,7 @@ void P_PlayerThink(player_t *player)
 		if (i < MAXPLAYERS && !player->spectator && !player->exiting && !player->bot && !(player->pflags & PF_NOCONTEST))
 		{
 			const tic_t griefval = cv_antigrief.value * TICRATE;
-			const UINT8 n = player - players;
+			const uint8_t n = player - players;
 
 			{
 				if (player->grieftime > griefval)
@@ -4296,14 +4296,14 @@ void P_PlayerThink(player_t *player)
 						{
 							// Send spectate
 							changeteam_union NetPacket;
-							UINT16 usvalue;
+							uint16_t usvalue;
 
 							NetPacket.value.l = NetPacket.value.b = 0;
 							NetPacket.packet.newteam = 0;
 							NetPacket.packet.playernum = n;
 							NetPacket.packet.verification = true;
 
-							usvalue = SHORT(NetPacket.value.l|NetPacket.value.b);
+							usvalue = LSBF_SHORT(NetPacket.value.l|NetPacket.value.b);
 							SendNetXCmd(XD_TEAMCHANGE, &usvalue, sizeof(usvalue));
 						}
 					}
@@ -4336,7 +4336,7 @@ void P_PlayerThink(player_t *player)
 				else
 				{
 					/* slows down a tiny bit as it approaches the next dot */
-					const UINT8 step = (((player->typing_duration + 15) & ~15) -
+					const uint8_t step = (((player->typing_duration + 15) & ~15) -
 							player->typing_duration) / 2;
 					player->typing_duration += max(step, 4);
 				}
@@ -4404,6 +4404,15 @@ void P_PlayerThink(player_t *player)
 
 	if (!player->spectator)
 		P_PlayerInSpecialSector(player);
+
+	// Redundant "on ground" check so that damaging specials go first
+	if (P_IsObjectOnGround(player->mo) == true)
+	{
+		if (player->postspawnsectordamage == SD_UNDEFINED)
+		{
+			player->postspawnsectordamage = SD_NONE;
+		}
+	}
 #endif
 
 	if (player->playerstate == PST_DEAD)
@@ -4435,7 +4444,10 @@ void P_PlayerThink(player_t *player)
 	}
 
 	// runs before movement and collision checks
-	K_TransferPlayerReserveItem(player);
+	if (player->playerstate == PST_LIVE && player->respawn == 0)
+	{
+		K_TransferPlayerReserveItem(player);
+	}
 
 	if (player->mo->reactiontime)
 	{
@@ -4483,11 +4495,11 @@ void P_PlayerThink(player_t *player)
 		&& !(player->invincibilitytimer || player->smonitortimer) // SRB2kart
 		&& (player->speed + abs(player->mo->momz)) > FixedMul(20*FRACUNIT,player->mo->scale))
 	{
-		UINT8 i;
+		uint8_t i;
 		mobj_t *gmobj = P_SpawnGhostMobj(player->mo);
 
 		{
-			boolean stacking = (player->numboosts > 1);
+			dboolean stacking = (player->numboosts > 1);
 			gmobj->fuse = min(stacking ? player->numboosts+1 : 2, 5);
 
 			if (stacking)
@@ -4583,7 +4595,7 @@ void P_PlayerAfterThink(player_t *player)
 {
 	TracyCZone(__zone, true);
 	camera_t *thiscam = NULL; // if not one of the displayed players, just don't bother
-	UINT8 i;
+	uint8_t i;
 
 #ifdef PARANOIA
 	if (!player->mo)
@@ -4605,6 +4617,15 @@ void P_PlayerAfterThink(player_t *player)
 
 	if (!player->spectator)
 		P_PlayerInSpecialSector(player);
+
+	// Redundant "on ground" check so that damaging specials go first
+	if (P_IsObjectOnGround(player->mo) == true)
+	{
+		if (player->postspawnsectordamage == SD_UNDEFINED)
+		{
+			player->postspawnsectordamage = SD_NONE;
+		}
+	}
 #endif
 
 	for (i = 0; i <= r_splitscreen; i++)
@@ -4732,7 +4753,7 @@ angle_t P_GetLocalAngle(player_t *player)
 {
 	// this function is from vanilla srb2. can you tell?
 	// (hint: they have separate variables for all of this shit instead of arrays)
-	UINT8 i;
+	uint8_t i;
 
 	for (i = 0; i <= r_splitscreen; i++)
 	{
@@ -4743,9 +4764,9 @@ angle_t P_GetLocalAngle(player_t *player)
 	return 0;
 }
 
-void P_ForceLocalAngle(player_t *player, angle_t angle, boolean interp)
+void P_ForceLocalAngle(player_t *player, angle_t angle, dboolean interp)
 {
-	UINT8 i;
+	uint8_t i;
 
 	angle = angle & ~UINT16_MAX;
 
@@ -4766,14 +4787,14 @@ void P_ForceLocalAngle(player_t *player, angle_t angle, boolean interp)
 	}
 }
 
-boolean P_PlayerFullbright(player_t *player)
+dboolean P_PlayerFullbright(player_t *player)
 {
 	return (player->invincibilitytimer > 0) || (player->smonitortimer > 0);
 }
 
 void P_ResetPlayerCheats(void)
 {
-	INT32 i;
+	int32_t i;
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{

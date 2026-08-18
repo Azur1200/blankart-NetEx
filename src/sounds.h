@@ -20,6 +20,8 @@
 extern "C" {
 #endif
 
+#define DUALSNDBUFFER // use two handles per channel (OpenAL workaround :face_holding_back_tears:)
+
 // keep this one around at least, for compatibility code
 #define NUMSKINSOUNDS 11
 
@@ -39,19 +41,23 @@ struct sfxinfo_t
 	const char *name;
 
 	// Sfx singularity (only one at a time)
-	boolean singularity;
+	dboolean singularity;
 
 	// Sfx priority
-	INT32 priority;
+	int32_t priority;
 
 	// Sfx flags
-	INT32 flags;
+	int32_t flags;
 
 	// volume if a link
-	INT32 volume;
+	int32_t volume;
 
 	// sound data
 	void *data;
+
+#ifdef DUALSNDBUFFER
+	dboolean stereo;
+#endif
 
 	// length of sound data
 	size_t length;
@@ -59,7 +65,7 @@ struct sfxinfo_t
 	// this is checked every second to see if sound
 	// can be thrown out (if 0, then decrement, if -1,
 	// then throw out, if > 0, then it is in use)
-	INT32 usefulness;
+	int32_t usefulness;
 
 	// lump number of sfx
 	lumpnum_t lumpnum;
@@ -97,7 +103,7 @@ typedef enum
 
 
 void S_InitRuntimeSounds(void);
-sfxenum_t S_AddSoundFx(const char *name, boolean skinsound);
+sfxenum_t S_AddSoundFx(const char *name, dboolean skinsound);
 extern sfxenum_t sfxfree, skinsfxfree; // sound test and slotting
 void S_RemoveSoundFx(sfxenum_t id);
 
