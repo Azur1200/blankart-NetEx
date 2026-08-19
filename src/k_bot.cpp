@@ -185,6 +185,13 @@ void K_SetBot(uint8_t newplayernum, uint16_t skinnum, uint8_t difficulty, botSty
 
 	SetPlayerSkinByNum(newplayernum, skinnum);
 
+	// skin wants a vehicle, set a random vehicle
+	if (skins[skinnum]->flags & SF_COMPOSITE)
+	{
+		uint16_t index = P_RandomKey(PR_BOTS, numvehicles);
+		SetPlayerVehicleByNum(newplayernum, index);
+	}
+
 	LUA_HookPlayer(&players[newplayernum], HOOK(BotJoin));
 
 	for (uint8_t i = 0; i < PWRLV_NUMTYPES; i++)

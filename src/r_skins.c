@@ -711,6 +711,21 @@ static int32_t GetPlayerDefaultSkin(int32_t playernum)
 	return 0;
 }
 
+static int32_t GetPlayerDefaultVehicle(int32_t playernum)
+{
+	int32_t i;
+
+	for (i = 0; i < numvehicles; i++)
+	{
+		if (R_VehicleUsable(playernum, i))
+		{
+			return i;
+		}
+	}
+
+	return 0;
+}
+
 // only allow vehicles that the player skin can fit in
 dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum)
 {
@@ -966,7 +981,7 @@ void SetPlayerVehicle(int32_t playernum, const char *vehiclename)
 			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
 	}
 
-	SetPlayerVehicleByNum(playernum, 0);
+	SetPlayerVehicleByNum(playernum, GetPlayerDefaultVehicle(playernum));
 }
 
 void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
@@ -1000,7 +1015,7 @@ void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
 	else if (server || IsPlayerAdmin(consoleplayer))
 		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
 
-	SetPlayerVehicleByNum(playernum, 0); // not found, put in the default vehicle
+	SetPlayerVehicleByNum(playernum, GetPlayerDefaultVehicle(playernum)); // not found, put in the default vehicle
 }
 
 /**	\brief	Applies the vehicle.
