@@ -253,7 +253,7 @@ void K_InitGrandPrixBots(void)
 
 			if (usableskins > 0)
 			{
-				uint16_t index = P_RandomKey(PR_BOTS, numskins);
+				uint16_t index = P_RandomKey(PR_BOTS, numskins - 1);
 				skinnum = grabskins[index];
 				if (usableskins >= K_GetGPPlayerCount(1))
 				{
