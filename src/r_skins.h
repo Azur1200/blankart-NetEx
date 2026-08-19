@@ -129,6 +129,7 @@ struct skin_t
 struct vehicle_t
 {
 	char name[SKINNAMESIZE+1]; // int16_t descriptive name of the vehicle
+	uint16_t vehiclenum;
 	uint16_t wadnum;
 	// treated as a single value in vehicles
 	vehicleclass_t vehicleclass;
@@ -212,6 +213,7 @@ void R_PatchSkins(uint16_t wadnum);
 void R_AddSkins(uint16_t wadnum);
 void R_ApplySkin(mobj_t *mo, skin_t *skin);
 void R_ApplySkinOnly(mobj_t *mo, skin_t *skin);
+void R_ApplyVehicle(mobj_t *mo, vehicle_t *vehicle);
 void R_AddVehicles(uint16_t wadnum);
 
 uint8_t P_GetSkinSprite2(skin_t *skin, uint8_t spr2, player_t *player);

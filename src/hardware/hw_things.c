@@ -1700,7 +1700,6 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #endif
 		if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
 		{
-			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[rot];
 			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[rot];
 			vehicleoffset = thing->vehicle->heightoffset;
 		}
@@ -1854,11 +1853,11 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		{
 			// If we're affine, and down here, use no rotation angle, ever.
 
-			if ((thing->player != NULL) && vehicle)
+			if (thing->vehicle && vehicle)
 			{
 				// If we're players, we're technically "not using rotation angles"
 				// Instead, the "rollangle" is actually our current vehicle.
-				rollangle = thing->player->vehicle;
+				rollangle = thing->vehicle->vehiclenum;
 			}
 			else
 			{

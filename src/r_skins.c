@@ -982,7 +982,12 @@ void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
 		player->vehicle = vehiclenum;
 
 		if (player->mo)
-			player->mo->vehicle = vehicle;
+		{
+			R_ApplyVehicle(player->mo, vehicle);
+
+			P_SetScale(player->mo, player->mo->scale);
+			P_SetPlayerMobjState(player->mo, player->mo->state-states); // Prevent visual errors when switching between skins with differing number of frames
+		}
 
 		// for replays: We have changed our skin mid-game; let the game know so it can do the same in the replay!
 		demo_extradata[playernum] |= DXD_SKIN;
@@ -996,6 +1001,16 @@ void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
 		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
 
 	SetPlayerVehicleByNum(playernum, 0); // not found, put in the default vehicle
+}
+
+/**	\brief	Applies the vehicle.
+
+	\param	mo		(mobj_t) the given object the vehicle is being assigned to
+	\param	vehicle	(skin_t) the vehicle to set to the object
+*/
+void R_ApplyVehicle(mobj_t *mo, vehicle_t *vehicle)
+{
+	mo->vehicle = vehicle;
 }
 
 //
@@ -2046,6 +2061,7 @@ void R_AddVehicles(uint16_t wadnum)
 		vehicle = &vehicles[numvehicles];
 		memset(vehicle, 0, sizeof(*vehicle));
 		// TODO Sk_SetDefaultValue
+		vehicle->vehiclenum = numvehicles;
 		vehicle->wadnum = wadnum;
 		vehicle->axlewidth = 26;
 		vehicle->axleseparation = 33;

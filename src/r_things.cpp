@@ -2573,11 +2573,11 @@ static void R_ProjectSprite(mobj_t *thing)
 		{
 			// If we're affine, and down here, use no rotation angle, ever.
 
-			if ((thing->player != NULL) && vehicle)
+			if (thing->vehicle && vehicle)
 			{
 				// If we're players, we're technically "not using rotation angles"
 				// Instead, the "rollangle" is actually our current vehicle.
-				rollangle = thing->player->vehicle;
+				rollangle = thing->vehicle->vehiclenum;
 			}
 			else
 			{

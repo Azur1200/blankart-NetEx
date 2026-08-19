@@ -2215,6 +2215,29 @@ uint8_t CanChangeSkin(int32_t playernum)
 dboolean CanChangeVehicle(int32_t playernum)
 {
 	(void)playernum;
+
+	// Of course we can change if we're not playing
+	if (!Playing() || !addedtogame)
+		return true;
+
+	// Can change skin in intermission and whatnot.
+	if (gamestate != GS_LEVEL)
+		return true;
+
+	// Server has skin change restrictions.
+	if (cv_restrictskinchange.value)
+	{
+		// Can change skin during initial countdown.
+		if (leveltime < starttime)
+			return true;
+
+		// Not in game, so you can change
+		if (players[playernum].spectator || players[playernum].playerstate == PST_DEAD || players[playernum].playerstate == PST_REBORN || players[playernum].exiting)
+			return true;
+
+		return false;
+	}
+
 	// yes we can!
 	return true;
 }
