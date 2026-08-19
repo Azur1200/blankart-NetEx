@@ -7111,6 +7111,7 @@ static void P_PlayerSMonitorOverlay(mobj_t *thing)
 	thing->frame = thing->target->frame | FF_FULLBRIGHT | FF_ADD;
 	thing->tics = -1;
 	thing->renderflags = (thing->target->renderflags & ~RF_TRANSMASK)|P_GetTranslucencyForSMonitor(thing->target);
+	thing->renderflags2 = thing->target->renderflags2;
 	thing->skin = thing->target->skin;
 	thing->vehicle = thing->target->vehicle;
 	thing->standingslope = thing->target->standingslope;
