@@ -479,6 +479,7 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartaltshrink_runneranger);
 
 	CV_RegisterVar(&cv_kartstartboost_runnerbonus);
+	CV_RegisterVar(&cv_kartsoftbump);
 
 	CV_RegisterVar(&cv_kartairsquish);
 
@@ -938,6 +939,9 @@ dboolean K_KartBouncing(mobj_t *mobj1, mobj_t *mobj2, dboolean bounce, dboolean 
 
 	const dboolean mobj1_intercepting = ((mobj1->player) && (K_InterceptArrowBullet(mobj1->player)));
 	const dboolean mobj2_intercepting = ((mobj2->player) && (K_InterceptArrowBullet(mobj2->player)));
+	const dboolean softbump = (cv_kartsoftbump.value 
+		&& mobj1->player && mobj2->player
+		&& !(K_GetShieldFromPlayer(mobj1->player) == KSHIELD_BUBBLE || K_GetShieldFromPlayer(mobj2->player) == KSHIELD_BUBBLE));
 
 	// The other player is an Arrow Bullet, ignore them.
 	if (mobj1->player && K_AltShrinkArrowBulletCondition(mobj1->player) && (!mobj2_intercepting))
@@ -957,13 +961,26 @@ dboolean K_KartBouncing(mobj_t *mobj1, mobj_t *mobj2, dboolean bounce, dboolean 
 	if (solid == true && mass1 > 0)
 		mass2 = mass1;
 	else
-		mass2 = K_GetMobjWeight(mobj2, mobj1);
+	{
+		if (softbump)
+		{
+			mass2 = mass1;
+		}
+		else
+		{
+			mass2 = K_GetMobjWeight(mobj2, mobj1);
+		}
+	}
 
 	// Adds the OTHER player's momentum times a bunch, for the best chance of getting the correct direction
 	distx = (mobj1->x + mobj2->momx*3) - (mobj2->x + mobj1->momx*3);
 	disty = (mobj1->y + mobj2->momy*3) - (mobj2->y + mobj1->momy*3);
 
 	force = K_GetBounceForce(mobj1, mobj2, &distx, &disty, true);
+	if (softbump)
+	{
+		force = 3 * force / 8;
+	}
 
 	if (force == 0)
 	{
@@ -972,7 +989,14 @@ dboolean K_KartBouncing(mobj_t *mobj1, mobj_t *mobj2, dboolean bounce, dboolean 
 
 	if (bounce == true && mass2 > 0) // Perform a Goomba Bounce.
 	{
-		mobj1->momz = -mobj1->momz;
+		if (softbump)
+		{
+			mobj1->momz = -(mobj1->momz) / 3;
+		}
+		else
+		{
+			mobj1->momz = -mobj1->momz;
+		}
 	}
 	else
 	{
