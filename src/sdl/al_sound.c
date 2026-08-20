@@ -567,14 +567,15 @@ static dboolean I_QueueNextSample(dboolean unqueue)
 	{
 		format = I_GetALFormat(audio.musicinfo);
 		sample_format_t sample_format = I_GetSampleFormat(audio.musicinfo);
+		size_t samplesize = (sample_format == Float) ? sizeof(float) : sizeof(short); // float is 4 bytes not 2, so just double this shit for now kek
 
 		if (sample_format == Float)
 		{
-			count = sf_read_float(audio.musicstream, (float *)stream, BUFFERSIZE) * sizeof(float); // float is 4 bytes not 2, so just double this shit for now kek
+			count = sf_read_float(audio.musicstream, (float *)stream, BUFFERSIZE) * samplesize;
 		}
 		else
 		{
-			count = sf_read_short(audio.musicstream, (short *)stream, BUFFERSIZE) * sizeof(short);
+			count = sf_read_short(audio.musicstream, (short *)stream, BUFFERSIZE) * samplesize;
 		}
 
 		if (count == 0)
@@ -595,11 +596,11 @@ static dboolean I_QueueNextSample(dboolean unqueue)
 
 				if (sample_format == Float)
 				{
-					count = sf_read_float(audio.musicstream, (float *)stream, BUFFERSIZE) * sizeof(float); // float is 4 bytes not 2, so just double this shit for now kek
+					count = sf_read_float(audio.musicstream, (float *)stream, BUFFERSIZE) * samplesize;
 				}
 				else
 				{
-					count = sf_read_short(audio.musicstream, (short *)stream, BUFFERSIZE) * sizeof(short);
+					count = sf_read_short(audio.musicstream, (short *)stream, BUFFERSIZE) * samplesize;
 				}
 			}
 		}
@@ -2055,6 +2056,8 @@ dboolean I_PlaySong(dboolean looping)
 
 	//if (!TRY(alSourcePlay, audio.music))
 		//return false;
+
+	TRY(alSourcei, audio.music, AL_SOURCE_RELATIVE, AL_TRUE);
 
 	audio.startplay = true;
 
