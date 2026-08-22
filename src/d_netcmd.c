@@ -2266,6 +2266,9 @@ dboolean CanChangeVehicle(int32_t playernum)
 {
 	(void)playernum;
 
+	if (numvehicles <= 1)
+		return false;
+
 	// Of course we can change if we're not playing
 	if (!Playing() || !addedtogame)
 		return true;

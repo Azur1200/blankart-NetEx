@@ -997,9 +997,8 @@ void Moviemode_option_Onchange(void)
 	;
 }
 
-//width now 9 so we can make moe's "2D" grid just an option in the normal grid
-#define SKINGRIDWIDTH 9
-#define SKINGRIDHEIGHT 6
+#define SKINGRIDWIDTH 8
+#define SKINGRIDHEIGHT 4
 
 static playersetupstate_e playersetup_state;
 
@@ -9088,10 +9087,10 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 
 	// draws scroll bar
 	{
-		int32_t x = pi->x/FRACUNIT + 164;
+		int32_t x = pi->x/FRACUNIT + 146;
 		int32_t y = pi->y/FRACUNIT;
 
-		int32_t dy = 111;
+		int32_t dy = 74;
 		int32_t scrx = 4; //2 is added to make the final "thickness"
 
 		int32_t columncount;
@@ -9969,21 +9968,10 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 			pvehicle->visible = false;
 			break;
 	}
-	// if (testing)
-	// {
-	// 	ptesting->visible = true;
-	// 	pinfo->visible = false;
-	// 	pi = ptesting;
-	// }
-	// else
-	// {
-	// 	ptesting->visible = false;
-	// 	pinfo->visible = true;
-	// 	pi = pinfo;
-	// }
 
 	// disable skin changes if we can't actually change skins
 	M_SetItemDisabled(pmain, "SKIN", splitscreen >= pnum && !CanChangeSkin(pnum == 0 ? consoleplayer : g_localplayers[pnum]));
+	M_SetItemDisabled(pmain, "VEHICLE", splitscreen >= pnum && !CanChangeVehicle(pnum == 0 ? consoleplayer : g_localplayers[pnum]));
 
 	// dboolean visible = cv_skinselectstyle.value == 0;
 	M_SetItemVisible(pmain, "ACCELERATION", false);
