@@ -2264,9 +2264,12 @@ uint8_t CanChangeSkin(int32_t playernum)
 
 dboolean CanChangeVehicle(int32_t playernum)
 {
-	(void)playernum;
-
+	// No changing if we only have one (or none??)
 	if (numvehicles <= 1)
+		return false;
+
+	// Skins that don't support this can't change it regardless
+	if (!(skins[players[playernum].skin]->flags & SF_COMPOSITE))
 		return false;
 
 	// Of course we can change if we're not playing
