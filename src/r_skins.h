@@ -37,7 +37,7 @@ extern "C" {
 #define DEFAULTSKIN3 "knuckles" // third player
 #define DEFAULTSKIN4 "eggman" // fourth player
 
-extern consvar_t cv_skinselectstyle, cv_skinselectsort;
+extern consvar_t cv_skinselectsort, cv_vehicleselectsort;//cv_skinselectstyle
 
 #define MAXSKINVOICES 16 // 16 voices * 4096 skins = 65536 voices in total :^)
 
@@ -173,6 +173,14 @@ enum skinmenusortoption
 	SKINMENUSORT_HANDLING,
 	SKINMENUSORT_PREFCOLOR,
 	NUMSKINMENUSORT,
+};
+
+enum vehiclemenusortoption
+{
+	VECHMENUSORT_ID = 0,
+	VECHMENUSORT_NAME,
+	VECHMENUSORT_CLASS,
+	NUMVECHMENUSORT,
 };
 
 /// Externs

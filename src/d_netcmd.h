@@ -33,6 +33,7 @@ extern consvar_t cv_showgremlins;
 extern consvar_t cv_playername[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_playercolor[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_skin[MAXSPLITSCREENPLAYERS];
+extern consvar_t cv_vehicle[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_follower[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_followercolor[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_autovoxpref[MAXSPLITSCREENPLAYERS];
