@@ -1017,11 +1017,11 @@ void Skinsort_option_Onchange(void)
 	gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 }
 
-void Skinselectstyle_option_Onchange(void)
-{
-	Reinitialize();
-	Skinsort_option_Onchange();
-}
+// void Skinselectstyle_option_Onchange(void)
+// {
+// 	Reinitialize();
+// 	Skinsort_option_Onchange();
+// }
 
 void Vehiclesort_option_Onchange(void)
 {
@@ -9803,6 +9803,51 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 	return true;
 }
 
+static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
+{
+	menupanelinst_t *pi = &curpanels[panelOn];
+	int32_t sortedIndex = 0;
+	if (menucmd[0].dpad_ud > 0)
+	{
+		S_StartSound(NULL, sfx_menu1);
+		M_SetMenuDelay(0);
+	}
+	else if (menucmd[0].dpad_ud < 0)
+	{
+		S_StartSound(NULL, sfx_menu1);
+		M_SetMenuDelay(0);
+	}
+	else if (menucmd[0].dpad_lr < 0)
+	{
+		S_StartSound(NULL, sfx_menu1);
+		M_SetMenuDelay(0);
+	}
+	else if (menucmd[0].dpad_lr > 0)
+	{
+		S_StartSound(NULL, sfx_menu1);
+		M_SetMenuDelay(0);
+	}
+	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
+	{
+		if (cv_choosevehicle.value < numvehicles)
+		{
+			vehicle_t *vehicle = &vehicles[cv_choosevehicle.value];
+			playersetup_state = PSET_NONE;
+			S_StartSound(NULL, sfx_s221);
+			M_SetMenuDelay(0);
+		}
+	}
+	else if (M_MenuButtonPressed(0, MBT_CANCEL))
+	{
+		playersetup_state = PSET_NONE;
+
+		S_StartSound(NULL, sfx_menu1);
+		M_SetMenuDelay(0);
+	}
+
+	return true;
+}
+
 int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 {
 	if (M_IsItemOn(&curpanels[panelOn], "FOLLOWER")
@@ -9859,6 +9904,8 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 	{
 		case PSET_CHARACTER:
 			return HandlePlayerSetupCharacterGrid(choice);
+		case PSET_VEHICLE:
+			return HandlePlayerSetupVehicleGrid(choice);
 		default:
 			return true;
 	}
@@ -9942,7 +9989,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	M_GetPlayerState(gridcss_skinmemory, false); // update player state
 	M_GetFollowerState();	// update follower state
 
-	Skinselectstyle_option_Onchange();
+	// Skinselectstyle_option_Onchange();
 
 	return true;
 }
