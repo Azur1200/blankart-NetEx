@@ -9612,12 +9612,14 @@ static inline int32_t MapGridSelectToSkin(int32_t row, int32_t column)
 
 static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 {
+	menupanelinst_t *pi = &curpanels[panelOn];
 	int32_t sortedIndex = 0;
 	if (menucmd[0].dpad_ud > 0)
 	{
 		if (gridcss_column == (numskins - 1) / SKINGRIDWIDTH)
 		{
-			M_SetItemOn(&curpanels[panelOn], "FOLLOWER");
+
+			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
 			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
 			gridcss_row = sortedIndex % SKINGRIDWIDTH;
@@ -9648,7 +9650,7 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 	{
 		if (gridcss_column == 0)
 		{
-			M_SetItemOn(&curpanels[panelOn], "NAME");
+			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
 			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
 			gridcss_row = sortedIndex % SKINGRIDWIDTH;
@@ -9971,7 +9973,10 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 
 	// disable skin changes if we can't actually change skins
 	M_SetItemDisabled(pmain, "SKIN", splitscreen >= pnum && !CanChangeSkin(pnum == 0 ? consoleplayer : g_localplayers[pnum]));
-	M_SetItemDisabled(pmain, "VEHICLE", splitscreen >= pnum && !CanChangeVehicle(pnum == 0 ? consoleplayer : g_localplayers[pnum]));
+	M_SetItemDisabled(pmain, "VEHICLE", splitscreen >= pnum && 
+		(((skins[cv_chooseskin.value]->flags & SF_COMPOSITE) != SF_COMPOSITE) 
+		|| !CanChangeVehicle(pnum == 0 ? consoleplayer : g_localplayers[pnum]))
+	);
 
 	// dboolean visible = cv_skinselectstyle.value == 0;
 	M_SetItemVisible(pmain, "ACCELERATION", false);
