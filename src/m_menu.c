@@ -9228,7 +9228,8 @@ static void MD_DrawCssStatBacker(menupanelinst_t *pi)
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
 {
-	int32_t mx, my;
+	int32_t sx, sy;
+	int32_t wx, wy;
 
 	const int32_t BITSPACING = 4;
 	const int32_t BITSHIFTSUB = 1;
@@ -9237,14 +9238,16 @@ static void MD_DrawCssStatBars(menupanelinst_t *pi)
 	const int32_t BITSTARTXSUB = 50;
 
 	const int32_t BITSPEEDSTARTY = 2;
-	const int32_t BITWEIGHTSTARTY = 18;
+	const int32_t BITWEIGHTSTARTY = 2;
 
 	const int32_t ICNXFIRST = 1;
 	const int32_t ICNXSECOND = 57;
-	const int32_t ICNYFIRST = 1;
-	const int32_t ICNYSECOND = 17;
 
-	menuitem_t *item = M_GetMenuItem(pi, "STATBAR");
+	const int32_t ICNYFIRST = 1;
+	// const int32_t ICNYSECOND = 17;
+
+	menuitem_t *speeditem = M_GetMenuItem(pi, "SPEEDBAR");
+	menuitem_t *weightitem = M_GetMenuItem(pi, "WEIGHTBAR");
 
 	patch_t *statbitsub = 	W_CachePatchName("STATBSPD", PU_CACHE);
 	patch_t *statbitmain = 	W_CachePatchName("STATBWGT", PU_CACHE);
@@ -9264,41 +9267,40 @@ static void MD_DrawCssStatBars(menupanelinst_t *pi)
 	uint8_t speed = skins[skintodisplay]->kartspeed;
 	uint8_t weight = skins[skintodisplay]->kartweight;
 
-	mx = item->x;
-	my = item->y;
-
-	mx = (pi->x + M_GetItemX(pi, "STATBAR"))/FRACUNIT;
-	my = (pi->y + M_GetItemY(pi, "STATBAR"))/FRACUNIT;
+	sx = (pi->x + speeditem->x)/FRACUNIT;
+	sy = (pi->y + speeditem->y)/FRACUNIT;
+	wx = (pi->x + weightitem->x)/FRACUNIT;
+	wy = (pi->y + weightitem->y)/FRACUNIT;
 
 	// // Draw speed
 	for (int16_t s = 0; s < speed; s++)
 	{
-		V_DrawFixedPatch((mx + BITSTARTXMAIN + (BITSPACING * s))<<FRACBITS, (my + BITSPEEDSTARTY)<<FRACBITS, FRACUNIT, 0, statbitmain, speedcolour);
+		V_DrawFixedPatch((sx + BITSTARTXMAIN + (BITSPACING * s))<<FRACBITS, (sy + BITSPEEDSTARTY)<<FRACBITS, FRACUNIT, 0, statbitmain, speedcolour);
 	}
 	// Draw accel
 	for (int16_t a = 0; a < 9-speed; a++)
 	{
-		V_DrawFixedPatch((mx + BITSTARTXSUB - (BITSPACING * a))<<FRACBITS, (my + BITSPEEDSTARTY + BITSHIFTSUB)<<FRACBITS, FRACUNIT, 0, statbitsub, subcolour);
+		V_DrawFixedPatch((sx + BITSTARTXSUB - (BITSPACING * a))<<FRACBITS, (sy + BITSPEEDSTARTY + BITSHIFTSUB)<<FRACBITS, FRACUNIT, 0, statbitsub, subcolour);
 	}
 
 	// Draw weight
 	for (int16_t w = 0; w < weight; w++)
 	{
-		V_DrawFixedPatch((mx + BITSTARTXMAIN + (BITSPACING * w))<<FRACBITS, (my + BITWEIGHTSTARTY)<<FRACBITS, FRACUNIT, 0, statbitmain, weightcolour);
+		V_DrawFixedPatch((wx + BITSTARTXMAIN + (BITSPACING * w))<<FRACBITS, (wy + BITWEIGHTSTARTY)<<FRACBITS, FRACUNIT, 0, statbitmain, weightcolour);
 	}
 	// Draw handling
 	for (int16_t h = 0; h < 9-weight; h++)
 	{
-		V_DrawFixedPatch((mx + BITSTARTXSUB - (BITSPACING * h))<<FRACBITS, (my + BITWEIGHTSTARTY + BITSHIFTSUB)<<FRACBITS, FRACUNIT, 0, statbitsub, subcolour);
+		V_DrawFixedPatch((wx + BITSTARTXSUB - (BITSPACING * h))<<FRACBITS, (wy + BITWEIGHTSTARTY + BITSHIFTSUB)<<FRACBITS, FRACUNIT, 0, statbitsub, subcolour);
 	}
 
 	// Draw our icons
-	V_DrawFixedPatch((mx + ICNXFIRST)<<FRACBITS, (my + ICNYFIRST)<<FRACBITS, FRACUNIT, 0, speedicn, NULL);
-	V_DrawFixedPatch((mx + ICNXFIRST)<<FRACBITS, (my + ICNYSECOND)<<FRACBITS, FRACUNIT, 0, weighticn, NULL);
+	V_DrawFixedPatch((sx + ICNXFIRST)<<FRACBITS, (sy + ICNYFIRST)<<FRACBITS, FRACUNIT, 0, speedicn, NULL);
+	V_DrawFixedPatch((wx + ICNXFIRST)<<FRACBITS, (wy + ICNYFIRST)<<FRACBITS, FRACUNIT, 0, weighticn, NULL);
 
 	// Draw stat numbers
-	V_DrawPaddedTallColorNumAtFixed((mx + ICNXSECOND+11 + (speed == 7 ? 1 : 0))<<FRACBITS, (my + ICNYFIRST+2)<<FRACBITS, 0, speed, 1, speednumcolour);
-	V_DrawPaddedTallColorNumAtFixed((mx + ICNXSECOND+11 + (weight == 7 ? 1 : 0))<<FRACBITS, (my + ICNYSECOND+2)<<FRACBITS, 0, weight, 1, weightnumcolour);
+	V_DrawPaddedTallColorNumAtFixed((sx + ICNXSECOND+11 + (speed == 7 ? 1 : 0))<<FRACBITS, (sy + ICNYFIRST+2)<<FRACBITS, 0, speed, 1, speednumcolour);
+	V_DrawPaddedTallColorNumAtFixed((wx + ICNXSECOND+11 + (weight == 7 ? 1 : 0))<<FRACBITS, (wy + ICNYFIRST+2)<<FRACBITS, 0, weight, 1, weightnumcolour);
 }
 
 static void MD_DrawCssColourBar(menupanelinst_t *pi)
@@ -10026,15 +10028,17 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 	);
 
 	// dboolean visible = cv_skinselectstyle.value == 0;
-	M_SetItemVisible(pmain, "ACCELERATION", false);
-	M_SetItemVisible(pmain, "MAXSPEED", false);
-	M_SetItemVisible(pmain, "HANDLING", false);
-	M_SetItemVisible(pmain, "WEIGHT", false);
-	M_SetItemVisible(pmain, "ARROWLR", false);
-	M_SetItemVisible(pmain, "ARROWUD", false);
-	M_SetItemVisible(pmain, "STATBG", false);
+	// M_SetItemVisible(pmain, "ACCELERATION", false);
+	// M_SetItemVisible(pmain, "MAXSPEED", false);
+	// M_SetItemVisible(pmain, "HANDLING", false);
+	// M_SetItemVisible(pmain, "WEIGHT", false);
+	// M_SetItemVisible(pmain, "ARROWLR", false);
+	// M_SetItemVisible(pmain, "ARROWUD", false);
+	// M_SetItemVisible(pmain, "STATBG", false);
 
-	M_SetItemVisible(pmain, "STATBAR", true);
+	// M_SetItemVisible(pmain, "STATBAR", true);
+	M_SetItemVisible(pmain, "SPEEDBAR", true);
+	M_SetItemVisible(pmain, "WEIGHTBAR", true);
 }
 
 int32_t MR_QuitMultiPlayerMenu(int32_t choice)
