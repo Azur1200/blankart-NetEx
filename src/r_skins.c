@@ -52,6 +52,8 @@ int32_t skinsorted[MAXSKINS];
 int32_t numvehicles = 0;
 vehicle_t vehicles[MAXVEHICLES];
 
+int32_t vehiclessorted[MAXVEHICLES];
+
 // FIXTHIS: don't work because it must be inistilised before the config load
 //#define SKINVALUES
 #ifdef SKINVALUES
@@ -411,6 +413,7 @@ void R_InitSkins(void)
 
 	// doesn't seem right but it's what the original did
 	memset(skinsorted, 0, sizeof(skinsorted));
+	memset(vehiclessorted, 0, sizeof(vehiclessorted));
 	// no default skin.
 	numskins = 0;
 
@@ -464,9 +467,9 @@ uint8_t *R_GetSkinAvailabilities(void)
 
 //
 // From callmore's skin select
-// Sort function(s) for sorting skin names
+// Sort function(s) for sorting skins
 //
-static int CompareSkinIds(const void *a, const void *b)
+static int CompareSkinVehicleIds(const void *a, const void *b)
 {
 	const int32_t val_a = *((const int32_t *)a);
 	const int32_t val_b = *((const int32_t *)b);
@@ -522,7 +525,8 @@ static int CompareSkinWeights(const void *a, const void *b)
 		return -1;
 	else if (in2->kartspeed < in1->kartspeed)
 		return 1;
-	// then check name
+
+	// then check name (this sets temp while comparing, not check temp against compare)
 	if ((temp = strcmp(in1->realname, in2->realname)))
 		return temp;
 	// sort by internal name
@@ -581,7 +585,7 @@ void SortSkins(void)
 			_sortingFunc = CompareSkinColours;
 			break;
 		default:
-			_sortingFunc = CompareSkinIds;
+			_sortingFunc = CompareSkinVehicleIds;
 			break;
 	}
 	qs22j(skinsorted, numskins, sizeof(int32_t), _sortingFunc);
@@ -708,6 +712,63 @@ static int32_t GetPlayerDefaultSkin(int32_t playernum)
 	}
 
 	I_Error("All characters are locked!");
+	return 0;
+}
+
+//
+// Sort function(s) for sorting vehicles
+//
+static int CompareVehicleNames(const void *a, const void *b)
+{
+	const vehicle_t *in1 = &vehicles[*(const int32_t *)a];
+	const vehicle_t *in2 = &vehicles[*(const int32_t *)b];
+	return strcmp(in1->realname, in2->realname);
+}
+
+static int CompareVehicleClasses(const void *a, const void *b)
+{
+	const vehicle_t *in1 = &vehicles[*(const int32_t *)a];
+	const vehicle_t *in2 = &vehicles[*(const int32_t *)b];
+	const vehiclekind_e class1 = R_GetVehicleKindFromClass(in1->vehicleclass);
+	const vehiclekind_e class2 = R_GetVehicleKindFromClass(in2->vehicleclass);
+	int32_t temp = 0;
+	
+	if (class1 > class2)
+		return 1;
+	if (class1 < class2)
+		return -1;
+
+	// then check name
+	if ((temp = strcmp(in1->realname, in2->realname)))
+		return temp;
+	// sort by internal name
+	return strcmp(in1->name, in2->name);
+}
+
+void SortVehicles(void)
+{
+	int (*_sortingFunc)(const void *, const void *);
+	switch (cv_vehicleselectsort.value)
+	{
+		case VECHMENUSORT_NAME:
+			_sortingFunc = CompareVehicleNames;
+			break;
+		case VECHMENUSORT_CLASS:
+			_sortingFunc = CompareVehicleClasses;
+			break;
+		default:
+			_sortingFunc = CompareSkinVehicleIds;
+			break;
+	}
+	qs22j(vehiclessorted, numvehicles, sizeof(int32_t), _sortingFunc);
+}
+
+int32_t FindSortedVehicleIndex(int32_t vehiclenum)
+{
+	for (int32_t i = 0; i < numvehicles; i++)
+	{
+		if (vehiclessorted[i] == vehiclenum) return i;
+	}
 	return 0;
 }
 
@@ -2213,6 +2274,7 @@ next_token:
 
 		numvehicles++;
 	}
+	SortVehicles();
 	return;
 }
 

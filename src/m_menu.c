@@ -1000,21 +1000,29 @@ void Moviemode_option_Onchange(void)
 #define SKINGRIDWIDTH 8
 #define SKINGRIDHEIGHT 4
 
+#define VEHICLEGRIDWIDTH 2
+#define VEHICLEGRIDHEIGHT 4
+
 static playersetupstate_e playersetup_state;
 
-static int32_t gridcss_skinydrag;
-static int32_t gridcss_skinmemory;
-static int32_t gridcss_row;
-static int32_t gridcss_column;
+static int32_t css_skin_ydrag;
+static int32_t css_skin_memory;
+static int32_t css_skin_x;
+static int32_t css_skin_y;
+
+static int32_t css_vehicle_ydrag;
+static int32_t css_vehicle_memory;
+static int32_t css_vehicle_x;
+static int32_t css_vehicle_y;
 
 void Skinsort_option_Onchange(void)
 {
 	SortSkins();
 	int32_t sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-	gridcss_row = sortedIndex % SKINGRIDWIDTH;
-	gridcss_column = sortedIndex / SKINGRIDWIDTH;
+	css_skin_x = sortedIndex % SKINGRIDWIDTH;
+	css_skin_y = sortedIndex / SKINGRIDWIDTH;
 	// I really need to macro this lol
-	gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+	css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 }
 
 // void Skinselectstyle_option_Onchange(void)
@@ -1025,7 +1033,11 @@ void Skinsort_option_Onchange(void)
 
 void Vehiclesort_option_Onchange(void)
 {
-	//TODO
+	SortVehicles();
+	int32_t sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+	css_vehicle_y = sortedIndex % VEHICLEGRIDWIDTH;
+	css_vehicle_x = sortedIndex / VEHICLEGRIDWIDTH;
+	css_vehicle_ydrag = CLAMP(css_vehicle_x - VEHICLEGRIDHEIGHT + 1, 0, ((numvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 }
 
 // ==========================================================================
@@ -1363,7 +1375,6 @@ static void M_HandleMenuPresState(menutype_t newMenuType)
 // BASIC MENU HANDLING
 // =========================================================================
 
-static uint8_t      multi_spr2, multi_frame;
 static void M_GetPlayerState(int32_t skinnum, dboolean select);
 static void M_GetFollowerState(void);
 
@@ -9034,13 +9045,18 @@ int32_t MR_ConnectLastServer(int32_t choice)
 // Tails 03-02-2002
 
 // used for skin display on player setup menu
-static fixed_t    multi_tics;
-static state_t   *multi_state;
+static fixed_t	multi_tics;
+static state_t	*multi_state;
+static uint8_t	multi_spr2, multi_frame;
 
 // used for follower display on player setup menu
-static fixed_t follower_tics;
-static uint32_t follower_frame;	// used for FF_ANIMATE garbo
-static state_t *follower_state;
+static fixed_t	follower_tics;
+static uint32_t	follower_frame;	// used for FF_ANIMATE garbo
+static state_t	*follower_state;
+
+// used for vehicle display on player setup menu
+static fixed_t	vehicle_tics;
+static state_t	*vehicle_state;
 
 // this is set before entering the MultiPlayer setup menu,
 // for either player 1 or 2
@@ -9052,17 +9068,20 @@ static void MD_DrawCssColourBar(menupanelinst_t *pi);
 
 static void MD_DrawCssCharacter(menupanelinst_t *pi);
 static void MD_DrawCssFollower(menupanelinst_t *pi);
+static void MD_DrawCssVehicle(menupanelinst_t *pi);
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi);
-static void MD_DrawGridCssSelector(menupanelinst_t *pi);
 static void MD_DrawCssStatBacker(menupanelinst_t *pi);
-static void MD_DrawBarCssSelector(menupanelinst_t *pi);
+// static void MD_DrawGridCssSelector(menupanelinst_t *pi);
+// static void MD_DrawBarCssSelector(menupanelinst_t *pi);
 
 void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi)
 {
 	MD_DrawCssColourBar(pi);
 
+	MD_DrawCssVehicle(pi);
 	MD_DrawCssCharacter(pi);
+
 	MD_DrawCssStatBars(pi);
 
 	MD_DrawCssFollower(pi);
@@ -9081,7 +9100,6 @@ void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi)
 
 // minenice's grid style CSS from an unfinished moe mansion pull request
 // originally based on callmore's skin select
-
 void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 {
 	if (playersetup_state != PSET_CHARACTER) return;
@@ -9125,9 +9143,9 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 
 			//draw scroll bar bar
 			barlen = dy * SKINGRIDHEIGHT / columncount;
-			barpos = dy * gridcss_skinydrag / columncount;
+			barpos = dy * css_skin_ydrag / columncount;
 
-			if (gridcss_skinydrag >= columncount - SKINGRIDHEIGHT)
+			if (css_skin_ydrag >= columncount - SKINGRIDHEIGHT)
 			{
 				barpos = dy - barlen;
 			}
@@ -9143,7 +9161,7 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 	{
 		gridx = pi->x/FRACUNIT + 2 + ((gridslot % SKINGRIDWIDTH) * 18); //BASEVIDWIDTH / 2 - ((icons + 1) * 24) - 4;
 		gridy = pi->y/FRACUNIT + 2 + ((gridslot / SKINGRIDWIDTH) * 18); //BASEVIDWIDTH / 2 - ((icons + 1) * 24) - 4;
-		calcs = gridslot + (gridcss_skinydrag * SKINGRIDWIDTH);
+		calcs = gridslot + (css_skin_ydrag * SKINGRIDWIDTH);
 
 		if (calcs < numskins)
 			skinn = skinsorted[calcs];
@@ -9200,6 +9218,57 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 
 void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 {
+	if (playersetup_state != PSET_VEHICLE) return;
+
+	int32_t vehiclenum;
+	patch_t *vehiclepatch;
+	uint8_t *colmap;
+
+	int32_t gridx, gridy;
+	int32_t cursorx = 0, cursory = 0;
+	int32_t calcs;
+
+	int32_t vehicletodisplay = cv_choosevehicle.value;
+
+	// draws scroll bar
+	{
+		int32_t x = pi->x/FRACUNIT + 146;
+		int32_t y = pi->y/FRACUNIT;
+
+		int32_t dy = 74;
+		int32_t scrx = 4; //2 is added to make the final "thickness"
+
+		int32_t columncount;
+		int32_t barlen;
+		int32_t barpos;
+
+		columncount = ((numvehicles - 1) / VEHICLEGRIDWIDTH) + 1;
+		if (columncount > VEHICLEGRIDHEIGHT)
+		{
+			//draw scroll bar "back"
+			V_DrawFill(x, y, scrx+2, dy, 9);
+			V_DrawFill(x, y, 1, dy, 10);
+			V_DrawFill(x, y + dy - 1, scrx+2, 1, 10);
+			x++;
+			y++;
+			dy -= 2;
+			V_DrawFill(x, y, scrx, dy, 15);
+
+			//draw scroll bar bar
+			barlen = dy * VEHICLEGRIDHEIGHT / columncount;
+			barpos = dy * css_skin_ydrag / columncount;
+
+			if (css_skin_ydrag >= columncount - VEHICLEGRIDHEIGHT)
+			{
+				barpos = dy - barlen;
+			}
+
+			V_DrawFill(x, y + barpos, scrx, barlen, 5);
+			V_DrawFill(x, y + barpos, 1, barlen, 7);
+			V_DrawFill(x, y + barpos + barlen - 1, scrx, 1, 7);
+		}
+	}
+	// end scroll bar
 }
 
 static void MD_DrawCssStatBacker(menupanelinst_t *pi)
@@ -9436,7 +9505,7 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	sprdef = &skins[skintodisplay]->sprites[multi_spr2];
 
 	// draw box around guy
-	V_DrawFill(mx + 36 - (charw/2), my+65, charw, 84, 159);
+	// V_DrawFill(mx + 36 - (charw/2), my+65, charw, 84, 159);
 
 	if (!sprdef->numframes) // No frames ??
 		return; // Can't render!
@@ -9559,17 +9628,73 @@ static void MD_DrawCssFollower(menupanelinst_t *pi)
 		}
 	}
 }
+
+static void MD_DrawCssVehicle(menupanelinst_t *pi)
+{
+	if ((skins[cv_chooseskin.value]->flags & SF_COMPOSITE) != SF_COMPOSITE)
+		return;
+	
+	if (cv_choosevehicle.value <= -1)
+		return;
+
+	int32_t mx, my, flags = 0;
+	int32_t st;
+	patch_t *patch;
+	uint8_t frame = 0;
+	spritedef_t *sprdef;
+	spriteframe_t *sprframe;
+
+	int32_t skintodisplay = cv_chooseskin.value;
+	int32_t vehicletodisplay = cv_choosevehicle.value;
+
+	mx = pi->x/FRACUNIT;
+	my = pi->y/FRACUNIT;
+	
+	// vehicle_tics -= renderdeltatics;
+	// if (multi_tics <= 0)
+	// {
+	// 	st = multi_state->nextstate;
+	// 	if (st != S_NULL)
+	// 		multi_state = &states[st];
+
+	// 	if (multi_state->tics <= -1)
+	// 		multi_tics += 15*FRACUNIT;
+	// 	else
+	// 		multi_tics += multi_state->tics * FRACUNIT;
+	// }
+
+	sprdef = &vehicles[vehicletodisplay].sprites[SPRV_VSTN];
+	if (!sprdef->numframes) // No frames ??
+		return; // Can't render
+
+	// frame = vehicle_state->frame & FF_FRAMEMASK;
+	// if (frame >= sprdef->numframes) // Walking animation missing
+		frame = 0; // Try to use standing frame
+	
+	sprframe = &sprdef->spriteframes[frame];
+	patch = W_CachePatchNum(sprframe->lumppat[1], PU_CACHE);
+	if (sprframe->flip & 2) // Only for first sprite
+		flags |= V_FLIP; // This sprite is left/right flipped!
+
+	// draw sprite
+	uint8_t *colormap = R_GetTranslationColormap(TC_DEFAULT, cv_dummycolor.value, 0);
+	V_DrawFixedPatch((mx+44)<<FRACBITS,
+				(my+136)<<FRACBITS,
+				FRACUNIT,
+				flags, patch, colormap);
+}
 #undef charw
 
+/*
 static void MD_DrawBarCssSelector(menupanelinst_t *pi)
 {
 	int32_t my;
-
+	
 	// mx = pi->x/FRACUNIT;
 	my = pi->y/FRACUNIT;
-
+	
 	// character bar, ripped off the color bar :V
-#define iconwidth 32
+	#define iconwidth 32
 	{
 		const int32_t icons = 4;
 		int32_t k = -icons;
@@ -9581,14 +9706,14 @@ static void MD_DrawBarCssSelector(menupanelinst_t *pi)
 		static fixed_t cursorframe = 0;
 		patch_t *face;
 		uint8_t *colmap;
-
+		
 		cursorframe += renderdeltatics / 4;
 		for (; cursorframe > 7 * FRACUNIT; cursorframe -= 7 * FRACUNIT) {}
-
+		
 		cursor = W_CachePatchName(va("K_BHILI%d", (cursorframe >> FRACBITS) + 1), PU_CACHE);
-
+		
 		if (col < 0)
-			col += numskins;
+		col += numskins;
 		while (k <= icons)
 		{
 			if (!(k++))
@@ -9607,16 +9732,17 @@ static void MD_DrawBarCssSelector(menupanelinst_t *pi)
 			}
 			colmap = R_GetTranslationColormap(col, cv_dummycolor.value, GTC_MENUCACHE);
 			if (face)
-				V_DrawFixedPatch((x+offx)<<FRACBITS, (my+28+offy)<<FRACBITS, FRACUNIT, 0, face, colmap);
+			V_DrawFixedPatch((x+offx)<<FRACBITS, (my+28+offy)<<FRACBITS, FRACUNIT, 0, face, colmap);
 			if (scale == FRACUNIT) // bit of a hack
-				V_DrawFixedPatch((x+offx)<<FRACBITS, (my+28+offy)<<FRACBITS, FRACUNIT, 0, cursor, colmap);
+			V_DrawFixedPatch((x+offx)<<FRACBITS, (my+28+offy)<<FRACBITS, FRACUNIT, 0, cursor, colmap);
 			if (++col >= numskins)
-				col -= numskins;
+			col -= numskins;
 			x += FixedMul(iconwidth<<FRACBITS, 3*scale/2)/FRACUNIT;
 		}
 	}
 #undef iconwidth
 }
+*/
 
 //
 // Maps a CSS grid selection cursor column (x) and row (y) to a skin selection index
@@ -9632,108 +9758,108 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 	int32_t sortedIndex = 0;
 	if (menucmd[0].dpad_ud > 0)
 	{
-		if (gridcss_column == (numskins - 1) / SKINGRIDWIDTH)
+		if (css_skin_y == (numskins - 1) / SKINGRIDWIDTH)
 		{
 
 			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
-			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
+			CV_SetValue(&cv_chooseskin, css_skin_memory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-			gridcss_row = sortedIndex % SKINGRIDWIDTH;
-			gridcss_column = sortedIndex / SKINGRIDWIDTH;
+			css_skin_x = sortedIndex % SKINGRIDWIDTH;
+			css_skin_y = sortedIndex / SKINGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
-			gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+			css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 		}
 		else
 		{
-			gridcss_column++;
+			css_skin_y++;
 
-			if (MapGridSelectToSkin(gridcss_row, gridcss_column) > (numskins - 1))
+			if (MapGridSelectToSkin(css_skin_x, css_skin_y) > (numskins - 1))
 			{
-				gridcss_row = (numskins - 1) % SKINGRIDWIDTH;
-				gridcss_column = (numskins - 1) / SKINGRIDWIDTH;
+				css_skin_x = (numskins - 1) % SKINGRIDWIDTH;
+				css_skin_y = (numskins - 1) / SKINGRIDWIDTH;
 			}
 
-			if ((gridcss_column - gridcss_skinydrag) > SKINGRIDHEIGHT - 1)
-				gridcss_skinydrag++;
+			if ((css_skin_y - css_skin_ydrag) > SKINGRIDHEIGHT - 1)
+				css_skin_ydrag++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], playersetup_state == PSET_NONE);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], playersetup_state == PSET_NONE);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_ud < 0)
 	{
-		if (gridcss_column == 0)
+		if (css_skin_y == 0)
 		{
 			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
-			CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
+			CV_SetValue(&cv_chooseskin, css_skin_memory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-			gridcss_row = sortedIndex % SKINGRIDWIDTH;
-			gridcss_column = sortedIndex / SKINGRIDWIDTH;
+			css_skin_x = sortedIndex % SKINGRIDWIDTH;
+			css_skin_y = sortedIndex / SKINGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
 
-			gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+			css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 		}
 		else
 		{
-			gridcss_column--;
+			css_skin_y--;
 
-			if (gridcss_column < gridcss_skinydrag)
-				gridcss_skinydrag--;
+			if (css_skin_y < css_skin_ydrag)
+				css_skin_ydrag--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], playersetup_state == PSET_NONE);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], playersetup_state == PSET_NONE);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr < 0)
 	{
-		if (gridcss_row == 0)
+		if (css_skin_x == 0)
 		{
-			if (MapGridSelectToSkin(SKINGRIDWIDTH - 1, gridcss_column) > (numskins-1))
-				gridcss_row = numskins - (gridcss_column * SKINGRIDWIDTH) - 1;
+			if (MapGridSelectToSkin(SKINGRIDWIDTH - 1, css_skin_y) > (numskins-1))
+				css_skin_x = numskins - (css_skin_y * SKINGRIDWIDTH) - 1;
 			else
-				gridcss_row = SKINGRIDWIDTH - 1;
-			if (gridcss_column > 0)
+				css_skin_x = SKINGRIDWIDTH - 1;
+			if (css_skin_y > 0)
 			{
-				gridcss_row = SKINGRIDWIDTH - 1;
-				gridcss_column--;
+				css_skin_x = SKINGRIDWIDTH - 1;
+				css_skin_y--;
 
-				if (gridcss_column < gridcss_skinydrag)
-					gridcss_skinydrag--;
+				if (css_skin_y < css_skin_ydrag)
+					css_skin_ydrag--;
 			}
 		}
 		else
 		{
-			gridcss_row--;
+			css_skin_x--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr > 0)
 	{
-		if ((gridcss_row + 1 == SKINGRIDWIDTH) || (MapGridSelectToSkin(gridcss_row + 1, gridcss_column) > (numskins - 1)))
+		if ((css_skin_x + 1 == SKINGRIDWIDTH) || (MapGridSelectToSkin(css_skin_x + 1, css_skin_y) > (numskins - 1)))
 		{
-			gridcss_row = 0;
-			if (MapGridSelectToSkin(gridcss_row, gridcss_column + 1) <= (numskins - 1))
+			css_skin_x = 0;
+			if (MapGridSelectToSkin(css_skin_x, css_skin_y + 1) <= (numskins - 1))
 			{
-				gridcss_column++;
+				css_skin_y++;
 
-				if ((gridcss_column - gridcss_skinydrag) > SKINGRIDHEIGHT - 1)
-					gridcss_skinydrag++;
+				if ((css_skin_y - css_skin_ydrag) > SKINGRIDHEIGHT - 1)
+					css_skin_ydrag++;
 			}
 		}
 		else
 		{
-			gridcss_row++;
+			css_skin_x++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
 		M_SetMenuDelay(0);
 	}
 	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
@@ -9743,7 +9869,7 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 			skin_t *skin = skins[cv_chooseskin.value];
 			int32_t voxid = R_GetLocalPreferredVoiceForSkin(setupplayer, skin->name);
 			kartvoice_t *voice = NULL;
-			gridcss_skinmemory = cv_chooseskin.value;
+			css_skin_memory = cv_chooseskin.value;
 			playersetup_state = PSET_NONE;
 
 			if (voxid == MAXSKINVOICES)
@@ -9759,23 +9885,23 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 			S_StartSound(NULL, sfx_s221);
 			if (voice != NULL)
 				S_StartSound(NULL, R_GetLegacySkinSound(voice, sfx_kcsel));
-			M_GetPlayerState(gridcss_skinmemory, true); 
+			M_GetPlayerState(css_skin_memory, true); 
 			M_SetMenuDelay(0);
 		}
 	}
 	else if (M_MenuButtonPressed(0, MBT_CANCEL))
 	{
-		CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
+		CV_SetValue(&cv_chooseskin, css_skin_memory);
 		sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-		gridcss_row = sortedIndex % SKINGRIDWIDTH;
-		gridcss_column = sortedIndex / SKINGRIDWIDTH;
+		css_skin_x = sortedIndex % SKINGRIDWIDTH;
+		css_skin_y = sortedIndex / SKINGRIDWIDTH;
 
-		gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+		css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 		playersetup_state = PSET_NONE;
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(gridcss_skinmemory, true); 
+		M_GetPlayerState(css_skin_memory, true); 
 		M_SetMenuDelay(0);
 	}
 	else
@@ -9783,30 +9909,30 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 		switch (choice)
 		{
 			case KEY_PGDN:
-				if (gridcss_column <= (numskins - 1) / SKINGRIDWIDTH)
+				if (css_skin_y <= (numskins - 1) / SKINGRIDWIDTH)
 				{
-					gridcss_column = min(gridcss_column + SKINGRIDHEIGHT - 1, (numskins - 1) / SKINGRIDWIDTH);
+					css_skin_y = min(css_skin_y + SKINGRIDHEIGHT - 1, (numskins - 1) / SKINGRIDWIDTH);
 
-					if (MapGridSelectToSkin(gridcss_row, gridcss_column) > (numskins - 1))
+					if (MapGridSelectToSkin(css_skin_x, css_skin_y) > (numskins - 1))
 					{
-						gridcss_row = (numskins - 1) % SKINGRIDWIDTH;
-						gridcss_column = (numskins - 1) / SKINGRIDWIDTH;
+						css_skin_x = (numskins - 1) % SKINGRIDWIDTH;
+						css_skin_y = (numskins - 1) / SKINGRIDWIDTH;
 					}
 
-					gridcss_skinydrag = CLAMP(gridcss_column - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+					css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
 			case KEY_PGUP:
-				if (gridcss_column > 0)
+				if (css_skin_y > 0)
 				{
-					gridcss_column = max(gridcss_column - SKINGRIDHEIGHT + 1, 0);
-					gridcss_skinydrag = max(gridcss_column, 0);
+					css_skin_y = max(css_skin_y - SKINGRIDHEIGHT + 1, 0);
+					css_skin_ydrag = max(css_skin_y, 0);
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)], false);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
@@ -9815,8 +9941,16 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 		}
 	}
 
-	CV_SetValue(&cv_chooseskin, skinsorted[MapGridSelectToSkin(gridcss_row, gridcss_column)]);
+	CV_SetValue(&cv_chooseskin, skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
 	return true;
+}
+
+//
+// Maps a CSS grid selection cursor column (x) and row (y) to a vehicle selection index
+//
+static inline int32_t MapGridSelectToVehicle(int32_t row, int32_t column)
+{
+	return ((row % VEHICLEGRIDWIDTH) + (column * VEHICLEGRIDWIDTH));
 }
 
 static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
@@ -9825,21 +9959,102 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	int32_t sortedIndex = 0;
 	if (menucmd[0].dpad_ud > 0)
 	{
+		if (css_vehicle_y == (numvehicles - 1) / VEHICLEGRIDWIDTH)
+		{
+			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
+			CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
+			sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+			css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
+			css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+
+			playersetup_state = PSET_NONE;
+			css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+		}
+		else
+		{
+			css_vehicle_y++;
+
+			if (MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y) > (numvehicles - 1))
+			{
+				css_vehicle_x = (numvehicles - 1) % VEHICLEGRIDWIDTH;
+				css_vehicle_y = (numvehicles - 1) / VEHICLEGRIDWIDTH;
+			}
+
+			if ((css_vehicle_y - css_vehicle_ydrag) > VEHICLEGRIDHEIGHT - 1)
+				css_vehicle_ydrag++;
+		}
+
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_ud < 0)
 	{
+		if (css_vehicle_y == 0)
+		{
+			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
+			CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
+			sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+			css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
+			css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+
+			playersetup_state = PSET_NONE;
+
+			css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+		}
+		else
+		{
+			css_vehicle_y--;
+
+			if (css_vehicle_y < css_vehicle_ydrag)
+				css_vehicle_ydrag--;
+		}
+
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr < 0)
 	{
+		if (css_vehicle_x == 0)
+		{
+			if (MapGridSelectToVehicle(VEHICLEGRIDWIDTH - 1, css_vehicle_y) > (numvehicles-1))
+				css_vehicle_x = numvehicles - (css_vehicle_y * VEHICLEGRIDWIDTH) - 1;
+			else
+				css_vehicle_x = VEHICLEGRIDWIDTH - 1;
+			if (css_vehicle_y > 0)
+			{
+				css_vehicle_x = VEHICLEGRIDWIDTH - 1;
+				css_vehicle_y--;
+
+				if (css_vehicle_y < css_vehicle_ydrag)
+					css_vehicle_ydrag--;
+			}
+		}
+		else
+		{
+			css_vehicle_x--;
+		}
+
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 	}
 	else if (menucmd[0].dpad_lr > 0)
 	{
+		if ((css_vehicle_x + 1 == VEHICLEGRIDWIDTH) || (MapGridSelectToVehicle(css_vehicle_x + 1, css_vehicle_y) > (numvehicles - 1)))
+		{
+			css_vehicle_x = 0;
+			if (MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y + 1) <= (numvehicles - 1))
+			{
+				css_vehicle_y++;
+
+				if ((css_vehicle_y - css_vehicle_ydrag) > VEHICLEGRIDHEIGHT - 1)
+					css_vehicle_ydrag++;
+			}
+		}
+		else
+		{
+			css_vehicle_x++;
+		}
+
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 	}
@@ -9847,7 +10062,8 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	{
 		if (cv_choosevehicle.value < numvehicles)
 		{
-			vehicle_t *vehicle = &vehicles[cv_choosevehicle.value];
+			// vehicle_t *vehicle = &vehicles[cv_choosevehicle.value];
+			css_vehicle_memory = cv_choosevehicle.value;
 			playersetup_state = PSET_NONE;
 			S_StartSound(NULL, sfx_s221);
 			M_SetMenuDelay(0);
@@ -9855,12 +10071,20 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	}
 	else if (M_MenuButtonPressed(0, MBT_CANCEL))
 	{
+		CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
+		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
+		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+
+		css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+
 		playersetup_state = PSET_NONE;
 
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 	}
 
+	CV_SetValue(&cv_choosevehicle, vehiclessorted[MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)]);
 	return true;
 }
 
@@ -9887,7 +10111,7 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 			{
 				playersetup_state = PSET_CHARACTER;
 				S_StartSound(NULL, sfx_menu1);
-				M_GetPlayerState(gridcss_skinmemory, false);
+				M_GetPlayerState(css_skin_memory, false);
 				return true;
 			}
 			else if (M_IsItemOn(&curpanels[panelOn], "VEHICLE"))
@@ -9991,9 +10215,13 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	// multi_tics = multi_state->tics * FRACUNIT;
 
 	CV_Set(&cv_dummyname, cv_playername[arg].string);
-	CV_SetValue(&cv_choosevehicle, R_VehicleAvailable(cv_vehicle[arg].string));
+
 	CV_SetValue(&cv_chooseskin, R_SkinAvailable(cv_skin[arg].string));
-	gridcss_skinmemory = cv_chooseskin.value;
+	css_skin_memory = cv_chooseskin.value;
+	
+	CV_SetValue(&cv_choosevehicle, R_VehicleAvailable(cv_vehicle[arg].string));
+	css_vehicle_memory = cv_choosevehicle.value;
+
 	CV_SetValue(&cv_dummyfollower, cv_follower[arg].value);
 	CV_SetValue(&cv_dummycolor, cv_playercolor[arg].value);
 	G_SetPlayerControllerIndicatorColor(arg, cv_playercolor[arg].value);
@@ -10002,7 +10230,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 
 	Skinsort_option_Onchange();
 
-	M_GetPlayerState(gridcss_skinmemory, false); // update player state
+	M_GetPlayerState(css_skin_memory, false); // update player state
 	M_GetFollowerState();	// update follower state
 
 	// Skinselectstyle_option_Onchange();
@@ -10060,7 +10288,8 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 	(void)choice;
 
 	// if (cv_skinselectstyle.value == 1)
-	CV_SetValue(&cv_chooseskin, gridcss_skinmemory);
+	CV_SetValue(&cv_chooseskin, css_skin_memory);
+	CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
 
 	const char *followername = cv_dummyfollower.value == -1 ?
 		"None" : followers[cv_dummyfollower.value].skinname;
