@@ -1525,11 +1525,17 @@ static dboolean M_GamestateCanOpenMenu(void)
 	}
 }
 
+// Prevent go back+systemmenu on the same key from conflicting.
+int8_t pausehack = 0;
+
 //
 // M_Responder
 //
 dboolean M_Responder(event_t *ev)
 {
+	if (ev->type == ev_gyroscope || ev->type == ev_accelerometer)
+		return false;
+
 	if (dedicated
 		|| (demo.playback && demo.title)
 		|| M_GamestateCanOpenMenu() == false)
@@ -1634,8 +1640,10 @@ dboolean M_Responder(event_t *ev)
 				HU_clearChatChars();
 				chat_on = false;
 			}
-			else
+			else if (pausehack == 0)
+			{
 				M_StartControlPanel();
+			}
 			return true;
 		}
 
@@ -2677,6 +2685,7 @@ static dboolean M_HandleGoBack(int32_t thisMenuKey)
 		}
 		M_ExitMenu();
 
+		pausehack = MENUDELAYTIME;
 		return true;
 	}
 
@@ -3360,6 +3369,11 @@ void M_Ticker(void)
 		{
 			menucmd[i].delay--;
 		}
+	}
+
+	if (pausehack > 0)
+	{
+		pausehack--;
 	}
 
 	if (noFurtherInput <= 0)

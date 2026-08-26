@@ -1034,6 +1034,15 @@ _(vclgna)
 _(bckuse)
 _(egrbhe)
 
+// Countdown
+_(cntdwn)
+_(cntdwg)
+
+// Laps and Finish
+_(nxtlap)
+_(finlap)
+_(rcefin)
+
 // Customizable engine sounds
 _(kvch00)
 _(kvch01)

@@ -1567,6 +1567,20 @@ dboolean I_SongPaused(void)
 	return value == AL_PAUSED;
 }
 
+dboolean I_SongStopped(void)
+{
+	LOCKAUDIO;
+
+	if (audio.music == INVALID_HANDLE)
+		return false;
+
+	ALint value;
+	if (!TRY(alGetSourcei, audio.music, AL_SOURCE_STATE, &value))
+		return false;
+
+	return value == AL_STOPPED;
+}
+
 dboolean I_SetSongSpeed(float speed)
 {
 	LOCKAUDIO;
@@ -2720,11 +2734,17 @@ void I_RegisterSoundStuff(void)
 
 dboolean I_3DSound(void)
 {
+	if (dedicated)
+		return false;
+
 	return cv_3dsound.value && splitscreen == 0;
 }
 
 void I_UpdateSpeedofSoundScale(fixed_t scale)
 {
+	if (dedicated)
+		return;
+
 	TRY(alSpeedOfSound,  FIXED_TO_FLOAT(FixedMul(cv_al_speedofsound.value, scale)));
 }
 
