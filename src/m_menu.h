@@ -634,7 +634,9 @@ typedef enum
 {
 	PSET_NONE,
 	PSET_CHARACTER,
+	PSET_CHARACTER_JUST,
 	PSET_VEHICLE,
+	PSET_VEHICLE_JUST,
 } ATTRPACK playersetupstate_e;
 
 extern consvar_t cv_menucaps;

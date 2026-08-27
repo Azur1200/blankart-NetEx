@@ -197,7 +197,7 @@ extern CV_PossibleValue_t Forceskin_cons_t[];
 extern int32_t numvehicles;
 extern vehicle_t vehicles[MAXVEHICLES];
 
-extern int32_t vehiclessorted[MAXVEHICLES];
+extern int32_t vehiclesorted[MAXVEHICLES];
 
 extern const uint8_t kart2spr2[26][2];
 

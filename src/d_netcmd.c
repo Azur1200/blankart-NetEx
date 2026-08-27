@@ -292,6 +292,8 @@ static void Command_Voice4(void);
 static void Command_ListVoices(void);
 static void Command_ListVoicePrefs(void);
 
+static void Command_ListVehicles(void);
+
 #ifdef _DEBUG
 static void Command_Togglemodified_f(void);
 static void Command_Archivetest_f(void);
@@ -1711,6 +1713,7 @@ void D_RegisterClientCommands(void)
 	COM_AddCommand("skinsearch", Command_SkinSearch);
 	COM_AddCommand("listvoices", Command_ListVoices);
 	COM_AddCommand("listvoiceprefs", Command_ListVoicePrefs);
+	COM_AddCommand("listvehicles", Command_ListVehicles);
 
 	CV_RegisterVar(&cv_connectawaittime);
 	CV_RegisterVar(&cv_serverinfoscreen);
@@ -9767,6 +9770,71 @@ static void Command_ListVoicePrefs(void)
 
 #undef LISTVOICESHELP
 
+
+static void Command_ListVehicles(void)
+{
+	int i;
+	int page = 0;
+	int numpages = numvehicles / 10 + (numvehicles % 10 ? 1 : 0);
+	int longest_name = 0;
+
+	if (COM_Argc() > 1)
+	{
+		if (sscanf(COM_Argv(1), " %d", &page) == 0)
+		{
+			CONS_Printf("Expected a number.\n");
+			return;
+		}
+		else if (page > numpages)
+		{
+			CONS_Printf("There are only %d pages.\n", numpages);
+			return;
+		}
+		else if (page < 0)
+		{
+			CONS_Printf("Page number cannot be negative.\n");
+			return;
+		}
+		else if (page == 0)
+		{
+			CONS_Printf("There is no 0th page. (What are you a programmer?)\n");
+			return;
+		}
+
+		--page;
+	}
+
+	CONS_Printf("Total %d vehicles. Page (%d/%d)\n", numvehicles, page + 1, numpages);
+
+	//  Find the longest name and realname in the vehicles list. (used for alignment)
+	for (i = page * 10; i < numvehicles && i < (page + 1) * 10; i++)
+	{
+		int length;
+		vehicle_t *vehicle = &vehicles[i];
+
+		if ((length = strlen(vehicle->name)) > longest_name)
+			longest_name = length;
+	}
+
+	for (i = page * 10; i < numvehicles && i < (page + 1) * 10; i++)
+	{
+		vehicle_t *vehicle = &vehicles[i];
+		CONS_Printf(
+			"\x80[%-*s]\x80 %s\n",
+			longest_name,
+			vehicle->name,
+			vehicle->realname);
+	}
+
+	if (page + 1 != numpages)
+	{
+		CONS_Printf("Use \"listvehicles %d\" to see the next page.\n", page + 2);
+	}
+	else
+	{
+		CONS_Printf("There are no more pages.\n");
+	}
+}
 
 /** Sends a color change for the console player, unless that player is moving.
   * \sa cv_playercolor, Color2_OnChange, Skin_OnChange

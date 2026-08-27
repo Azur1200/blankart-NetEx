@@ -52,7 +52,7 @@ int32_t skinsorted[MAXSKINS];
 int32_t numvehicles = 0;
 vehicle_t vehicles[MAXVEHICLES];
 
-int32_t vehiclessorted[MAXVEHICLES];
+int32_t vehiclesorted[MAXVEHICLES];
 
 // FIXTHIS: don't work because it must be inistilised before the config load
 //#define SKINVALUES
@@ -413,7 +413,7 @@ void R_InitSkins(void)
 
 	// doesn't seem right but it's what the original did
 	memset(skinsorted, 0, sizeof(skinsorted));
-	memset(vehiclessorted, 0, sizeof(vehiclessorted));
+	memset(vehiclesorted, 0, sizeof(vehiclesorted));
 	// no default skin.
 	numskins = 0;
 
@@ -760,14 +760,14 @@ void SortVehicles(void)
 			_sortingFunc = CompareSkinVehicleIds;
 			break;
 	}
-	qs22j(vehiclessorted, numvehicles, sizeof(int32_t), _sortingFunc);
+	qs22j(vehiclesorted, numvehicles, sizeof(int32_t), _sortingFunc);
 }
 
 int32_t FindSortedVehicleIndex(int32_t vehiclenum)
 {
 	for (int32_t i = 0; i < numvehicles; i++)
 	{
-		if (vehiclessorted[i] == vehiclenum) return i;
+		if (vehiclesorted[i] == vehiclenum) return i;
 	}
 	return 0;
 }
@@ -2272,6 +2272,7 @@ next_token:
 			//HWR_AddPlayerModel(numskins);
 #endif
 
+		vehiclesorted[numvehicles] = numvehicles;
 		numvehicles++;
 	}
 	SortVehicles();
