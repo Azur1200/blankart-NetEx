@@ -52,6 +52,8 @@ int32_t skinsorted[MAXSKINS];
 int32_t numvehicles = 0;
 vehicle_t vehicles[MAXVEHICLES];
 
+// can either be sorted (with all vehicles included) or filtered-then-sorted
+int32_t numfilteredvehicles = 0;
 int32_t vehiclesorted[MAXVEHICLES];
 
 // FIXTHIS: don't work because it must be inistilised before the config load
@@ -413,9 +415,10 @@ void R_InitSkins(void)
 
 	// doesn't seem right but it's what the original did
 	memset(skinsorted, 0, sizeof(skinsorted));
-	memset(vehiclesorted, 0, sizeof(vehiclesorted));
 	// no default skin.
 	numskins = 0;
+
+	ResetVehiclesList();
 
 	for (i = 0; i < numwadfiles; i++)
 	{
@@ -745,6 +748,44 @@ static int CompareVehicleClasses(const void *a, const void *b)
 	return strcmp(in1->name, in2->name);
 }
 
+void ResetVehiclesList(void)
+{
+	numfilteredvehicles = numvehicles;
+	memset(vehiclesorted, 0, sizeof(vehiclesorted));
+	for (int i = 0; i < numvehicles; i++)
+	{
+		vehiclesorted[i] = i;
+	}
+}
+
+void FilterVehiclesForSkin(int32_t skinnum)
+{
+	if (skinnum < 0 || skinnum > numskins)
+	{
+		ResetVehiclesList();
+		return;
+	}
+	
+	if (!(skins[skinnum]->flags & SF_COMPOSITE))
+	{
+		ResetVehiclesList();
+		return;
+	}
+
+	skin_t *skin = skins[skinnum];
+	numfilteredvehicles = 0;
+	memset(vehiclesorted, 0, sizeof(vehiclesorted));
+	for (int i = 0; i < numvehicles; i++)
+	{
+		vehicle_t *vehicle = &vehicles[i];
+		if ((skin->vehicleclass & vehicle->vehicleclass) == vehicle->vehicleclass)
+		{
+			vehiclesorted[numfilteredvehicles] = vehicle->vehiclenum;
+			numfilteredvehicles++;
+		}
+	}
+}
+
 void SortVehicles(void)
 {
 	int (*_sortingFunc)(const void *, const void *);
@@ -760,12 +801,12 @@ void SortVehicles(void)
 			_sortingFunc = CompareSkinVehicleIds;
 			break;
 	}
-	qs22j(vehiclesorted, numvehicles, sizeof(int32_t), _sortingFunc);
+	qs22j(vehiclesorted, numfilteredvehicles, sizeof(int32_t), _sortingFunc);
 }
 
 int32_t FindSortedVehicleIndex(int32_t vehiclenum)
 {
-	for (int32_t i = 0; i < numvehicles; i++)
+	for (int32_t i = 0; i < numfilteredvehicles; i++)
 	{
 		if (vehiclesorted[i] == vehiclenum) return i;
 	}
@@ -2272,10 +2313,10 @@ next_token:
 			//HWR_AddPlayerModel(numskins);
 #endif
 
-		vehiclesorted[numvehicles] = numvehicles;
+		// vehiclesorted[numvehicles] = numvehicles;
 		numvehicles++;
 	}
-	SortVehicles();
+	// SortVehicles();
 	return;
 }
 

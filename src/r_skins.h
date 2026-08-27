@@ -196,7 +196,7 @@ extern CV_PossibleValue_t Forceskin_cons_t[];
 
 extern int32_t numvehicles;
 extern vehicle_t vehicles[MAXVEHICLES];
-
+extern int32_t numfilteredvehicles;
 extern int32_t vehiclesorted[MAXVEHICLES];
 
 extern const uint8_t kart2spr2[26][2];
@@ -213,6 +213,8 @@ uint8_t *R_GetSkinAvailabilities(void);
 int32_t R_SkinAvailableEx(const char *name, dboolean usehash);
 #define R_SkinAvailable(name) R_SkinAvailableEx(name, true)
 
+void ResetVehiclesList(void);
+void FilterVehiclesForSkin(int32_t skinnum);
 void SortVehicles(void);
 int32_t FindSortedVehicleIndex(int32_t vehiclenum);
 
