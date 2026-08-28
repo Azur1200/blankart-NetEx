@@ -33,7 +33,12 @@ enum voicevars
 	voicevars_boost,
 	voicevars_overtake,
 	voicevars_hitem,
-	voicevars_power
+	voicevars_power,
+	voicevars_talk,
+	voicevars_fast,
+	voicevars_good,
+	voicevars_dnf,
+	voicevars_select
 };
 
 static const char *const voicevars_opt[] = {
@@ -47,6 +52,11 @@ static const char *const voicevars_opt[] = {
 	"overtake",
 	"hitem",
 	"power",
+	"talk",
+	"fast",
+	"good",
+	"dnf",
+	"select",
 	NULL
 };
 
@@ -93,6 +103,21 @@ static int voice_get(lua_State* L)
 		break;
 	case voicevars_power:
 		LUA_PushUserdata(L, &voice->power, META_VOICE_ARRAY1);
+		break;
+	case voicevars_talk:
+		LUA_PushUserdata(L, &voice->talk, META_VOICE_ARRAY1);
+		break;
+	case voicevars_fast:
+		LUA_PushUserdata(L, &voice->fast, META_VOICE_ARRAY1);
+		break;
+	case voicevars_good:
+		LUA_PushUserdata(L, &voice->good, META_VOICE_ARRAY1);
+		break;
+	case voicevars_dnf:
+		LUA_PushUserdata(L, &voice->dnf, META_VOICE_ARRAY1);
+		break;
+	case voicevars_select:
+		LUA_PushUserdata(L, &voice->select, META_VOICE_ARRAY1);
 		break;
 	default:
 		return RNOFIELD;
