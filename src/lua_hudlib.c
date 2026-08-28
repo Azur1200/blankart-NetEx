@@ -1811,7 +1811,7 @@ static int lib_hudenabled(lua_State *L)
 static int lib_hudsetvotebackground(lua_State *L)
 {	
 	if (dedicated)
-		return;
+		return 0;
 
 	// Reset to default
 	memset(VoteScreen.luaPrefix, 0, sizeof(VoteScreen.luaPrefix));
