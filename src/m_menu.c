@@ -9307,7 +9307,7 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 		{
 			if (playersetup_state == PSET_VEHICLE_JUST)
 			{
-				V_DrawFill(gridx, gridy, 70, 22, 146);
+				V_DrawFill(gridx, gridy, 70, 22, 0);
 			}
 			else
 			{
@@ -9351,18 +9351,9 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 					break;
 			}
 			if (p)
-				V_DrawFixedPatch((gridx + 2) * FRACUNIT, (gridy + 10) * FRACUNIT, FRACUNIT, 0, p, colormap);
+				V_DrawFixedPatch((gridx + 1) * FRACUNIT, (gridy + 7) * FRACUNIT, FRACUNIT, 0, p, colormap);
 		}
 	}
-
-	// debug
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT), V_ALLOWLOWERCASE, va("gx: %d , gy: %d", gridx, gridy));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 8, V_ALLOWLOWERCASE, va("cx: %d , cy: %d", cursorx, cursory));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 16, V_ALLOWLOWERCASE, va("x: %d , y: %d", css_vehicle_x, css_vehicle_y));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 24, V_ALLOWLOWERCASE, va("ydrag: %d", css_vehicle_ydrag));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 32, V_ALLOWLOWERCASE, va("cv_choosevehicle: %d", cv_choosevehicle.value));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 40, V_ALLOWLOWERCASE, va("mapped: %d", MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)));
-	// V_DrawString(pi->x/FRACUNIT, (pi->y/FRACUNIT) + 48, V_ALLOWLOWERCASE, va("sorted: %d", vehiclesorted[MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)]));
 }
 
 static void MD_DrawCssStatBacker(menupanelinst_t *pi)
@@ -9607,6 +9598,7 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL)
 	{
 		frame = multi_frame & FF_FRAMEMASK;
+		my += 12;
 	}
 	else
 	{
@@ -9623,8 +9615,8 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	// V_SetClipRect((mx + 43 - (charw/2)) * FRACUNIT, (my+65) * FRACUNIT, charw * FRACUNIT, 84 * FRACUNIT, 0);
 	// draw player sprite
 	uint8_t *colormap = R_GetTranslationColormap(skintodisplay, cv_dummycolor.value, GTC_MENUCACHE);
-	V_DrawFixedPatch((mx+36)<<FRACBITS,
-				(my+136)<<FRACBITS,
+	V_DrawFixedPatch((mx + 36)<<FRACBITS,
+				(my + 136)<<FRACBITS,
 				skins[skintodisplay]->highresscale,
 				flags, patch, colormap);
 
