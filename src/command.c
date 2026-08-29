@@ -2372,7 +2372,7 @@ void CV_AddValue(consvar_t *var, int32_t increment)
 				newvalue = numvehicles-1;
 			else if (newvalue >= numvehicles)
 				newvalue = 0;
-		} while (oldvalue != newvalue && !R_VehicleUsable(-1, newvalue));
+		} while (oldvalue != newvalue && !R_VehicleUsable(-1, newvalue, -1));
 	}
 	else
 		newvalue = var->value + increment;

@@ -132,7 +132,7 @@ demoghost *ghosts = NULL;
 // DEMO RECORDING
 //
 
-#define DEMOVERSION 0x0013
+#define DEMOVERSION 0x0014
 #define DEMOHEADER  "\xF0" "BlanReplay" "\x0F"
 
 #define DF_GHOST        0x01 // This demo contains ghost data too!
@@ -700,7 +700,7 @@ static uint8_t *G_ReadRawExtraData(extradata_t *extra, uint8_t *dp, uint16_t ver
 			else
 				extra->voicename[0] = '\0';
 
-			if (version >= 0x0010)
+			if (version >= 0x0014)
 				READSTRINGL(dp, extra->vehiclename, 16+1);
 			else
 				extra->vehiclename[0] = '\0';
@@ -815,7 +815,6 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header)
 			/* FALLTHRU */
 		case 0x000F:
 			gplunatic = false;
-			hasvehicles = false;
 			/* FALLTHRU */
 		case 0x0010:
 			/* FALLTHRU */
@@ -824,6 +823,9 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header)
 			/* FALLTHRU */
 		case 0x0012:
 			multiseed = false;
+			/* FALLTHRU */
+		case 0x0013:
+			hasvehicles = false;
 			break;
 
 		default: // too old, cannot support.

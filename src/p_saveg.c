@@ -440,6 +440,7 @@ static inline void P_ArchivePlayer(savebuffer_t *save)
 {
 	const player_t *player = &players[consoleplayer];
 	int16_t skininfo = player->skin;
+	int16_t vehicleinfo = player->vehicle;
 	int8_t pllives = player->lives;
 	if (pllives < startinglivesbalance[numgameovers]) // Bump up to 3 lives if the player
 		pllives = startinglivesbalance[numgameovers]; // has less than that.
@@ -448,16 +449,18 @@ static inline void P_ArchivePlayer(savebuffer_t *save)
 	WRITEUINT8(save->p, numgameovers);
 	WRITEINT8(save->p, pllives);
 	WRITEUINT32(save->p, player->score);
+	WRITEUINT16(save->p, vehicleinfo);
 }
 
 static inline void P_UnArchivePlayer(savebuffer_t *save)
 {
 	int16_t skininfo = READUINT16(save->p);
 	savedata.skin = skininfo;
-
+	
 	savedata.numgameovers = READUINT8(save->p);
 	savedata.lives = READINT8(save->p);
 	savedata.score = READUINT32(save->p);
+	savedata.vehicle = READUINT16(save->p);
 }
 
 static void P_NetSyncPlayers(savebuffer_t *save)
@@ -4700,7 +4703,7 @@ dboolean P_LoadGame(savebuffer_t *save, mapnum_t mapoverride)
 		return false;
 
 	// Only do this after confirming savegame is ok
-	G_DeferedInitNew(false, gamemap, savedata.skin, 0, true);
+	G_DeferedInitNew(false, gamemap, savedata.skin, savedata.vehicle, 0, true);
 	COM_BufAddText("dummyconsvar 1\n"); // G_DeferedInitNew doesn't do this
 
 	return true;

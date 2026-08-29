@@ -6409,7 +6409,7 @@ cleanup:
 // Can be called by the startup code or the menu task,
 // consoleplayer, displayplayers[], playeringame[] should be set.
 //
-void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, uint8_t ssplayers, dboolean FLS)
+void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, uint16_t pickedvehicle, uint8_t ssplayers, dboolean FLS)
 {
 	uint16_t color = SKINCOLOR_NONE;
 	int32_t dogametype;
@@ -6441,6 +6441,9 @@ void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, ui
 
 	SetPlayerSkinByNum(consoleplayer, pickedchar);
 	CV_StealthSet(&cv_skin[0], skins[pickedchar]->name);
+
+	SetPlayerVehicleByNum(consoleplayer, pickedvehicle);
+	CV_StealthSet(&cv_vehicle[0], vehicles[pickedvehicle].name);
 
 	if (color != SKINCOLOR_NONE)
 	{

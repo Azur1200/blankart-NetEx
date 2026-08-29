@@ -2374,7 +2374,7 @@ static void setVoiceDataByName(uint8_t n, const char * vox_name)
 	localvoicedata[n].name[32] = 0;
 }
 
-// name, color, skin, or voice has changed
+// name, color, skin, voice, or vehicle has changed
 //
 static void SendNameAndColor(uint8_t n)
 {
@@ -2385,7 +2385,7 @@ static void SendNameAndColor(uint8_t n)
 	int32_t prevskin;
 	kartvoicenum_t prefvox = MAXSKINVOICES;
 
-	char buf[MAXPLAYERNAME + 12];
+	char buf[MAXPLAYERNAME + 14];
 	char* p;
 
 	uint16_t i = 0;
@@ -2627,7 +2627,7 @@ static void SendNameAndColor(uint8_t n)
 			    n, skins[player->skin]->name, localvoicedata[n].name);
 		}
 
-		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX && R_VehicleUsable(playernum, foundvehicle))
+		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX && R_VehicleUsable(playernum, foundvehicle, player->skin))
 		{
 			cv_vehicle[n].value = foundvehicle;
 			SetPlayerVehicle(playernum, cv_vehicle[n].string);
@@ -2783,7 +2783,7 @@ static void SendNameAndColor(uint8_t n)
 	}
 
 	cv_vehicle[n].value = R_VehicleAvailable(cv_vehicle[n].string);
-	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value))
+	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value, cv_skin[n].value))
 	{
 		CV_StealthSet(&cv_vehicle[n], cv_vehicle[n].defaultvalue);
 		cv_vehicle[n].value = 0;
@@ -2927,9 +2927,6 @@ static void Got_NameAndColor(uint8_t** cp, int32_t playernum)
 		}
 	}
 
-	// set vehicle
-	SetPlayerVehicleByNum(playernum, vehicle);
-
 	// set follower colour:
 	// Don't bother doing garbage and kicking if we receive None,
 	// this is both silly and a waste of time,
@@ -2938,6 +2935,9 @@ static void Got_NameAndColor(uint8_t** cp, int32_t playernum)
 
 	// set follower
 	K_SetFollowerByNum(playernum, follower);
+
+	// set vehicle
+	SetPlayerVehicleByNum(playernum, vehicle);
 }
 
 enum {
@@ -8953,10 +8953,11 @@ static void Skin4_OnChange(void)
 static void VonChange(int n)
 {
 	consvar_t *cv = &cv_vehicle[n];
+	int32_t pnum = n == 0 ? consoleplayer : g_localplayers[n];
 
 	Vehicle_FindRealNameVehicle(cv);
 
-	if (!Playing())
+	if (!Playing() || splitscreen < n)
 		return; // do whatever you want
 
 	if (n == 0)
@@ -8964,17 +8965,10 @@ static void VonChange(int n)
 		if (!(cht_debug || devparm) && !(multiplayer || netgame) // In single player.
 			&& (gamestate != GS_WAITINGPLAYERS)) // allows command line -warp x +skin y
 		{
-			CV_StealthSet(cv, vehicles[players[consoleplayer].vehicle].name);
+			CV_StealthSet(cv, vehicles[players[pnum].vehicle].name);
 			return;
 		}
 	}
-	else
-	{
-		if (!splitscreen)
-			return; // do whatever you want
-	}
-
-	int32_t pnum = n == 0 ? consoleplayer : g_localplayers[n];
 
 	if (CanChangeVehicle(pnum) && !P_PlayerMoving(pnum))
 		SendNameAndColor(n);

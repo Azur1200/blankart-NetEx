@@ -819,7 +819,7 @@ static int32_t GetPlayerDefaultVehicle(int32_t playernum)
 
 	for (i = 0; i < numvehicles; i++)
 	{
-		if (R_VehicleUsable(playernum, i))
+		if (R_VehicleUsable(playernum, i, players[playernum].skin))
 		{
 			return i;
 		}
@@ -829,10 +829,12 @@ static int32_t GetPlayerDefaultVehicle(int32_t playernum)
 }
 
 // only allow vehicles that the player skin can fit in
-dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum)
+dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum, int32_t skinnum)
 {
+	if (playernum < 0 || skinnum < 0)
+		return true;
 	player_t *player = &players[playernum];
-	skin_t *skin = skins[player->skin];
+	skin_t *skin = skins[skinnum];
 	vehicle_t *vehicle = &vehicles[vehiclenum];
 
 	return (skin->vehicleclass & vehicle->vehicleclass) == vehicle->vehicleclass;
@@ -845,7 +847,7 @@ uint16_t R_VehicleAvailable(const char *name)
 	for (i = 0; i < numvehicles; i++)
 	{
 		// search in the skin list
-		if (stricmp(vehicles[i].name,name)==0)
+		if (fasticmp(vehicles[i].name, name))
 			return i;
 	}
 	return UINT16_MAX;
@@ -1062,7 +1064,7 @@ void SetPlayerVehicle(int32_t playernum, const char *vehiclename)
 		return;
 	}
 
-	if ((i != UINT16_MAX) && R_VehicleUsable(playernum, i))
+	if ((i != UINT16_MAX) && R_VehicleUsable(playernum, i, player->skin))
 	{
 		SetPlayerVehicleByNum(playernum, i);
 		return;
@@ -1094,7 +1096,7 @@ void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
 	if (numvehicles == 0)
 		I_Error("No vehicles loaded!?");
 
-	if ((!(skins[player->skin]->flags & SF_COMPOSITE) || vehiclenum == 0) || (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum))) // Make sure it exists!
+	if ((!(skins[player->skin]->flags & SF_COMPOSITE) || vehiclenum == 0) || (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum, player->skin))) // Make sure it exists!
 	{
 		player->vehicle = vehiclenum;
 

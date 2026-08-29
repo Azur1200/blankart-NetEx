@@ -200,7 +200,7 @@ void G_SpawnPlayer(int32_t playernum, dboolean starpost);
 
 // Can be called by the startup code or M_Responder.
 // A normal game starts at map 1, but a warp test can start elsewhere
-void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar,
+void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, uint16_t pickedvehicle,
 	uint8_t ssplayers, dboolean FLS);
 void G_DoLoadLevel(dboolean resetplayer);
 void G_DoLoadLevelEx(dboolean resetplayer, gamestate_t newstate);

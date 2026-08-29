@@ -659,6 +659,13 @@ void K_RetireBots(void)
 			bot->skincolor = skins[skinnum]->prefcolor;
 			K_SetNameForBot(i, skins[skinnum]->realname);
 
+			// skin wants a vehicle, set a random vehicle
+			if (skins[skinnum]->flags & SF_COMPOSITE)
+			{
+				uint16_t index = P_RandomKey(PR_BOTS, numvehicles);
+				SetPlayerVehicleByNum(i, index);
+			}
+
 			bot->score = 0;
 			LUA_HookPlayer(bot, HOOK(BotJoin));
 			bot->pflags &= ~PF_NOCONTEST;

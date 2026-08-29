@@ -8280,7 +8280,7 @@ int32_t MR_ChooseTimeAttack(int32_t choice)
 	else
 		G_RecordDemo(demopath);
 
-	G_DeferedInitNew(false, cv_nextmap.value, cv_chooseskin.value, 0, false);
+	G_DeferedInitNew(false, cv_nextmap.value, cv_chooseskin.value, cv_choosevehicle.value, 0, false);
 	return true;
 }
 
