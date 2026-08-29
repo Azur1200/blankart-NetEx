@@ -7646,19 +7646,24 @@ static void HandleNodeTimeouts(void)
 	}
 }
 
-// Keep the network alive while not advancing tics!
-void NetKeepAlive(void)
+// Non-Interpolated time for netcode
+static tic_t I_GetNetTime(void)
 {
-	tic_t nowtime;
-	int32_t realtics;
+	static precise_t basetime = 0;
+	precise_t ticks = I_GetPreciseTime();
 
-	nowtime = I_GetTime();
-	realtics = nowtime - gametime;
+	if (!basetime)
+		basetime = ticks;
 
-	// return if there's no time passed since the last call
-	if (realtics <= 0) // nothing new to update
-		return;
+	ticks -= basetime;
+	ticks = (ticks * TICRATE) / I_GetPrecisePrecision();
 
+	return (tic_t)ticks;
+}
+
+// Keep the network alive use with care!
+void NetKeepAlive_NoTImeToWait(void)
+{
 	UpdatePingTable();
 
 	GetPackets();
@@ -7690,6 +7695,22 @@ void NetKeepAlive(void)
 	FileSendTicker();
 }
 
+// Keep the network alive while not advancing tics!
+void NetKeepAlive(void)
+{
+	tic_t nowtime;
+	int32_t realtics;
+
+	nowtime = I_GetNetTime();
+	realtics = nowtime - gametime;
+
+	// return if there's no time passed since the last call
+	if (realtics <= 0) // nothing new to update
+		return;
+
+	NetKeepAlive_NoTImeToWait();
+}
+
 // If a tree falls in the forest but nobody is around to hear it, does it make a tic?
 #define DEDICATEDIDLETIME (10*TICRATE)
 
@@ -7700,7 +7721,7 @@ void NetUpdate(void)
 	int32_t i;
 	int32_t realtics;
 
-	nowtime = I_GetTime();
+	nowtime = I_GetNetTime();
 	realtics = nowtime - gametime;
 
 	if (realtics <= 0) // nothing new to update

@@ -781,7 +781,7 @@ static void D_WipeTick(dboolean menu)
 		D_ProcessEvents();
 
 	// Update the network so we don't cause timeouts
-	NetKeepAlive();
+	NetKeepAlive_NoTImeToWait();
 
 	HU_Ticker();
 	if (menu)
@@ -916,7 +916,10 @@ void D_WipeLoop(wipelooptype_t type, uint8_t wipetype, dboolean drawMenu)
 				ST_runTitleCard();
 		}
 		else
+		{
+			NetKeepAlive_NoTImeToWait();
 			renderisnewtic = false;
+		}
 
 		// draw loop
 		R_SetTimeFrac(g_time.timefrac);
