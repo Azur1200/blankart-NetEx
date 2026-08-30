@@ -7616,9 +7616,18 @@ static void P_MobjSceneryThink(mobj_t *mobj)
 		if (!P_ParticleGenSceneryThink(mobj))
 			return;
 		break;
+	case MT_BANANA_SHIELD:
+		if (P_IsObjectOnGround(mobj))
+		{
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
+		}
+		/* FALLTHRU */
 	case MT_ORBINAUT_SHIELD: // Kart orbit/trail items
 	case MT_JAWZ_SHIELD:
-	case MT_BANANA_SHIELD:
 	case MT_SSMINE_SHIELD:
 	case MT_EGGMANITEM_SHIELD:
 	case MT_EGGMINE_SHIELD:
@@ -9202,11 +9211,19 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 			}
 		}
 
-		if (P_IsObjectOnGround(mobj) && mobj->health > 1)
+		if (P_IsObjectOnGround(mobj))
 		{
-			S_StartSound(mobj, mobj->info->activesound);
-			mobj->momx = mobj->momy = 0;
-			mobj->health = 1;
+			if (mobj->health > 1)
+			{
+				S_StartSound(mobj, mobj->info->activesound);
+				mobj->momx = mobj->momy = 0;
+				mobj->health = 1;
+			}
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 		}
 
 		P_MobjCheckWater(mobj);
@@ -9291,12 +9308,20 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 			mobj_t *ghost = P_SpawnGhostMobj(mobj);
 			ghost->colorized = true; // already has color!
 		}
-
-		if (P_IsObjectOnGround(mobj) && mobj->health > 1)
+		
+		if (P_IsObjectOnGround(mobj))
 		{
-			S_StartSound(mobj, mobj->info->activesound);
-			mobj->momx = mobj->momy = 0;
-			mobj->health = 1;
+			if (mobj->health > 1)
+			{
+				S_StartSound(mobj, mobj->info->activesound);
+				mobj->momx = mobj->momy = 0;
+				mobj->health = 1;
+			}
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 		}
 
 		if (mobj->threshold > 0)
