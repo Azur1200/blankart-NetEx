@@ -2501,12 +2501,23 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 		}
 	}
 
-	if (GETB(MD3_VEHICLE) && mobj->vehicle != NULL)
+	if (GETB(MD3_VEHICLE))
 	{
 		if (save->write)
-			WRITEUINT16(save->p, (uint16_t)(mobj->vehicle - vehicles));
+		{
+			if (mobj->vehicle != NULL)
+			{
+				WRITEUINT16(save->p, mobj->vehicle->vehiclenum);
+			}
+			else
+			{
+				WRITEUINT16(save->p, 0);
+			}
+		}
 		else
-			mobj->vehicle = &vehicles[READUINT16(save->p)];
+		{
+			R_ApplyVehicle(mobj, &vehicles[READUINT16(save->p)]);
+		}
 	}
 
 	if (!save->write)
