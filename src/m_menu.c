@@ -1701,6 +1701,9 @@ static int SortPanels(const void *a, const void *b)
 	return c != 0 ? c : p1 - p2;
 }
 
+#define TYPEFADETIME 4
+#define TYPEFADETIMEHALF TYPEFADETIME/2
+
 // Draws the typing submenu
 static void M_DrawMenuTyping(void)
 {
@@ -1712,17 +1715,17 @@ static void M_DrawMenuTyping(void)
 
 	char buf[8];	// We write there to use drawstring for convenience.
 
-	V_DrawFadeScreen(31, (menutyping.menutypingfade+1)/2);
+	V_DrawFadeScreen(31, (menutyping.menutypingfade+11)/2);
 
 	// Draw the string we're editing at the top.
 
 	const int32_t boxwidth = (8*(MAXSTRINGLENGTH + 1)) + 7;
 	x = (BASEVIDWIDTH - boxwidth)/2;
 	y = 80;
-	if (menutyping.menutypingfade < 9)
-		y += floor(pow(2, (double)(9 - menutyping.menutypingfade)));
+	if (menutyping.menutypingfade < TYPEFADETIMEHALF)
+		y += floor(pow(2, (double)(TYPEFADETIMEHALF - menutyping.menutypingfade)));
 	else
-		y += (9-menutyping.menutypingfade);
+		y += (TYPEFADETIMEHALF-menutyping.menutypingfade);
 
 	menuitem_t *item = menutyping.item;
 
@@ -1756,13 +1759,13 @@ static void M_DrawMenuTyping(void)
 	x += 5;
 	int32_t returnx = x;
 
-	if (menutyping.menutypingfade > 9)
+	if (menutyping.menutypingfade > TYPEFADETIMEHALF)
 	{
 		y += 26;
 
-		if (menutyping.menutypingfade < 18)
+		if (menutyping.menutypingfade < TYPEFADETIME)
 		{
-			y += floor(pow(2, (double)(18 - menutyping.menutypingfade))); // double yoffs for animation
+			y += floor(pow(2, (double)(TYPEFADETIME - menutyping.menutypingfade))); // double yoffs for animation
 		}
 
 		int32_t tempkeyboardx = menutyping.keyboardx;
@@ -1799,7 +1802,7 @@ static void M_DrawMenuTyping(void)
 					col = 25;
 				}
 
-				dboolean canmodifycol = (menutyping.menutypingfade == 18);
+				dboolean canmodifycol = (menutyping.menutypingfade == TYPEFADETIME);
 
 				if (c == KEY_BACKSPACE)
 				{
@@ -1908,9 +1911,9 @@ static void M_DrawMenuTyping(void)
 
 	y = 187;
 
-	if (menutyping.menutypingfade < 9)
+	if (menutyping.menutypingfade < TYPEFADETIMEHALF)
 	{
-		y += 3 * (9 - menutyping.menutypingfade);
+		y += 3 * (TYPEFADETIMEHALF - menutyping.menutypingfade);
 	}
 
 	// Some contextual stuff
@@ -2648,12 +2651,12 @@ void M_UpdateMenuCMD(uint8_t i, dboolean bailrequired)
 		if (G_PlayerInputDown(i, gc_turnright, false, DEADZONE_X)) { menucmd[i].dpad_lr++; }
 		else if (menustack[0] && menucmd[i].ev_dpad_lr > 0) { menucmd[i].dpad_lr++; }
 
-		if (G_PlayerInputDown(i, gc_accelerate, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_CONFIRM; }
-		if (G_PlayerInputDown(i, gc_brake, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_CANCEL; }
-		if (G_PlayerInputDown(i, gc_fire, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO1; }
-		if (G_PlayerInputDown(i, gc_drift, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO2; }
-		if (G_PlayerInputDown(i, gc_pause, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO3; }
-		if (G_PlayerInputDown(i, gc_systemmenu, true, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_HOME; }
+		if (G_PlayerInputDown(i, gc_accelerate, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_CONFIRM; }
+		if (G_PlayerInputDown(i, gc_brake, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_CANCEL; }
+		if (G_PlayerInputDown(i, gc_fire, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO1; }
+		if (G_PlayerInputDown(i, gc_drift, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO2; }
+		if (G_PlayerInputDown(i, gc_pause, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_INFO3; }
+		if (G_PlayerInputDown(i, gc_systemmenu, false, DEADZONE_BUTTON)) { menucmd[i].buttons |= MBT_HOME; }
 	}
 
 	if (menucmd[i].dpad_ud == 0 && menucmd[i].dpad_lr == 0 && menucmd[i].buttons == 0)
@@ -2823,7 +2826,7 @@ void M_MenuTypingInput(int32_t key)
 	else
 	{
 		// Opening
-		const uint8_t destination = (menutyping.keyboardtyping ? 9 : 18);
+		const uint8_t destination = (menutyping.keyboardtyping ? TYPEFADETIMEHALF : TYPEFADETIME);
 
 		if (menutyping.menutypingfade > destination)
 		{
@@ -2834,7 +2837,7 @@ void M_MenuTypingInput(int32_t key)
 			menutyping.menutypingfade++;
 		}
 
-		if (menutyping.menutypingfade >= 9) // either is visible
+		if (menutyping.menutypingfade >= TYPEFADETIMEHALF) // either is visible
 		{
 			if (key == KEY_ENTER || key == KEY_ESCAPE)
 			{
