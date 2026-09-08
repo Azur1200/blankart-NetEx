@@ -39,7 +39,7 @@ extern "C" {
 //
 // Now they are an enum! -- Monster Iestyn 15/02/18
 //
-enum
+typedef enum
 {
 	// Tags < PU_LEVEL are not purged until freed explicitly.
 	PU_STATIC                = 0, // static entire execution time
@@ -77,7 +77,7 @@ enum
 	PU_HWRMODELTEXTURE_UNLOCKED, // 'unlocked' PU_HWRMODELTEXTURE memory
 
 	NUM_PURGETAGS
-};
+} ATTRPACK purgetag_e;
 
 //
 // Zone memory initialisation
