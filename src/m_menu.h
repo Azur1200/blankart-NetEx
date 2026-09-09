@@ -627,17 +627,22 @@ extern consvar_t cv_newgametype, cv_nextmap, cv_nextcup, cv_chooseskin, cv_serve
 extern consvar_t cv_dummygpdifficulty, cv_dummygpencore;
 extern consvar_t cv_dummymenuplayer, cv_dummyteam, cv_dummyspectate, cv_dummyscramble;
 extern consvar_t cv_dummystaff;
-extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_dummyfollower, cv_dummycolor, cv_choosevehicle;
+extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_choosefollower, cv_dummycolor, cv_choosevehicle;
 extern consvar_t cv_dummyserverpage;
 
 typedef enum
 {
 	PSET_NONE,
+
 	PSET_CHARACTER,
 	PSET_CHARACTER_JUST,
+
 	PSET_VEHICLE,
 	PSET_VEHICLE_JUST,
-} ATTRPACK playersetupstate_e;
+
+	PSET_FOLLOWER,
+	PSET_FOLLOWER_JUST,
+} playersetupstate_e;
 
 extern consvar_t cv_menucaps;
 // allow menu text to be displayed in lowercase

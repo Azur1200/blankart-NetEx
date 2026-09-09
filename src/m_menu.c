@@ -616,6 +616,9 @@ consvar_t cv_vehicleselectsort = CVAR_INIT ("vehicleselectsort", "Body Class", C
 static CV_PossibleValue_t vehicles_cons_t[] = {{0, "MIN"}, {MAXVEHICLES, "MAX"}, {0, NULL}};
 consvar_t cv_choosevehicle = CVAR_INIT ("choosevehicle", "0", CV_HIDEN, vehicles_cons_t, NULL);
 
+static CV_PossibleValue_t followers_cons_t[] = {{-1, "MIN"}, {MAXFOLLOWERS, "MAX"}, {0, NULL}};
+consvar_t cv_choosefollower = CVAR_INIT ("choosefollower", "-1", CV_HIDEN, followers_cons_t, NULL);
+
 // This gametype list is integral for many different reasons.
 // When you add gametypes here, don't forget to update them in dehacked.c and doomstat.h!
 CV_PossibleValue_t gametype_cons_t[MAXGAMETYPES+1];
@@ -688,13 +691,11 @@ consvar_t cv_dummygpdifficulty = CVAR_INIT ("dummygpdifficulty", "Normal", CV_HI
 consvar_t cv_dummygpencore = CVAR_INIT ("dummygpencore", "Off", CV_HIDEN, CV_OnOff, NULL);
 
 static CV_PossibleValue_t dummymultiplayer_cons_t[] = {{0, "MIN"}, {3, "MAX"}, {0, NULL}};
-static CV_PossibleValue_t dummyfollower_cons_t[] = {{-1, "MIN"}, {MAXFOLLOWERS, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t dummycolor_cons_t[] = {{0, "MIN"}, {MAXSKINCOLORS, "MAX"}, {0, NULL}};
 
 consvar_t cv_dummymultiplayer = CVAR_INIT ("dummymultiplayer", "0", CV_HIDEN, dummymultiplayer_cons_t, NULL);
 consvar_t cv_dummyip = CVAR_INIT ("dummyip", "", CV_HIDEN, NULL, NULL);
 consvar_t cv_dummyname = CVAR_INIT ("dummyname", "", CV_HIDEN, NULL, NULL);
-consvar_t cv_dummyfollower = CVAR_INIT ("dummyfollower", "-1", CV_HIDEN, dummyfollower_cons_t, NULL);
 
 int8_t dummycolorplayer = 0;
 static void SetDummyColorPlayer(void)
@@ -1005,24 +1006,25 @@ void Moviemode_option_Onchange(void)
 
 static playersetupstate_e playersetup_state;
 
-static int32_t css_skin_ydrag;
 static int32_t css_skin_memory;
-static int32_t css_skin_x;
-static int32_t css_skin_y;
-
-static int32_t css_vehicle_ydrag;
 static int32_t css_vehicle_memory;
-static int32_t css_vehicle_x;
-static int32_t css_vehicle_y;
+static int32_t css_follower_memory;
+
+static int32_t css_sel_x;
+static int32_t css_sel_y;
+static int32_t css_sel_ydrag;
 
 void Skinsort_option_Onchange(void)
 {
 	SortSkins();
-	int32_t sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-	css_skin_x = sortedIndex % SKINGRIDWIDTH;
-	css_skin_y = sortedIndex / SKINGRIDWIDTH;
-	// I really need to macro this lol
-	css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+	if (playersetup_state == PSET_CHARACTER || playersetup_state == PSET_CHARACTER_JUST)
+	{
+		int32_t sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
+		css_sel_x = sortedIndex % SKINGRIDWIDTH;
+		css_sel_y = sortedIndex / SKINGRIDWIDTH;
+		// I really need to macro this lol
+		css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+	}
 }
 
 // void Skinselectstyle_option_Onchange(void)
@@ -1035,10 +1037,13 @@ void Vehiclesort_option_Onchange(void)
 {
 	FilterVehiclesForSkin(cv_chooseskin.value);
 	SortVehicles();
-	int32_t sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-	css_vehicle_y = sortedIndex % VEHICLEGRIDWIDTH;
-	css_vehicle_x = sortedIndex / VEHICLEGRIDWIDTH;
-	css_vehicle_ydrag = CLAMP(css_vehicle_x - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+	if (playersetup_state == PSET_VEHICLE || playersetup_state == PSET_VEHICLE_JUST)
+	{
+		int32_t sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+		css_sel_y = sortedIndex % VEHICLEGRIDWIDTH;
+		css_sel_x = sortedIndex / VEHICLEGRIDWIDTH;
+		css_sel_ydrag = CLAMP(css_sel_x - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+	}
 }
 
 // ==========================================================================
@@ -1411,7 +1416,7 @@ static void M_ChangeCvar(menuitem_t *item, int8_t direction)
 
 	if (cv == &cv_chooseskin && (!playersetup_state))
 		M_GetPlayerState(cv->value, false);
-	else if (cv == &cv_dummyfollower)
+	else if (cv == &cv_choosefollower)
 		M_GetFollowerState();	// update follower state
 }
 
@@ -3527,7 +3532,7 @@ void M_Init(void)
 	CV_RegisterVar(&cv_dummymultiplayer);
 	CV_RegisterVar(&cv_dummyip);
 	CV_RegisterVar(&cv_dummyname);
-	CV_RegisterVar(&cv_dummyfollower);
+	CV_RegisterVar(&cv_choosefollower);
 	CV_RegisterVar(&cv_dummycolor);
 	CV_RegisterVar(&cv_dummyserverpage);
 	CV_RegisterVar(&cv_dummyaddonsearch);
@@ -3960,8 +3965,8 @@ static fixed_t M_DrawMenuItem(const menupanelinst_t *pi, menuitem_t *item, fixed
 				str = skins[cv_chooseskin.value]->realname;
 			if (cv == &cv_choosevehicle)
 				str = vehicles[cv_choosevehicle.value].realname;
-			else if (cv == &cv_dummyfollower)
-				str = cv_dummyfollower.value == -1 ? "None" : followers[cv_dummyfollower.value].name;
+			else if (cv == &cv_choosefollower)
+				str = cv_choosefollower.value == -1 ? "None" : followers[cv_choosefollower.value].name;
 			else if (cv == &cv_dummystaff && cv_dummystaff.value)
 				str = dummystaffname;
 			else if (cv == &cv_dummycolor)
@@ -4352,7 +4357,7 @@ static void M_PatchSkinNameTable(void)
 	int32_t j;
 
 	skins_cons_t[1].value = numskins-1;
-	dummyfollower_cons_t[1].value = numfollowers-1;
+	followers_cons_t[1].value = numfollowers-1;
 	dummycolor_cons_t[1].value = numskincolors-1;
 
 	j = R_SkinAvailable(cv_skin[0].string);
@@ -9156,9 +9161,9 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 
 			//draw scroll bar bar
 			barlen = dy * SKINGRIDHEIGHT / columncount;
-			barpos = dy * css_skin_ydrag / columncount;
+			barpos = dy * css_sel_ydrag / columncount;
 
-			if (css_skin_ydrag >= columncount - SKINGRIDHEIGHT)
+			if (css_sel_ydrag >= columncount - SKINGRIDHEIGHT)
 			{
 				barpos = dy - barlen;
 			}
@@ -9174,7 +9179,7 @@ void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi)
 	{
 		gridx = pi->x/FRACUNIT + 2 + ((gridslot % SKINGRIDWIDTH) * 18); //BASEVIDWIDTH / 2 - ((icons + 1) * 24) - 4;
 		gridy = pi->y/FRACUNIT + 2 + ((gridslot / SKINGRIDWIDTH) * 18); //BASEVIDWIDTH / 2 - ((icons + 1) * 24) - 4;
-		calcs = gridslot + (css_skin_ydrag * SKINGRIDWIDTH);
+		calcs = gridslot + (css_sel_ydrag * SKINGRIDWIDTH);
 
 		if (calcs < numskins)
 			skinn = skinsorted[calcs];
@@ -9278,9 +9283,9 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 
 			//draw scroll bar bar
 			barlen = dy * VEHICLEGRIDHEIGHT / columncount;
-			barpos = dy * css_vehicle_ydrag / columncount;
+			barpos = dy * css_sel_ydrag / columncount;
 
-			if (css_vehicle_ydrag >= columncount - VEHICLEGRIDHEIGHT)
+			if (css_sel_ydrag >= columncount - VEHICLEGRIDHEIGHT)
 			{
 				barpos = dy - barlen;
 			}
@@ -9297,7 +9302,7 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 		gridx = pi->x/FRACUNIT + 2 + ((gridslot % VEHICLEGRIDWIDTH) * 72);
 		gridy = pi->y/FRACUNIT + 2 + ((gridslot / VEHICLEGRIDWIDTH) * 24);
 
-		calcs = gridslot + (css_vehicle_ydrag * VEHICLEGRIDWIDTH);
+		calcs = gridslot + (css_sel_ydrag * VEHICLEGRIDWIDTH);
 
 		if (calcs < numfilteredvehicles)
 			vehiclenum = vehiclesorted[calcs];
@@ -9633,7 +9638,7 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 static void MD_DrawCssFollower(menupanelinst_t *pi)
 {
 	// draw their follower if there is one
-	if (cv_dummyfollower.value > -1)
+	if (cv_choosefollower.value > -1)
 	{
 		int32_t mx, my, flags = 0;
 		int32_t st;
@@ -9647,7 +9652,7 @@ static void MD_DrawCssFollower(menupanelinst_t *pi)
 		mx = pi->x/FRACUNIT;
 		my = pi->y/FRACUNIT;
 
-		follower_t fl = followers[cv_dummyfollower.value]; // shortcut for our sanity
+		follower_t fl = followers[cv_choosefollower.value]; // shortcut for our sanity
 
 		tic_t bobspeed = fl.bobspeed;
 		if (fl.mode == FOLLOWERMODE_GROUND)
@@ -9852,140 +9857,128 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 	int32_t sortedIndex = 0;
 	if (menucmd[0].dpad_ud > 0)
 	{
-		if (css_skin_y == (numskins - 1) / SKINGRIDWIDTH)
+		if (css_sel_y == (numskins - 1) / SKINGRIDWIDTH)
 		{
 			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
 			CV_SetValue(&cv_chooseskin, css_skin_memory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-			css_skin_x = sortedIndex % SKINGRIDWIDTH;
-			css_skin_y = sortedIndex / SKINGRIDWIDTH;
+			css_sel_x = sortedIndex % SKINGRIDWIDTH;
+			css_sel_y = sortedIndex / SKINGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
-			css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+			css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 		}
 		else
 		{
-			css_skin_y++;
+			css_sel_y++;
 
-			if (MapGridSelectToSkin(css_skin_x, css_skin_y) > (numskins - 1))
+			if (MapGridSelectToSkin(css_sel_x, css_sel_y) > (numskins - 1))
 			{
-				css_skin_x = (numskins - 1) % SKINGRIDWIDTH;
-				css_skin_y = (numskins - 1) / SKINGRIDWIDTH;
+				css_sel_x = (numskins - 1) % SKINGRIDWIDTH;
+				css_sel_y = (numskins - 1) / SKINGRIDWIDTH;
 			}
 
-			if ((css_skin_y - css_skin_ydrag) > SKINGRIDHEIGHT - 1)
-				css_skin_ydrag++;
+			if ((css_sel_y - css_sel_ydrag) > SKINGRIDHEIGHT - 1)
+				css_sel_ydrag++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], playersetup_state != PSET_CHARACTER);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], playersetup_state != PSET_CHARACTER);
 		M_SetMenuDelay(0);
 
-		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 		SortVehicles();
 		CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
-		if (playersetup_state != PSET_CHARACTER)
-			css_vehicle_memory = cv_choosevehicle.value;
+		css_vehicle_memory = cv_choosevehicle.value;
 	}
 	else if (menucmd[0].dpad_ud < 0)
 	{
-		if (css_skin_y == 0)
+		if (css_sel_y == 0)
 		{
 			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
 			CV_SetValue(&cv_chooseskin, css_skin_memory);
 			sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-			css_skin_x = sortedIndex % SKINGRIDWIDTH;
-			css_skin_y = sortedIndex / SKINGRIDWIDTH;
+			css_sel_x = sortedIndex % SKINGRIDWIDTH;
+			css_sel_y = sortedIndex / SKINGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
 
-			css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+			css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 		}
 		else
 		{
-			css_skin_y--;
+			css_sel_y--;
 
-			if (css_skin_y < css_skin_ydrag)
-				css_skin_ydrag--;
+			if (css_sel_y < css_sel_ydrag)
+				css_sel_ydrag--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], playersetup_state != PSET_CHARACTER);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], playersetup_state != PSET_CHARACTER);
 		M_SetMenuDelay(0);
 
-		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 		SortVehicles();
 		CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
-		if (playersetup_state != PSET_CHARACTER)
-			css_vehicle_memory = cv_choosevehicle.value;
+		css_vehicle_memory = cv_choosevehicle.value;
 	}
 	else if (menucmd[0].dpad_lr < 0)
 	{
-		if (css_skin_x == 0)
+		if (css_sel_x == 0)
 		{
-			if (MapGridSelectToSkin(SKINGRIDWIDTH - 1, css_skin_y) > (numskins-1))
-				css_skin_x = numskins - (css_skin_y * SKINGRIDWIDTH) - 1;
+			if (MapGridSelectToSkin(SKINGRIDWIDTH - 1, css_sel_y) > (numskins-1))
+				css_sel_x = numskins - (css_sel_y * SKINGRIDWIDTH) - 1;
 			else
-				css_skin_x = SKINGRIDWIDTH - 1;
-			if (css_skin_y > 0)
+				css_sel_x = SKINGRIDWIDTH - 1;
+			if (css_sel_y > 0)
 			{
-				css_skin_x = SKINGRIDWIDTH - 1;
-				css_skin_y--;
+				css_sel_x = SKINGRIDWIDTH - 1;
+				css_sel_y--;
 
-				if (css_skin_y < css_skin_ydrag)
-					css_skin_ydrag--;
+				if (css_sel_y < css_sel_ydrag)
+					css_sel_ydrag--;
 			}
 		}
 		else
 		{
-			css_skin_x--;
+			css_sel_x--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], false);
 		M_SetMenuDelay(0);
 
-		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 		SortVehicles();
 		CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+		css_vehicle_memory = cv_choosevehicle.value;
 	}
 	else if (menucmd[0].dpad_lr > 0)
 	{
-		if ((css_skin_x + 1 == SKINGRIDWIDTH) || (MapGridSelectToSkin(css_skin_x + 1, css_skin_y) > (numskins - 1)))
+		if ((css_sel_x + 1 == SKINGRIDWIDTH) || (MapGridSelectToSkin(css_sel_x + 1, css_sel_y) > (numskins - 1)))
 		{
-			css_skin_x = 0;
-			if (MapGridSelectToSkin(css_skin_x, css_skin_y + 1) <= (numskins - 1))
+			css_sel_x = 0;
+			if (MapGridSelectToSkin(css_sel_x, css_sel_y + 1) <= (numskins - 1))
 			{
-				css_skin_y++;
+				css_sel_y++;
 
-				if ((css_skin_y - css_skin_ydrag) > SKINGRIDHEIGHT - 1)
-					css_skin_ydrag++;
+				if ((css_sel_y - css_sel_ydrag) > SKINGRIDHEIGHT - 1)
+					css_sel_ydrag++;
 			}
 		}
 		else
 		{
-			css_skin_x++;
+			css_sel_x++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
-		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
+		M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], false);
 		M_SetMenuDelay(0);
 
-		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+		FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 		SortVehicles();
 		CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+		css_vehicle_memory = cv_choosevehicle.value;
 	}
 	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
 	{
@@ -10016,9 +10009,6 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 			FilterVehiclesForSkin(cv_chooseskin.value);
 			SortVehicles();
 			CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-			sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-			css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-			css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
 			css_vehicle_memory = cv_choosevehicle.value;
 		}
 	}
@@ -10026,10 +10016,10 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 	{
 		CV_SetValue(&cv_chooseskin, css_skin_memory);
 		sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
-		css_skin_x = sortedIndex % SKINGRIDWIDTH;
-		css_skin_y = sortedIndex / SKINGRIDWIDTH;
+		css_sel_x = sortedIndex % SKINGRIDWIDTH;
+		css_sel_y = sortedIndex / SKINGRIDWIDTH;
 
-		css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+		css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 		playersetup_state = PSET_CHARACTER_JUST;
 
@@ -10040,9 +10030,6 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 		FilterVehiclesForSkin(cv_chooseskin.value);
 		SortVehicles();
 		CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
 		css_vehicle_memory = cv_choosevehicle.value;
 	}
 	else
@@ -10050,45 +10037,41 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 		switch (choice)
 		{
 			case KEY_PGDN:
-				if (css_skin_y <= (numskins - 1) / SKINGRIDWIDTH)
+				if (css_sel_y <= (numskins - 1) / SKINGRIDWIDTH)
 				{
-					css_skin_y = min(css_skin_y + SKINGRIDHEIGHT - 1, (numskins - 1) / SKINGRIDWIDTH);
+					css_sel_y = min(css_sel_y + SKINGRIDHEIGHT - 1, (numskins - 1) / SKINGRIDWIDTH);
 
-					if (MapGridSelectToSkin(css_skin_x, css_skin_y) > (numskins - 1))
+					if (MapGridSelectToSkin(css_sel_x, css_sel_y) > (numskins - 1))
 					{
-						css_skin_x = (numskins - 1) % SKINGRIDWIDTH;
-						css_skin_y = (numskins - 1) / SKINGRIDWIDTH;
+						css_sel_x = (numskins - 1) % SKINGRIDWIDTH;
+						css_sel_y = (numskins - 1) / SKINGRIDWIDTH;
 					}
 
-					css_skin_ydrag = CLAMP(css_skin_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+					css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], false);
 					M_SetMenuDelay(0);
 
-					FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+					FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 					SortVehicles();
 					CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-					sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-					css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-					css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+					css_vehicle_memory = cv_choosevehicle.value;
 				}
 				break;
 			case KEY_PGUP:
-				if (css_skin_y > 0)
+				if (css_sel_y > 0)
 				{
-					css_skin_y = max(css_skin_y - SKINGRIDHEIGHT + 1, 0);
-					css_skin_ydrag = max(css_skin_y, 0);
+					css_sel_y = max(css_sel_y - SKINGRIDHEIGHT + 1, 0);
+					css_sel_ydrag = max(css_sel_y, 0);
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)], false);
+					M_GetPlayerState(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)], false);
 					M_SetMenuDelay(0);
 					
-					FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+					FilterVehiclesForSkin(skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 					SortVehicles();
 					CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
-					sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-					css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-					css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+					css_vehicle_memory = cv_choosevehicle.value;
 				}
 				break;
 			default:
@@ -10096,7 +10079,7 @@ static dboolean HandlePlayerSetupCharacterGrid(int32_t choice)
 		}
 	}
 
-	CV_SetValue(&cv_chooseskin, skinsorted[MapGridSelectToSkin(css_skin_x, css_skin_y)]);
+	CV_SetValue(&cv_chooseskin, skinsorted[MapGridSelectToSkin(css_sel_x, css_sel_y)]);
 	return true;
 }
 
@@ -10106,29 +10089,29 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	int32_t sortedIndex = 0;
 	if (menucmd[0].dpad_ud > 0)
 	{
-		if (css_vehicle_y == (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH)
+		if (css_sel_y == (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH)
 		{
 			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
 			CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
 			sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-			css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-			css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+			css_sel_x = sortedIndex % VEHICLEGRIDWIDTH;
+			css_sel_y = sortedIndex / VEHICLEGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
-			css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+			css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 		}
 		else
 		{
-			css_vehicle_y++;
+			css_sel_y++;
 
-			if (MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y) > (numfilteredvehicles - 1))
+			if (MapGridSelectToVehicle(css_sel_x, css_sel_y) > (numfilteredvehicles - 1))
 			{
-				css_vehicle_x = (numfilteredvehicles - 1) % VEHICLEGRIDWIDTH;
-				css_vehicle_y = (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH;
+				css_sel_x = (numfilteredvehicles - 1) % VEHICLEGRIDWIDTH;
+				css_sel_y = (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH;
 			}
 
-			if ((css_vehicle_y - css_vehicle_ydrag) > VEHICLEGRIDHEIGHT - 1)
-				css_vehicle_ydrag++;
+			if ((css_sel_y - css_sel_ydrag) > VEHICLEGRIDHEIGHT - 1)
+				css_sel_ydrag++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
@@ -10136,24 +10119,24 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	}
 	else if (menucmd[0].dpad_ud < 0)
 	{
-		if (css_vehicle_y == 0)
+		if (css_sel_y == 0)
 		{
 			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
 			CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
 			sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-			css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-			css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+			css_sel_x = sortedIndex % VEHICLEGRIDWIDTH;
+			css_sel_y = sortedIndex / VEHICLEGRIDWIDTH;
 
 			playersetup_state = PSET_NONE;
 
-			css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+			css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 		}
 		else
 		{
-			css_vehicle_y--;
+			css_sel_y--;
 
-			if (css_vehicle_y < css_vehicle_ydrag)
-				css_vehicle_ydrag--;
+			if (css_sel_y < css_sel_ydrag)
+				css_sel_ydrag--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
@@ -10161,24 +10144,24 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	}
 	else if (menucmd[0].dpad_lr < 0)
 	{
-		if (css_vehicle_x == 0)
+		if (css_sel_x == 0)
 		{
-			if (MapGridSelectToVehicle(VEHICLEGRIDWIDTH - 1, css_vehicle_y) > (numfilteredvehicles-1))
-				css_vehicle_x = numfilteredvehicles - (css_vehicle_y * VEHICLEGRIDWIDTH) - 1;
+			if (MapGridSelectToVehicle(VEHICLEGRIDWIDTH - 1, css_sel_y) > (numfilteredvehicles-1))
+				css_sel_x = numfilteredvehicles - (css_sel_y * VEHICLEGRIDWIDTH) - 1;
 			else
-				css_vehicle_x = VEHICLEGRIDWIDTH - 1;
-			if (css_vehicle_y > 0)
+				css_sel_x = VEHICLEGRIDWIDTH - 1;
+			if (css_sel_y > 0)
 			{
-				css_vehicle_x = VEHICLEGRIDWIDTH - 1;
-				css_vehicle_y--;
+				css_sel_x = VEHICLEGRIDWIDTH - 1;
+				css_sel_y--;
 
-				if (css_vehicle_y < css_vehicle_ydrag)
-					css_vehicle_ydrag--;
+				if (css_sel_y < css_sel_ydrag)
+					css_sel_ydrag--;
 			}
 		}
 		else
 		{
-			css_vehicle_x--;
+			css_sel_x--;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
@@ -10186,20 +10169,20 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	}
 	else if (menucmd[0].dpad_lr > 0)
 	{
-		if ((css_vehicle_x + 1 == VEHICLEGRIDWIDTH) || (MapGridSelectToVehicle(css_vehicle_x + 1, css_vehicle_y) > (numfilteredvehicles - 1)))
+		if ((css_sel_x + 1 == VEHICLEGRIDWIDTH) || (MapGridSelectToVehicle(css_sel_x + 1, css_sel_y) > (numfilteredvehicles - 1)))
 		{
-			css_vehicle_x = 0;
-			if (MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y + 1) <= (numfilteredvehicles - 1))
+			css_sel_x = 0;
+			if (MapGridSelectToVehicle(css_sel_x, css_sel_y + 1) <= (numfilteredvehicles - 1))
 			{
-				css_vehicle_y++;
+				css_sel_y++;
 
-				if ((css_vehicle_y - css_vehicle_ydrag) > VEHICLEGRIDHEIGHT - 1)
-					css_vehicle_ydrag++;
+				if ((css_sel_y - css_sel_ydrag) > VEHICLEGRIDHEIGHT - 1)
+					css_sel_ydrag++;
 			}
 		}
 		else
 		{
-			css_vehicle_x++;
+			css_sel_x++;
 		}
 
 		S_StartSound(NULL, sfx_menu1);
@@ -10220,10 +10203,10 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 	{
 		CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
 		sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
-		css_vehicle_x = sortedIndex % VEHICLEGRIDWIDTH;
-		css_vehicle_y = sortedIndex / VEHICLEGRIDWIDTH;
+		css_sel_x = sortedIndex % VEHICLEGRIDWIDTH;
+		css_sel_y = sortedIndex / VEHICLEGRIDWIDTH;
 
-		css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+		css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 
 		playersetup_state = PSET_VEHICLE_JUST;
 
@@ -10235,30 +10218,30 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 		switch (choice)
 		{
 			case KEY_PGDN:
-				if (css_vehicle_y <= (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH)
+				if (css_sel_y <= (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH)
 				{
-					css_vehicle_y = min(css_vehicle_y + VEHICLEGRIDHEIGHT - 1, (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH);
+					css_sel_y = min(css_sel_y + VEHICLEGRIDHEIGHT - 1, (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH);
 
-					if (MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y) > (numfilteredvehicles - 1))
+					if (MapGridSelectToVehicle(css_sel_x, css_sel_y) > (numfilteredvehicles - 1))
 					{
-						css_vehicle_x = (numfilteredvehicles - 1) % VEHICLEGRIDWIDTH;
-						css_vehicle_y = (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH;
+						css_sel_x = (numfilteredvehicles - 1) % VEHICLEGRIDWIDTH;
+						css_sel_y = (numfilteredvehicles - 1) / VEHICLEGRIDWIDTH;
 					}
 
-					css_vehicle_ydrag = CLAMP(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+					css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(vehiclesorted[MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)], false);
+					M_GetPlayerState(vehiclesorted[MapGridSelectToVehicle(css_sel_x, css_sel_y)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
 			case KEY_PGUP:
-				if (css_vehicle_y > 0)
+				if (css_sel_y > 0)
 				{
-					css_vehicle_y = max(css_vehicle_y - VEHICLEGRIDHEIGHT + 1, 0);
-					css_vehicle_ydrag = max(css_vehicle_y, 0);
+					css_sel_y = max(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0);
+					css_sel_ydrag = max(css_sel_y, 0);
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(vehiclesorted[MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)], false);
+					M_GetPlayerState(vehiclesorted[MapGridSelectToVehicle(css_sel_x, css_sel_y)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
@@ -10267,7 +10250,7 @@ static dboolean HandlePlayerSetupVehicleGrid(int32_t choice)
 		}
 	}
 
-	CV_SetValue(&cv_choosevehicle, vehiclesorted[MapGridSelectToVehicle(css_vehicle_x, css_vehicle_y)]);
+	CV_SetValue(&cv_choosevehicle, vehiclesorted[MapGridSelectToVehicle(css_sel_x, css_sel_y)]);
 	return true;
 }
 
@@ -10277,9 +10260,9 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 		&& (M_MenuButtonPressed(0, MBT_INFO2) || M_MenuButtonPressed(0, MBT_CONFIRM))
 	)
 	{
-		if (cv_dummyfollower.value > -1)
+		if (cv_choosefollower.value > -1)
 		{
-			follower_t fl = followers[cv_dummyfollower.value];
+			follower_t fl = followers[cv_choosefollower.value];
 			S_StopSounds();
 			S_StartSound(NULL, fl.hornsound);
 		}
@@ -10292,6 +10275,11 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 		{
 			if (M_IsItemOn(&curpanels[panelOn], "SKIN"))
 			{
+				int32_t sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
+				css_sel_x = sortedIndex % SKINGRIDWIDTH;
+				css_sel_y = sortedIndex / SKINGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
 				playersetup_state = PSET_CHARACTER;
 				S_StartSound(NULL, sfx_menu1);
 				M_GetPlayerState(css_skin_memory, false);
@@ -10299,6 +10287,11 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 			}
 			else if (M_IsItemOn(&curpanels[panelOn], "VEHICLE"))
 			{
+				int32_t sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+				css_sel_x = sortedIndex % VEHICLEGRIDWIDTH;
+				css_sel_y = sortedIndex / VEHICLEGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+
 				playersetup_state = PSET_VEHICLE;
 				S_StartSound(NULL, sfx_menu1);
 				return true;
@@ -10309,10 +10302,20 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 		{
 			if (M_IsItemOn(&curpanels[panelOn], "SKIN"))
 			{
+				int32_t sortedIndex = FindSortedSkinIndex(cv_chooseskin.value);
+				css_sel_x = sortedIndex % SKINGRIDWIDTH;
+				css_sel_y = sortedIndex / SKINGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, ((numskins - 1) / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
 				playersetup_state = PSET_CHARACTER;
 			}
 			else if (M_IsItemOn(&curpanels[panelOn], "VEHICLE"))
 			{
+				int32_t sortedIndex = FindSortedVehicleIndex(cv_choosevehicle.value);
+				css_sel_x = sortedIndex % VEHICLEGRIDWIDTH;
+				css_sel_y = sortedIndex / VEHICLEGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
+
 				playersetup_state = PSET_VEHICLE;
 			}
 			// fall-thru into navigation
@@ -10374,12 +10377,12 @@ static void M_GetPlayerState(int32_t skinnum, dboolean select)
 // follower state update. This is its own function so that it's at least somewhat clean
 static void M_GetFollowerState(void)
 {
-	if (cv_dummyfollower.value <= -1) // yikes, there's none!
+	if (cv_choosefollower.value <= -1) // yikes, there's none!
 		return;
 	// ^ we don't actually need to set anything since it won't be displayed anyway.
 
 	// set follower state
-	follower_state = &states[followers[cv_dummyfollower.value].followstate];
+	follower_state = &states[followers[cv_choosefollower.value].followstate];
 
 	if (follower_state->frame & FF_ANIMATE)
 		follower_tics = follower_state->var2*FRACUNIT;	// support for FF_ANIMATE
@@ -10411,7 +10414,8 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
 	css_vehicle_memory = cv_choosevehicle.value;
 
-	CV_SetValue(&cv_dummyfollower, cv_follower[arg].value);
+	CV_SetValue(&cv_choosefollower, K_FollowerAvailable(cv_follower[arg].string));
+
 	CV_SetValue(&cv_dummycolor, cv_playercolor[arg].value);
 	G_SetPlayerControllerIndicatorColor(arg, cv_playercolor[arg].value);
 	dummycolorplayer = arg;
@@ -10482,8 +10486,8 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 	CV_SetValue(&cv_chooseskin, css_skin_memory);
 	CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
 
-	const char *followername = cv_dummyfollower.value == -1 ?
-		"None" : followers[cv_dummyfollower.value].skinname;
+	const char *followername = cv_choosefollower.value == -1 ?
+		"None" : followers[cv_choosefollower.value].skinname;
 	COM_BufInsertText(va(
 		"%s \"%s\"; %s \"%s\"; %s \"%s\"; %s \"%s\"; %s \"%s\"\n",
 		cv_playername[setupplayer].name,  	cv_dummyname.string,

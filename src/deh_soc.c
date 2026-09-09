@@ -2111,6 +2111,7 @@ void readtextprompt(MYFILE *f, int32_t num)
 static struct { const char *name; consvar_t *var; } HIDDENVARS[] = {
 	{ "CHOOSESKIN", &cv_chooseskin },
 	{ "CHOOSEVEHICLE", &cv_choosevehicle },
+	{ "CHOOSEFOLLOWER", &cv_choosefollower },
 	{ "DUMMYGPDIFFICULTY", &cv_dummygpdifficulty },
 	{ "DUMMYGPENCORE", &cv_dummygpencore },
 	{ "NEXTMAP", &cv_nextmap },
@@ -2124,7 +2125,6 @@ static struct { const char *name; consvar_t *var; } HIDDENVARS[] = {
 	{ "DUMMYMULTIPLAYER", &cv_dummymultiplayer },
 	{ "DUMMYIP", &cv_dummyip },
 	{ "DUMMYNAME", &cv_dummyname },
-	{ "DUMMYFOLLOWER", &cv_dummyfollower },
 	{ "DUMMYCOLOR", &cv_dummycolor },
 	{ "DUMMYSERVERPAGE", &cv_dummyserverpage },
 	{ "LEVELSORT", &cv_levelsort },
