@@ -812,7 +812,7 @@ void SortFollowers(void)
 
 int32_t FindSortedFollowerIndex(int32_t followernum)
 {
-	for (int32_t i = 0; i < numfollowers; i++)
+	for (int32_t i = 0; i <= numfollowers; i++)
 	{
 		if (followersorted[i] == followernum) return i;
 	}

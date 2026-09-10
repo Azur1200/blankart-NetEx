@@ -212,7 +212,7 @@ void K_FollowerHornTaunt(player_t *taunter, player_t *victim);
 //
 extern int32_t followersorted[MAXFOLLOWERS + 1];
 void SortFollowers(void);
-int32_t FindSortedFollowerIndex(int32_t vehiclenum);
+int32_t FindSortedFollowerIndex(int32_t followernum);
 
 #ifdef __cplusplus
 } // extern "C"
