@@ -13,6 +13,7 @@
 #include "p_mobj.h"
 #include "s_sound.h"
 #include "m_cond.h"
+#include "qs22j.h"
 
 int32_t numfollowers = 0;
 follower_t followers[MAXSKINS];
