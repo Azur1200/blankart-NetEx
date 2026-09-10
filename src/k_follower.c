@@ -799,20 +799,15 @@ void K_FollowerHornTaunt(player_t *taunter, player_t *victim)
 	}
 }
 
-//
-// Sort function(s) for sorting followers
-//
-static int CompareFollowerNames(const void *a, const void *b)
-{
-	const follower_t *in1 = &followers[*(const int32_t *)a];
-	const follower_t *in2 = &followers[*(const int32_t *)b];
-	return strcmp(in1->name, in2->name);
-}
-
-int32_t followersorted[MAXFOLLOWERS];
+int32_t followersorted[MAXFOLLOWERS + 1];
 void SortFollowers(void)
 {
-	qs22j(followersorted, numfollowers, sizeof(int32_t), CompareFollowerNames);
+	// sorts by order added
+	// "None" isn't a real follower :(
+	for (int i = -1; i < numfollowers; i++)
+	{
+		followersorted[i + 1] = i;
+	}
 }
 
 int32_t FindSortedFollowerIndex(int32_t followernum)
@@ -821,5 +816,5 @@ int32_t FindSortedFollowerIndex(int32_t followernum)
 	{
 		if (followersorted[i] == followernum) return i;
 	}
-	return -1;
+	return 0;
 }

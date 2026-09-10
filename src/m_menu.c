@@ -1384,7 +1384,7 @@ static void M_HandleMenuPresState(menutype_t newMenuType)
 // =========================================================================
 
 static void M_GetPlayerState(int32_t skinnum, dboolean select);
-static void M_GetFollowerState(void);
+static void M_GetFollowerState(int32_t followernum);
 
 static void M_ResetCvar(menuitem_t *item)
 {
@@ -1419,7 +1419,7 @@ static void M_ChangeCvar(menuitem_t *item, int8_t direction)
 	if (cv == &cv_chooseskin && (!playersetup_state))
 		M_GetPlayerState(cv->value, false);
 	else if (cv == &cv_choosefollower)
-		M_GetFollowerState();	// update follower state
+		M_GetFollowerState(cv->value);	// update follower state
 }
 
 // lock out further input in a tic when important buttons are pressed
@@ -9127,9 +9127,6 @@ static void MD_DrawCssFollower(menupanelinst_t *pi);
 static void MD_DrawCssVehicle(menupanelinst_t *pi);
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi);
-static void MD_DrawCssStatBacker(menupanelinst_t *pi);
-// static void MD_DrawGridCssSelector(menupanelinst_t *pi);
-// static void MD_DrawBarCssSelector(menupanelinst_t *pi);
 
 void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi)
 {
@@ -9141,17 +9138,6 @@ void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi)
 	MD_DrawCssStatBars(pi);
 
 	MD_DrawCssFollower(pi);
-
-	// if (cv_skinselectstyle.value)
-	// {
-	// 	MD_DrawCssStatBars(pi);
-	// 	MD_DrawGridCssSelector(pi);
-	// }
-	// else
-	// {
-	// 	MD_DrawCssStatBacker(pi);
-	// 	MD_DrawBarCssSelector(pi);
-	// }
 }
 
 // minenice's grid style CSS from an unfinished moe mansion pull request
@@ -9398,43 +9384,147 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 	}
 }
 
-static void MD_DrawCssStatBacker(menupanelinst_t *pi)
+void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi)
 {
-	int32_t mx, my;
-	patch_t *statdot = W_CachePatchName("K_SDOT0", PU_CACHE);
-	uint8_t speed;
-	uint8_t weight;
-	const uint8_t *flashcol = V_GetStringColormap(highlightflags);
-	int16_t i;
+	if (playersetup_state != PSET_FOLLOWER && playersetup_state != PSET_FOLLOWER_JUST) return;
 
-	int32_t skintodisplay = cv_chooseskin.value;
+	int32_t followern = -1;
+	patch_t *face;
+	uint8_t *colmap;
 
-	mx = pi->x/FRACUNIT;
-	my = pi->y/FRACUNIT;
+	patch_t *cursor;
 
-	// SRB2Kart: draw the stat backer
-	for (i = 0; i < numskins; i++) // draw the stat dots
+	int32_t gridx, gridy;
+	int32_t cursorx = 0, cursory = 0;
+	int32_t calcs;
+
+	int32_t followertodisplay = cv_choosefollower.value;
+
+	// draws scroll bar
 	{
-		if (i != skintodisplay && R_SkinAvailable(skins[i]->name) != -1)
+		int32_t x = pi->x/FRACUNIT + 146;
+		int32_t y = pi->y/FRACUNIT;
+
+		int32_t dy = 74;
+		int32_t scrx = 4; //2 is added to make the final "thickness"
+
+		int32_t columncount;
+		int32_t barlen;
+		int32_t barpos;
+
+		columncount = (numfollowers / SKINGRIDWIDTH) + 1;
+		if (columncount > SKINGRIDHEIGHT)
 		{
-			speed = skins[i]->kartspeed;
-			weight = skins[i]->kartweight;
-			V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
+			//draw scroll bar "back"
+			V_DrawFill(x, y, scrx+2, dy, 9);
+			V_DrawFill(x, y, 1, dy, 10);
+			V_DrawFill(x, y + dy - 1, scrx+2, 1, 10);
+			x++;
+			y++;
+			dy -= 2;
+			V_DrawFill(x, y, scrx, dy, 15);
+
+			//draw scroll bar bar
+			barlen = dy * SKINGRIDHEIGHT / columncount;
+			barpos = dy * css_sel_ydrag / columncount;
+
+			if (css_sel_ydrag >= columncount - SKINGRIDHEIGHT)
+			{
+				barpos = dy - barlen;
+			}
+
+			V_DrawFill(x, y + barpos, scrx, barlen, 5);
+			V_DrawFill(x, y + barpos, 1, barlen, 7);
+			V_DrawFill(x, y + barpos + barlen - 1, scrx, 1, 7);
+		}
+	}
+	// end scroll bar
+
+	for (int32_t gridslot = 0; gridslot < SKINGRIDWIDTH*SKINGRIDHEIGHT; gridslot++)
+	{
+		gridx = pi->x/FRACUNIT + 2 + ((gridslot % SKINGRIDWIDTH) * 18);
+		gridy = pi->y/FRACUNIT + 2 + ((gridslot / SKINGRIDWIDTH) * 18);
+		calcs = gridslot + (css_sel_ydrag * SKINGRIDWIDTH);
+
+		if (calcs <= numfollowers)
+		{
+			followern = followersorted[calcs];
+		}
+		else if (gridslot % SKINGRIDWIDTH == 0)
+			break; //really conveniant (sic) place to break out here
+		else
+		{
+			// draw an empty slot
+			V_DrawFill(gridx, gridy, 16, 16, 158);
+			continue;
+		}
+
+		if (followern == followertodisplay)
+		{
+			cursorx = gridx;
+			cursory = gridy;
+		}
+
+		if (followern <= -1)
+		{
+			V_DrawFill(gridx, gridy, 16, 16, 0);
+		}
+		else
+		{
+			face = W_CachePatchName(followers[followern].icon, PU_CACHE);
+			colmap = R_GetTranslationColormap(TC_DEFAULT, followers[followern].defaultcolor, GTC_MENUCACHE);
+			V_DrawFixedPatch((gridx + face->leftoffset) * FRACUNIT, (gridy + face->topoffset) * FRACUNIT, FRACUNIT, 0, face, colmap);
 		}
 	}
 
-	speed = skins[skintodisplay]->kartspeed;
-	weight = skins[skintodisplay]->kartweight;
-
-	statdot = W_CachePatchName("K_SDOT1", PU_CACHE);
-	if (skullAnimCounter < 4) // SRB2Kart: we draw this dot later so that it's not covered if there's multiple skins with the same stats
-		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, flashcol);
-	else
-		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
-
-	statdot = W_CachePatchName("K_SDOT2", PU_CACHE); // coloured center
-	V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE));
+	// draw cursor
+	{
+		if (playersetup_state == PSET_FOLLOWER_JUST || skullAnimCounter < 4)
+		{
+			cursor = W_CachePatchName("M_FSEL", PU_CACHE);
+			colmap = V_GetStringColormap(skincolors[cv_dummycolor.value].chatcolor);
+			V_DrawFixedPatch(cursorx * FRACUNIT, cursory * FRACUNIT, FRACUNIT/2, 0, cursor, colmap);
+		}
+	}
 }
+
+// static void MD_DrawCssStatBacker(menupanelinst_t *pi)
+// {
+// 	int32_t mx, my;
+// 	patch_t *statdot = W_CachePatchName("K_SDOT0", PU_CACHE);
+// 	uint8_t speed;
+// 	uint8_t weight;
+// 	const uint8_t *flashcol = V_GetStringColormap(highlightflags);
+// 	int16_t i;
+
+// 	int32_t skintodisplay = cv_chooseskin.value;
+
+// 	mx = pi->x/FRACUNIT;
+// 	my = pi->y/FRACUNIT;
+
+// 	// SRB2Kart: draw the stat backer
+// 	for (i = 0; i < numskins; i++) // draw the stat dots
+// 	{
+// 		if (i != skintodisplay && R_SkinAvailable(skins[i]->name) != -1)
+// 		{
+// 			speed = skins[i]->kartspeed;
+// 			weight = skins[i]->kartweight;
+// 			V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
+// 		}
+// 	}
+
+// 	speed = skins[skintodisplay]->kartspeed;
+// 	weight = skins[skintodisplay]->kartweight;
+
+// 	statdot = W_CachePatchName("K_SDOT1", PU_CACHE);
+// 	if (skullAnimCounter < 4) // SRB2Kart: we draw this dot later so that it's not covered if there's multiple skins with the same stats
+// 		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, flashcol);
+// 	else
+// 		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
+
+// 	statdot = W_CachePatchName("K_SDOT2", PU_CACHE); // coloured center
+// 	V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE));
+// }
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
 {
@@ -9708,6 +9798,9 @@ static void MD_DrawCssFollower(menupanelinst_t *pi)
 			}
 		}
 
+		if (follower_state == NULL)
+			return;
+
 		// animate the follower
 		if (follower_tics <= 0)
 		{
@@ -9816,6 +9909,11 @@ static void HandlePlayerSetupCharacterCleanup(void)
 	SortVehicles();
 	CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
 	css_vehicle_memory = cv_choosevehicle.value;
+}
+
+static void HandlePlayerSetupFollowerCleanup(void)
+{
+	M_GetFollowerState(followersorted[MapGridSelectToEntry(css_sel_x, css_sel_y, SKINGRIDWIDTH)]);
 }
 
 static dboolean HandlePlayerSetupCharacterSelect(int32_t choice)
@@ -9965,7 +10063,6 @@ static dboolean HandlePlayerSetupVehicleSelect(int32_t choice)
 					css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(vehiclesorted[MapGridSelectToEntry(css_sel_x, css_sel_y, VEHICLEGRIDWIDTH)], false);
 					M_SetMenuDelay(0);
 				}
 				break;
@@ -9975,7 +10072,89 @@ static dboolean HandlePlayerSetupVehicleSelect(int32_t choice)
 					css_sel_y = max(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0);
 					css_sel_ydrag = max(css_sel_y, 0);
 					S_StartSound(NULL, sfx_menu1);
-					M_GetPlayerState(vehiclesorted[MapGridSelectToEntry(css_sel_x, css_sel_y, VEHICLEGRIDWIDTH)], false);
+					M_SetMenuDelay(0);
+				}
+				break;
+			default:
+				return false;
+		}
+	}
+	return true;
+}
+
+static dboolean HandlePlayerSetupFollowerSelect(int32_t choice)
+{
+	if (M_MenuButtonPressed(0, MBT_INFO2))
+	{
+		if (cv_choosefollower.value > -1 && cv_choosefollower.value < numfollowers)
+		{
+			follower_t fl = followers[cv_choosefollower.value];
+			S_StopSounds();
+			S_StartSound(NULL, fl.hornsound);
+		}
+	}
+	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
+	{
+		if (cv_choosefollower.value < numfollowers)
+		{
+			if (cv_choosefollower.value > -1)
+			{
+				follower_t fl = followers[cv_choosefollower.value];
+				S_StopSounds();
+				S_StartSound(NULL, fl.hornsound);
+			}
+
+			css_follower_memory = cv_choosefollower.value;
+			playersetup_state = PSET_FOLLOWER_JUST;
+			S_StartSound(NULL, sfx_s221);
+			HandlePlayerSetupFollowerCleanup();
+			M_SetMenuDelay(0);
+		}
+	}
+	else if (M_MenuButtonPressed(0, MBT_CANCEL))
+	{
+		CV_SetValue(&cv_choosefollower, css_follower_memory);
+		int32_t sortedIndex = FindSortedFollowerIndex(cv_choosefollower.value);
+		css_sel_x = sortedIndex % SKINGRIDWIDTH;
+		css_sel_y = sortedIndex / SKINGRIDWIDTH;
+
+		css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, (numfollowers / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
+		playersetup_state = PSET_FOLLOWER_JUST;
+
+		S_StartSound(NULL, sfx_menu1);
+		HandlePlayerSetupFollowerCleanup();
+		M_SetMenuDelay(0);
+	}
+	else
+	{
+		switch (choice)
+		{
+			case KEY_PGDN:
+				if (css_sel_y <= numfollowers / SKINGRIDWIDTH)
+				{
+					css_sel_y = min(css_sel_y + SKINGRIDHEIGHT - 1, numfollowers / SKINGRIDWIDTH);
+
+					if (MapGridSelectToEntry(css_sel_x, css_sel_y, SKINGRIDWIDTH) > numfollowers)
+					{
+						css_sel_x = numfollowers % SKINGRIDWIDTH;
+						css_sel_y = numfollowers / SKINGRIDWIDTH;
+					}
+
+					css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, (numfollowers / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
+					S_StartSound(NULL, sfx_menu1);
+					HandlePlayerSetupFollowerCleanup();
+					M_SetMenuDelay(0);
+				}
+				break;
+			case KEY_PGUP:
+				if (css_sel_y > 0)
+				{
+					css_sel_y = max(css_sel_y - SKINGRIDHEIGHT + 1, 0);
+					css_sel_ydrag = max(css_sel_y, 0);
+					S_StartSound(NULL, sfx_menu1);
+					HandlePlayerSetupFollowerCleanup();
 					M_SetMenuDelay(0);
 				}
 				break;
@@ -9993,7 +10172,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 	
 	consvar_t *cv = NULL;
 	int32_t gridWidth, gridHeight;
-	int32_t gridElementCount;
+	int32_t gridElementCount, gridMemory;
 
 	int32_t (*gridElements)[];
 	int32_t (*gridSortingFunc)(int32_t);
@@ -10007,6 +10186,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			gridElementCount = numskins;
 			gridElements = &skinsorted;
 			gridSortingFunc = FindSortedSkinIndex;
+			gridMemory = css_skin_memory;
 			break;
 		case PSET_VEHICLE:
 			cv = &cv_choosevehicle;
@@ -10015,14 +10195,16 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			gridElementCount = numfilteredvehicles;
 			gridElements = &vehiclesorted;
 			gridSortingFunc = FindSortedVehicleIndex;
+			gridMemory = css_vehicle_memory;
 			break;
 		case PSET_FOLLOWER:
 			cv = &cv_choosefollower;
 			gridWidth = SKINGRIDWIDTH;
 			gridHeight = SKINGRIDHEIGHT;
-			gridElementCount = numfollowers;
+			gridElementCount = numfollowers + 1;
 			gridElements = &followersorted;
 			gridSortingFunc = FindSortedFollowerIndex;
+			gridMemory = css_follower_memory;
 			break;
 		default:
 			return false;
@@ -10033,7 +10215,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		if (css_sel_y == (gridElementCount - 1) / gridWidth)
 		{
 			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
-			CV_SetValue(cv, css_skin_memory);
+			CV_SetValue(cv, gridMemory);
 			sortedIndex = gridSortingFunc(cv->value);
 			css_sel_x = sortedIndex % gridWidth;
 			css_sel_y = sortedIndex / gridWidth;
@@ -10062,13 +10244,17 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		{
 			HandlePlayerSetupCharacterCleanup();
 		}
+		else if (setuptype == PSET_FOLLOWER)
+		{
+			HandlePlayerSetupFollowerCleanup();
+		}
 	}
 	else if (menucmd[0].dpad_ud < 0)
 	{
 		if (css_sel_y == 0)
 		{
 			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
-			CV_SetValue(cv, css_skin_memory);
+			CV_SetValue(cv, gridMemory);
 			sortedIndex = gridSortingFunc(cv->value);
 			css_sel_x = sortedIndex % gridWidth;
 			css_sel_y = sortedIndex / gridWidth;
@@ -10091,6 +10277,10 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		if (setuptype == PSET_CHARACTER)
 		{
 			HandlePlayerSetupCharacterCleanup();
+		}
+		else if (setuptype == PSET_FOLLOWER)
+		{
+			HandlePlayerSetupFollowerCleanup();
 		}
 	}
 	else if (menucmd[0].dpad_lr < 0)
@@ -10122,6 +10312,10 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		{
 			HandlePlayerSetupCharacterCleanup();
 		}
+		else if (setuptype == PSET_FOLLOWER)
+		{
+			HandlePlayerSetupFollowerCleanup();
+		}
 	}
 	else if (menucmd[0].dpad_lr > 0)
 	{
@@ -10148,6 +10342,10 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		{
 			HandlePlayerSetupCharacterCleanup();
 		}
+		else if (setuptype == PSET_FOLLOWER)
+		{
+			HandlePlayerSetupFollowerCleanup();
+		}
 	}
 	else
 	{
@@ -10162,6 +10360,8 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 					return false;
 				break;
 			case PSET_FOLLOWER:
+				if (!HandlePlayerSetupFollowerSelect(choice))
+					return false;
 				break;
 			default:
 				return false;
@@ -10174,20 +10374,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 
 int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 {
-	if (M_IsItemOn(&curpanels[panelOn], "FOLLOWER")
-		&& (M_MenuButtonPressed(0, MBT_INFO2) || M_MenuButtonPressed(0, MBT_CONFIRM))
-	)
-	{
-		if (cv_choosefollower.value > -1)
-		{
-			follower_t fl = followers[cv_choosefollower.value];
-			S_StopSounds();
-			S_StartSound(NULL, fl.hornsound);
-		}
-		return true;
-	}
-
-	if (playersetup_state != PSET_CHARACTER && playersetup_state != PSET_VEHICLE)
+	if (playersetup_state != PSET_CHARACTER && playersetup_state != PSET_VEHICLE && playersetup_state != PSET_FOLLOWER)
 	{
 		if (M_MenuButtonPressed(0, MBT_CONFIRM))
 		{
@@ -10214,6 +10401,18 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 				S_StartSound(NULL, sfx_menu1);
 				return true;
 			}
+			else if (M_IsItemOn(&curpanels[panelOn], "FOLLOWER"))
+			{
+				int32_t sortedIndex = FindSortedFollowerIndex(cv_choosefollower.value);
+				css_sel_x = sortedIndex % SKINGRIDWIDTH;
+				css_sel_y = sortedIndex / SKINGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, (numfollowers / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
+				playersetup_state = PSET_FOLLOWER;
+				S_StartSound(NULL, sfx_menu1);
+				M_GetFollowerState(cv_choosefollower.value);
+				return true;
+			}
 			return false;
 		}
 		if (menucmd[0].dpad_lr != 0)
@@ -10235,6 +10434,15 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 				css_sel_ydrag = CLAMP(css_sel_y - VEHICLEGRIDHEIGHT + 1, 0, ((numfilteredvehicles - 1) / VEHICLEGRIDWIDTH) - VEHICLEGRIDHEIGHT + 1);
 
 				playersetup_state = PSET_VEHICLE;
+			}
+			else if (M_IsItemOn(&curpanels[panelOn], "FOLLOWER"))
+			{
+				int32_t sortedIndex = FindSortedFollowerIndex(cv_choosefollower.value);
+				css_sel_x = sortedIndex % SKINGRIDWIDTH;
+				css_sel_y = sortedIndex / SKINGRIDWIDTH;
+				css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, (numfollowers / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
+
+				playersetup_state = PSET_FOLLOWER;
 			}
 			// fall-thru into navigation
 		}
@@ -10289,14 +10497,14 @@ static void M_GetPlayerState(int32_t skinnum, dboolean select)
 }
 
 // follower state update. This is its own function so that it's at least somewhat clean
-static void M_GetFollowerState(void)
+static void M_GetFollowerState(int32_t followernum)
 {
-	if (cv_choosefollower.value <= -1) // yikes, there's none!
+	if (followernum <= -1) // yikes, there's none!
 		return;
 	// ^ we don't actually need to set anything since it won't be displayed anyway.
 
 	// set follower state
-	follower_state = &states[followers[cv_choosefollower.value].followstate];
+	follower_state = &states[followers[followernum].followstate];
 
 	if (follower_state->frame & FF_ANIMATE)
 		follower_tics = follower_state->var2*FRACUNIT;	// support for FF_ANIMATE
@@ -10325,10 +10533,12 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	
 	FilterVehiclesForSkin(cv_chooseskin.value);
 	SortVehicles();
-	CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
+	CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(R_VehicleAvailable(cv_vehicle[arg].string))]);
 	css_vehicle_memory = cv_choosevehicle.value;
-
-	CV_SetValue(&cv_choosefollower, K_FollowerAvailable(cv_follower[arg].string));
+	
+	SortFollowers();
+	CV_SetValue(&cv_choosefollower, followersorted[FindSortedFollowerIndex(K_FollowerAvailable(cv_follower[arg].string))]);
+	css_follower_memory = cv_choosefollower.value;
 
 	CV_SetValue(&cv_dummycolor, cv_playercolor[arg].value);
 	G_SetPlayerControllerIndicatorColor(arg, cv_playercolor[arg].value);
@@ -10338,7 +10548,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	Skinsort_option_Onchange();
 
 	M_GetPlayerState(css_skin_memory, false); // update player state
-	M_GetFollowerState();	// update follower state
+	M_GetFollowerState(css_follower_memory);	// update follower state
 
 	// Skinselectstyle_option_Onchange();
 
@@ -10352,6 +10562,7 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 	menupanelinst_t *pmain = M_GetPanel("MAIN");
 	menupanelinst_t *pcharacter = M_GetPanel("SKIN");
 	menupanelinst_t *pvehicle = M_GetPanel("VEHICLE");
+	menupanelinst_t *pfollower = M_GetPanel("FOLLOWER");
 
 	switch (playersetup_state)
 	{
@@ -10359,15 +10570,24 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 		case PSET_CHARACTER_JUST:
 			pcharacter->visible = true;
 			pvehicle->visible = false;
+			pfollower->visible = false;
 			break;
 		case PSET_VEHICLE:
 		case PSET_VEHICLE_JUST:
 			pcharacter->visible = false;
 			pvehicle->visible = true;
+			pfollower->visible = false;
+			break;
+		case PSET_FOLLOWER:
+		case PSET_FOLLOWER_JUST:
+			pcharacter->visible = false;
+			pvehicle->visible = false;
+			pfollower->visible = true;
 			break;
 		default:
 			pcharacter->visible = false;
 			pvehicle->visible = false;
+			pfollower->visible = false;
 			break;
 	}
 
@@ -10387,7 +10607,6 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 	// M_SetItemVisible(pmain, "ARROWUD", false);
 	// M_SetItemVisible(pmain, "STATBG", false);
 
-	// M_SetItemVisible(pmain, "STATBAR", true);
 	M_SetItemVisible(pmain, "SPEEDBAR", true);
 	M_SetItemVisible(pmain, "WEIGHTBAR", true);
 }

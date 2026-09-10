@@ -559,6 +559,7 @@ void MD_DrawTimeAttackMenu(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi);
 void MD_DrawConnectMenu(menupanelinst_t *pi);
 void MD_DrawVideoMode(menupanelinst_t *pi);
 void MD_DrawAddons(menupanelinst_t *pi);
