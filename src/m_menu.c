@@ -10461,7 +10461,7 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 		return HandlePlayerSetupGrid(choice, playersetup_state);
 	}
 
-	return true;
+	return false;
 }
 
 static void M_GetPlayerState(int32_t skinnum, dboolean select)
