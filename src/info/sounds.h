@@ -1043,6 +1043,9 @@ _(nxtlap)
 _(finlap)
 _(rcefin)
 
+// Adventure Spring
+_(advsp)
+
 // Customizable engine sounds
 _(kvch00)
 _(kvch01)
