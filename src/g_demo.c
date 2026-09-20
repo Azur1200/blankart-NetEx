@@ -828,8 +828,6 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header, dboole
 			/* FALLTHRU */
 		case 0x0013:
 			hasvehicles = false;
-			break;
-		case 0x0013:
 			ranked_gp = false;
 			break;
 
