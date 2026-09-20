@@ -11005,10 +11005,10 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 	COM_BufInsertText(va(
 		"%s \"%s\"; %s \"%s\"; %s \"%s\"; %s \"%s\"; %s \"%s\"\n",
 		cv_playername[setupplayer].name,  	cv_dummyname.string,
+		cv_vehicle[setupplayer].name, 		vehicles[cv_choosevehicle.value].name,
 		cv_skin[setupplayer].name,        	skins[cv_chooseskin.value]->name,
 		cv_playercolor[setupplayer].name, 	skincolors[cv_dummycolor.value].name,
-		cv_follower[setupplayer].name,    	followername,
-		cv_vehicle[setupplayer].name, 		vehicles[cv_choosevehicle.value].name
+		cv_follower[setupplayer].name,    	followername
 	));
 	return true;
 }
