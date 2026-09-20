@@ -268,6 +268,9 @@ static const struct {
 	{META_KARTRESULT,   "kartresult_t"},
 	{META_KARTITEMGRAPHICS, "kartitemgraphics_t"},
 	{META_BOOSTINFO,	"boostinfo_t"},
+	{META_RANKLOG,      "ranklog_t"},
+	{META_RANKLOG_DRIFTCOUNT,    "ranklog_t.driftboostcount[4]"},
+	{META_RANKSCOREFAC, "rankscorefactor_t"},
 
 	{NULL,              NULL}
 };
@@ -390,11 +393,11 @@ static int lib_tofixed(lua_State *L)
 {
 	const char *arg = luaL_checkstring(L, 1);
 	char *end;
-	float f = strtof(arg, &end);
+	fixed_t f = M_ParseFixed(arg, &end);
 	if (*end != '\0')
 		lua_pushnil(L);
 	else
-		lua_pushnumber(L, FLOAT_TO_FIXED(f));
+		lua_pushnumber(L, f);
 	return 1;
 }
 
@@ -4741,6 +4744,14 @@ static int lib_kTrailSlowActive(lua_State *L)
 	return 1;
 }
 
+
+// Checks if rankings are active.
+static int lib_kRankingsActive(lua_State *L)
+{
+	lua_pushdboolean(L, K_RankingsActive());
+	return 1;
+}
+
 // Gets the currently active bumpspark type.
 static int lib_kGetBumpSpark(lua_State *L)
 {
@@ -5045,6 +5056,85 @@ static int lib_kShoveObject(lua_State *L)
 	if (!source)
 		return LUA_ErrInvalid(L, "mobj_t");
 	K_ShoveObject(victim, source, force);
+	return 0;
+}
+
+static int lib_kGetRankTier(lua_State *L)
+{
+	int32_t rank_score = luaL_checkinteger(L, 1);
+	int8_t p_rank_override = -1;
+
+	//HUDSAFE
+
+	if (!lua_isnoneornil(L, 2))
+	{
+		p_rank_override = (int8_t)(luaL_checkdboolean(L, 2));
+	}
+
+	lua_pushinteger(L, K_GetRankTier(rank_score, p_rank_override));
+	return 1;
+}
+
+static int lib_kGetScoreForRankTier(lua_State *L)
+{
+	ranktier_e rank_tier = luaL_checkinteger(L, 1);
+
+	//HUDSAFE
+
+	if (rank_tier < RTIER_E || rank_tier >= NUMRANKTIERS)
+		return luaL_error(L, "ranktier index %d out of range (%d - %d)", rank_tier, RTIER_E, NUMRANKTIERS-1);
+
+	// Likely impossible after that safety check, but better safe than sorry...
+	rank_tier = (ranktier_e)(CLAMP(rank_tier, RTIER_E, NUMRANKTIERS - 1));
+
+	lua_pushinteger(L, K_GetScoreForRankTier(rank_tier));
+	return 1;
+}
+
+// A static value in k_kart...
+static int lib_kGetDriftBoostRankScore(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+
+	//HUDSAFE
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+
+	const int32_t bluepoints = (player->ranklog.driftboostcount[0] / 2); // 0.5
+	const int32_t redpoints = (player->ranklog.driftboostcount[1]); // 1.0
+	const int32_t purplepoints = (3 * player->ranklog.driftboostcount[2] / 2); // 1.5
+	const int32_t rainbowpoints = (2 * player->ranklog.driftboostcount[3]); // 2.0
+	const int32_t total = bluepoints + redpoints + purplepoints + rainbowpoints;
+
+	lua_pushinteger(L, total);
+	return 1;
+}
+
+static int lib_kCalculateLapGrading(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+
+	NOHUD
+	INLEVEL
+
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+
+	K_CalculateLapGrading(player);
+	return 0;
+}
+
+static int lib_kUpdateIndividualPlayerRank(lua_State *L)
+{
+	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
+
+	NOHUD
+	INLEVEL
+
+	if (!player)
+		return LUA_ErrInvalid(L, "player_t");
+
+	K_UpdateIndividualPlayerRank(player);
 	return 0;
 }
 
@@ -6350,6 +6440,7 @@ static luaL_Reg lib[] = {
 	{"K_ItemLitterActive",lib_kItemLitterActive},
 	{"K_ItemListActive", lib_kItemListActive},
 	{"K_TrailSlowActive", lib_kTrailSlowActive},
+	{"K_RankingsActive", lib_kRankingsActive},
 	{"K_GetBumpSpark",lib_kGetBumpSpark},
 	{"K_GetPlayerBump",lib_kGetPlayerBump},
 	{"K_UsingLegacyCheckpoints",lib_kUsingLegacyCheckpoints},
@@ -6386,6 +6477,12 @@ static luaL_Reg lib[] = {
 	{"K_AddTiltMomentum", lib_kAddTiltMomentum},
 
 	{"K_ShoveObject", lib_kShoveObject},
+
+	{"K_GetRankTier", lib_kGetRankTier},
+	{"K_GetScoreForRankTier", lib_kGetScoreForRankTier},
+	{"K_GetDriftBoostRankScore", lib_kGetDriftBoostRankScore},
+	{"K_CalculateLapGrading", lib_kCalculateLapGrading},
+	{"K_UpdateIndividualPlayerRank", lib_kUpdateIndividualPlayerRank},
 
 	// kart stuff that's in other places for some reason
 	{"K_IsMissileOrKartItem", lib_kMissileOrKartItem},

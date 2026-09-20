@@ -80,6 +80,8 @@ CV_PossibleValue_t CV_YesNo[] = {{0, "No"}, {1, "Yes"}, {0, NULL}};
 CV_PossibleValue_t CV_Signed[] = {{-999999999, "MIN"}, {999999999, "MAX"}, {0, NULL}};
 CV_PossibleValue_t CV_Unsigned[] = {{0, "MIN"}, {999999999, "MAX"}, {0, NULL}};
 CV_PossibleValue_t CV_Natural[] = {{1, "MIN"}, {999999999, "MAX"}, {0, NULL}};
+CV_PossibleValue_t CV_FloatingTicrate[] = {{0, "MIN"}, {INT32_MAX / TICRATE, "MAX"}, {0, NULL}};
+CV_PossibleValue_t CV_FloatingTicrateDiv[] = {{FRACUNIT / 1000, "MIN"}, {INT32_MAX / TICRATE, "MAX"}, {0, NULL}};
 
 // SRB2kart
 CV_PossibleValue_t kartspeed_cons_t[] = {
@@ -1738,7 +1740,12 @@ dboolean CV_CompleteValue(consvar_t *var, const char **valstrp, int32_t *intval)
 			if (fpclassify(d) == FP_ZERO && valstr[0] != '0')
 				v = INT32_MIN;
 			else
-				v = (int32_t)(d * FRACUNIT);
+			{
+				char* endptr;
+				fixed_t fval = M_ParseFixed(valstr, &endptr);
+
+				v = (int32_t)(fval);
+			}
 		}
 		else
 		{
@@ -1904,8 +1911,10 @@ static void Setvalue(consvar_t *var, const char *valstr, dboolean stealth)
 
 		if (var->flags & CV_FLOAT)
 		{
-			double d = atof(var->string);
-			var->value = (int32_t)(d * FRACUNIT);
+			char* endptr;
+			fixed_t fval = M_ParseFixed(var->string, &endptr);
+
+			var->value = (int32_t)(fval);
 		}
 		else
 			var->value = atoi(var->string);
