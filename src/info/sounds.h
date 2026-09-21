@@ -1062,6 +1062,9 @@ _(gprnf)
 // Adventure Spring
 _(advsp)
 
+// Default Dialogue
+_(dialogue)
+
 // Customizable engine sounds
 _(kvch00)
 _(kvch01)
