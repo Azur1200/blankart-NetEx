@@ -348,6 +348,10 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 		case sfx_kgloat: // Power item taunt
 			return voice->power;
 		case sfx_ktalk: // Talk
+			if (!voice->talk)
+			{
+				return sfx_radio;
+			}
 			return voice->talk;
 		case sfx_kfast: // Launched
 			if (!voice->fast)

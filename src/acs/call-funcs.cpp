@@ -2423,7 +2423,7 @@ bool CallFunc_DialogueSetCustomSpeaker(ACSVM::Thread *thread, const ACSVM::Word 
 
 	ACSVM::String *voiceStr = nullptr;
 	const char *voiceName = nullptr;
-	sfxenum_t voiceID = sfx_thok; //sfx_ktalk;
+	sfxenum_t voiceID = sfx_ktalk;
 
 	(void)argC;
 
