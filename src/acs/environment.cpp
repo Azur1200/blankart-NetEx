@@ -27,6 +27,7 @@
 #include "../w_wad.h"
 #include "../z_zone.h"
 #include "../p_local.h"
+#include "../k_dialogue.hpp"
 
 #include "environment.hpp"
 #include "thread.hpp"
@@ -200,28 +201,28 @@ Environment::Environment()
 	addFuncDataACS0( 509, addCallFunc(CallFunc_MusicStopAll));
 	addFuncDataACS0( 510, addCallFunc(CallFunc_MusicRemap));
 	
-	/*addFuncDataACS0( 511, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 512, addCallFunc(CallFunc_PlaceHolder));
-	
-	addFuncDataACS0( 600, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 601, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 602, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 603, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 604, addCallFunc(CallFunc_PlaceHolder));
-	addFuncDataACS0( 605, addCallFunc(CallFunc_PlaceHolder));
-	*/
+	addFuncDataACS0( 600, addCallFunc(CallFunc_DialogueSetSpeaker));
+	addFuncDataACS0( 601, addCallFunc(CallFunc_DialogueSetCustomSpeaker));
+	addFuncDataACS0( 602, addCallFunc(CallFunc_DialogueNewText));
+	addFuncDataACS0( 603, addCallFunc(CallFunc_DialogueWaitDismiss));
+	addFuncDataACS0( 604, addCallFunc(CallFunc_DialogueWaitText));
+	addFuncDataACS0( 605, addCallFunc(CallFunc_DialogueAutoDismiss));
 
-	addFuncDataACS0( 700, addCallFunc(CallFunc_Tan));
-	addFuncDataACS0( 701, addCallFunc(CallFunc_Arcsin));
-	addFuncDataACS0( 702, addCallFunc(CallFunc_Arccos));
-	addFuncDataACS0( 703, addCallFunc(CallFunc_Hypot));
-	addFuncDataACS0( 704, addCallFunc(CallFunc_Sqrt));
-	addFuncDataACS0( 705, addCallFunc(CallFunc_Floor));
-	addFuncDataACS0( 706, addCallFunc(CallFunc_Ceil));
-	addFuncDataACS0( 707, addCallFunc(CallFunc_Round));
-	addFuncDataACS0( 710, addCallFunc(CallFunc_InvAngle));
-	addFuncDataACS0( 711, addCallFunc(CallFunc_OppositeColor));
+	addFuncDataACS0( 700, addCallFunc(CallFunc_AddMessage));
+	addFuncDataACS0( 701, addCallFunc(CallFunc_AddMessageForPlayer));
+	addFuncDataACS0( 702, addCallFunc(CallFunc_ClearPersistentMessages));
+	addFuncDataACS0( 703, addCallFunc(CallFunc_ClearPersistentMessageForPlayer));
 
+	addFuncDataACS0( 800, addCallFunc(CallFunc_Tan));
+	addFuncDataACS0( 801, addCallFunc(CallFunc_Arcsin));
+	addFuncDataACS0( 802, addCallFunc(CallFunc_Arccos));
+	addFuncDataACS0( 803, addCallFunc(CallFunc_Hypot));
+	addFuncDataACS0( 804, addCallFunc(CallFunc_Sqrt));
+	addFuncDataACS0( 805, addCallFunc(CallFunc_Floor));
+	addFuncDataACS0( 806, addCallFunc(CallFunc_Ceil));
+	addFuncDataACS0( 807, addCallFunc(CallFunc_Round));
+	addFuncDataACS0( 810, addCallFunc(CallFunc_InvAngle));
+	addFuncDataACS0( 811, addCallFunc(CallFunc_OppositeColor));
 }
 
 ACSVM::Thread *Environment::allocThread()
@@ -350,6 +351,27 @@ bool Environment::checkTag(ACSVM::Word type, ACSVM::Word tag)
 			}
 
 			return (camera->tracer == nullptr || P_MobjWasRemoved(camera->tracer) == true);
+		}
+
+		case ACS_TAGTYPE_DIALOGUE:
+		{
+			// TODO when we move away from g_dialogue
+			//  See also call-funcs.cpp Dialogue_ValidCheck
+			if (netgame || !g_dialogue.EraIsValid(tag)) // cheeky reuse
+			{
+				return true;
+			}
+
+			if (g_dialogue.Dismissable())
+			{
+				// wait for dismissal
+				return (!g_dialogue.Active());
+			}
+			else
+			{
+				// wait for text to finish
+				return (g_dialogue.TextDone());
+			}
 		}
 	}
 

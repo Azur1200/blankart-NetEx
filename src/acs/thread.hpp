@@ -52,6 +52,7 @@ enum acs_tagType_e
 	ACS_TAGTYPE_POLYOBJ,
 	ACS_TAGTYPE_SECTOR,
 	ACS_TAGTYPE_CAMERA,
+	ACS_TAGTYPE_DIALOGUE,
 };
 
 class ThreadInfo : public ACSVM::ThreadInfo
@@ -64,6 +65,7 @@ public:
 	sector_t *sector;			// Sector that activated this thread.
 	polyobj_t *po;				// Polyobject that activated this thread.
 	bool fromLineSpecial;		// Called from P_ProcessLineSpecial.
+	uint32_t dialogue_era;		// Prevents overlapping dialogue scripts.
 
 	ThreadInfo() :
 		thread_era { thinker_era },
@@ -72,7 +74,8 @@ public:
 		side{ 0 },
 		sector{ nullptr },
 		po{ nullptr },
-		fromLineSpecial{ false }
+		fromLineSpecial{ false },
+		dialogue_era { 0 }
 	{
 	}
 
@@ -83,7 +86,8 @@ public:
 		side{ info.side },
 		sector{ info.sector },
 		po{ info.po },
-		fromLineSpecial{ info.fromLineSpecial }
+		fromLineSpecial{ info.fromLineSpecial },
+		dialogue_era { info.dialogue_era }
 	{
 		P_SetTarget(&mo, info.mo);
 	}
@@ -95,7 +99,8 @@ public:
 		side{ activator->side },
 		sector{ activator->sector },
 		po{ activator->po },
-		fromLineSpecial{ static_cast<bool>(activator->fromLineSpecial) }
+		fromLineSpecial{ static_cast<bool>(activator->fromLineSpecial) },
+		dialogue_era { 0 }
 	{
 		P_SetTarget(&mo, activator->mo);
 	}
@@ -116,6 +121,7 @@ public:
 		side = info.side;
 		sector = info.sector;
 		po = info.po;
+		dialogue_era = info.dialogue_era;
 
 		return *this;
 	}

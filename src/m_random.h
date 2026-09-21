@@ -90,7 +90,8 @@ extern "C" {
 	X(LUA_3) \
 	X(LUA_4) \
 	X(LUA_5) \
-	X(LUA_6)
+	X(LUA_6) \
+	X(SHUFFLE) /* Permutative list shuffle */ \
 
 //#define DEBUGRANDOM
 
@@ -108,6 +109,7 @@ typedef enum
 	RNGSEEDS(ENUMITEM)
 
 	PRLASTLUACLASS = PR_LUA_6,
+	PR_FIRSTAFTERLUA = PR_SHUFFLE,
 
 	// Place new ones at the end for demo compatibility.
 

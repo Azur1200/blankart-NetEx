@@ -93,6 +93,7 @@ add_executable(BLANKART MACOSX_BUNDLE WIN32
 	screen.c
 	taglist.c
 	v_video.c
+	v_draw.cpp
 	s_sound.c
 	sounds.c
 	w_wad.c
@@ -147,6 +148,7 @@ add_executable(BLANKART MACOSX_BUNDLE WIN32
 	k_boss.c
 	k_hud.c
 	k_hud_track.cpp
+	k_hud_message.cpp
 	k_terrain.c
 	k_brightmap.c
 	k_director.c
@@ -155,6 +157,7 @@ add_executable(BLANKART MACOSX_BUNDLE WIN32
 	k_stats.c
 	k_specialstage.c
 	k_vote.c
+	k_dialogue.cpp
 	h_timers.cpp
 	radio_finish.cpp
 	stun.c

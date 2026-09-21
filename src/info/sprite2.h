@@ -64,6 +64,7 @@ _(RDNF) // DNF
 // Common
 _(SIGN) // Finish signpost
 _(XTRA) // Three Faces of Darkness
+_(TALK) // Talking
 
 _(PCSS) // CSS Idle
 _(PSEL) // CSS Select

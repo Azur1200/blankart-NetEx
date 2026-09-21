@@ -162,6 +162,7 @@ playersprite_t spr2defaults[NUMPLAYERSPRITES] = {
 	//Common
 	0, // SPR2_SIGN
 	0, // SPR2_XTRA
+	0, // SPR2_TALK
 
 	SPR2_FSTN, // SPR2_PCSS
 	SPR2_FSTN, // SPR2_PSEL
