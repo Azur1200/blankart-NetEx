@@ -169,7 +169,7 @@ void Dialogue::SetSpeaker(void)
 	portrait = nullptr;
 	portraitColormap = nullptr;
 
-	typewriter.voiceSfx = sfx_dialogue;
+	typewriter.voiceSfx = sfx_conver;
 }
 
 void Dialogue::SetSpeaker(std::string skinName, int portraitID)
@@ -209,7 +209,7 @@ void Dialogue::SetSpeaker(std::string skinName, int portraitID)
 		if (vox != NULL)
 			typewriter.voiceSfx = R_GetLegacySkinSound(vox, sfx_ktalk);
 		else
-			typewriter.voiceSfx = sfx_dialogue;
+			typewriter.voiceSfx = sfx_conver;
 	}
 	else
 	{
@@ -228,7 +228,7 @@ void Dialogue::SetSpeaker(std::string name, patch_t *patch, uint8_t *colormap, s
 	{
 		portrait = nullptr;
 		portraitColormap = nullptr;
-		typewriter.voiceSfx = sfx_dialogue;
+		typewriter.voiceSfx = sfx_conver;
 		return;
 	}
 

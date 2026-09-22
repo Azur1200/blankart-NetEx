@@ -350,7 +350,7 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 		case sfx_ktalk: // Talk
 			if (!voice->talk)
 			{
-				return sfx_dialogue;
+				return sfx_conver;
 			}
 			return voice->talk;
 		case sfx_kfast: // Launched
