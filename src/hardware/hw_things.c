@@ -2296,13 +2296,13 @@ nodeterminant:
 			if (vflip)
 			{
 				affine_rootpoint.y -= oy;
-				gz = affine_rootpoint.y;
+				gz = affine_rootpoint.y - (f_topoffs * this_yscale);
 				gzt = gz + (FIXED_TO_FLOAT(spr_height) * this_yscale);
 			}
 			else
 			{
 				affine_rootpoint.y += oy;
-				gzt = affine_rootpoint.y;
+				gzt = affine_rootpoint.y + (f_topoffs * this_yscale);
 				gz = gzt - (FIXED_TO_FLOAT(spr_height) * this_yscale);
 			}
 		}
