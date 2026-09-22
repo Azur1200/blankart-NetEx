@@ -1063,7 +1063,7 @@ _(gprnf)
 _(advsp)
 
 // Default Dialogue
-_(dialogue)
+_(conver)
 
 // Customizable engine sounds
 _(kvch00)
