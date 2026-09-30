@@ -2745,7 +2745,7 @@ static void SendNameAndColor(uint8_t n)
 		}
 
 		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX 
-			&& R_VehicleUsable(playernum, foundvehicle, &cv_skin[n]))
+			&& R_VehicleUsable(playernum, foundvehicle, cv_skin[n].value))
 		{
 			cv_vehicle[n].value = foundvehicle;
 			SetPlayerVehicle(playernum, cv_vehicle[n].string);
@@ -2903,7 +2903,7 @@ static void SendNameAndColor(uint8_t n)
 	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value, cv_skin[n].value))
 	{
 		cv_vehicle[n].value = R_PlayerDefaultVehicle(playernum);
-		CV_StealthSet(&cv_vehicle[n], &cv_vehicle[n].string);
+		CV_StealthSet(&cv_vehicle[n], cv_vehicle[n].string);
 	}
 
 	// Finally write out the complete packet and send it off.
