@@ -7176,7 +7176,8 @@ static void K_UpdateEngineSounds(player_t *player)
 	}
 
 	sfxenum_t sound = (sfx_krta00 + player->karthud[khud_enginesnd]) + (class * NUMENGINESOUNDS);
-	if (player->mo->vehicle != NULL)
+	// dang
+	if ((((skin_t *)player->mo->skin)->flags & SF_COMPOSITE) && player->mo->vehicle != NULL)
 	{
 		sfxenum_t vsound = player->mo->vehicle->enginesounds[player->karthud[khud_enginesnd]];
 		if (vsound != sfx_None)
