@@ -219,6 +219,7 @@ void SortVehicles(void);
 int32_t FindSortedVehicleIndex(int32_t vehiclenum);
 
 vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass);
+int32_t R_PlayerDefaultVehicle(int32_t playernum);
 dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum, int32_t skinnum);
 uint16_t R_VehicleAvailable(const char *name);
 void SetPlayerVehicle(int32_t playernum, const char *vehiclename);

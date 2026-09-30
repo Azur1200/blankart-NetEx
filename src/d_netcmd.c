@@ -2573,7 +2573,7 @@ static void SendNameAndColor(uint8_t n)
 	if (!Playing())
 		return;
 
-	// If you're not in a netgame, merely update the skin, color, and name.
+	// If you're not in a netgame, merely update the skin, color, name, and vehicle.
 	if (!netgame)
 	{
 		int32_t foundskin;
@@ -2744,7 +2744,8 @@ static void SendNameAndColor(uint8_t n)
 			    n, skins[player->skin]->name, localvoicedata[n].name);
 		}
 
-		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX && R_VehicleUsable(playernum, foundvehicle, player->skin))
+		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX 
+			&& R_VehicleUsable(playernum, foundvehicle, &cv_skin[n]))
 		{
 			cv_vehicle[n].value = foundvehicle;
 			SetPlayerVehicle(playernum, cv_vehicle[n].string);
@@ -2754,7 +2755,6 @@ static void SendNameAndColor(uint8_t n)
 		{
 			cv_vehicle[n].value = players[playernum].vehicle;
 			CV_StealthSet(&cv_vehicle[n], vehicles[player->vehicle].name);
-			// will always be same as current
 			SetPlayerVehicle(playernum, cv_vehicle[n].string);
 		}
 
@@ -2902,8 +2902,8 @@ static void SendNameAndColor(uint8_t n)
 	cv_vehicle[n].value = R_VehicleAvailable(cv_vehicle[n].string);
 	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value, cv_skin[n].value))
 	{
-		CV_StealthSet(&cv_vehicle[n], cv_vehicle[n].defaultvalue);
-		cv_vehicle[n].value = 0;
+		cv_vehicle[n].value = R_PlayerDefaultVehicle(playernum);
+		CV_StealthSet(&cv_vehicle[n], &cv_vehicle[n].string);
 	}
 
 	// Finally write out the complete packet and send it off.

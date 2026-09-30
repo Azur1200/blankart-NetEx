@@ -12874,7 +12874,7 @@ void P_SpawnPlayer(int32_t playernum)
 		mobj->voice = &skins[p->skin]->voices[p->voice_id];
 	}
 
-	mobj->vehicle = &vehicles[p->vehicle];
+	R_ApplyVehicle(mobj, &vehicles[p->vehicle]);
 
 	mobj->health = 1;
 	p->playerstate = PST_LIVE;

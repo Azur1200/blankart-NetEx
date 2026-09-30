@@ -817,7 +817,7 @@ int32_t FindSortedVehicleIndex(int32_t vehiclenum)
 	return 0;
 }
 
-static int32_t GetPlayerDefaultVehicle(int32_t playernum)
+int32_t R_PlayerDefaultVehicle(int32_t playernum)
 {
 	int32_t i;
 
@@ -1089,7 +1089,7 @@ void SetPlayerVehicle(int32_t playernum, const char *vehiclename)
 			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
 	}
 
-	SetPlayerVehicleByNum(playernum, GetPlayerDefaultVehicle(playernum));
+	SetPlayerVehicleByNum(playernum, R_PlayerDefaultVehicle(playernum));
 }
 
 void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
@@ -1123,7 +1123,7 @@ void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
 	else if (server || IsPlayerAdmin(consoleplayer))
 		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
 
-	SetPlayerVehicleByNum(playernum, GetPlayerDefaultVehicle(playernum)); // not found, put in the default vehicle
+	SetPlayerVehicleByNum(playernum, R_PlayerDefaultVehicle(playernum)); // not found, put in the default vehicle
 }
 
 /**	\brief	Applies the vehicle.

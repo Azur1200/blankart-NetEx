@@ -132,7 +132,7 @@ extern uint8_t demo_writerng;
 #define DXD_JOINDATA   0x01 // join-specific data
 #define DXD_PLAYSTATE	0x02 // state changed between playing, spectating, or not in-game
 #define DXD_NAME		0x04 // name changed
-#define DXD_SKIN		0x08 // skin changed
+#define DXD_SKIN		0x08 // skin or vehicle or both changed
 #define DXD_COLOR		0x10 // color changed
 #define DXD_FOLLOWER	0x20 // follower was changed
 #define DXD_RESPAWN		0x40  // "respawn" command in console
