@@ -26,6 +26,11 @@ if(SRB2_CONFIG_ENABLE_DISCORDRPC)
 	add_subdirectory(discord-rpc)
 endif()
 
+if (NOT SRB2_CONFIG_DEDICATED)
+	include("cpm-imgui.cmake")
+	add_subdirectory(stb_rect_pack)
+endif()
+
 add_subdirectory(tracy)
 add_subdirectory(tcbrindle_span)
 add_subdirectory(fmt)
