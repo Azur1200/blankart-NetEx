@@ -3055,6 +3055,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	int32_t khudprevrankscore;
 	int32_t khudprevrankscoredelay;
 	int32_t khudprevranktier;
+	int32_t khudidlevoicetimer;
 
 	int16_t totalring;
 	uint8_t laps;
@@ -3236,6 +3237,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		khudprevrankscore = 0;
 		khudprevrankscoredelay = 0;
 		khudprevranktier = 0;
+		khudidlevoicetimer = 0;
 		starpostx = 0;
 		starposty = 0;
 		starpostz = 0;
@@ -3392,6 +3394,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		khudprevrankscore = players[player].karthud[khud_prevrankscore];
 		khudprevrankscoredelay = players[player].karthud[khud_prevrankscoredelay];
 		khudprevranktier = players[player].karthud[khud_prevranktier];
+		khudidlevoicetimer = players[player].karthud[khud_idlevoicetimer];
 
 		starpostx = players[player].starpostx;
 		starposty = players[player].starposty;
@@ -3487,6 +3490,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	p->karthud[khud_prevrankscore] = khudprevrankscore;
 	p->karthud[khud_prevrankscoredelay] = khudprevrankscoredelay;
 	p->karthud[khud_prevranktier] = khudprevranktier;
+	p->karthud[khud_idlevoicetimer] = khudidlevoicetimer;
 
 	p->laps = laps;
 	p->latestlap = latestlap;

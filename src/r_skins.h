@@ -74,6 +74,7 @@ struct kartvoice_t
     sfxenum_t good;
     sfxenum_t dnf;
     sfxenum_t select;
+    sfxenum_t idle[VOICEARRAYSIZE];
 };
 
 /// The skin_t struct

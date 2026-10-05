@@ -257,6 +257,7 @@ typedef enum
 	khud_confirmvictim,		// Player ID that you dealt damage to
 	khud_confirmvictimdelay,	// Delay before playing the sound
 	khud_taunthorns,	// Used to specifically stop taunt horn spam
+	khud_idlevoicetimer,	// resets if player does an action that isn't just accelerating or turning
 
 	// Battle
 	khud_cardanimation,	// Used to determine the position of some full-screen Battle Mode graphics

@@ -2417,6 +2417,9 @@ static void K_TauntVoiceTimers(player_t *player)
 	if (!player)
 		return;
 
+	if (player->karthud[khud_idlevoicetimer] > 0)
+		player->karthud[khud_idlevoicetimer] = 0;
+
 	player->karthud[khud_tauntvoices] = 6*TICRATE;
 	player->karthud[khud_voices] = 4*TICRATE;
 }
@@ -2440,6 +2443,9 @@ void K_PlayAttackTaunt(mobj_t *source)
 	if (cv_kartvoices.value && (tasteful || cv_kartvoices.value == 2))
 		S_StartSound(source, sfx_kattk1+pick);
 
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
+
 	if (!tasteful)
 		return;
 
@@ -2453,6 +2459,9 @@ void K_PlayBoostTaunt(mobj_t *source)
 
 	if (cv_kartvoices.value && (tasteful || cv_kartvoices.value == 2))
 		S_StartSound(source, sfx_kbost1+pick);
+
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
 
 	if (!tasteful)
 		return;
@@ -2473,6 +2482,9 @@ void K_PlayOvertakeSound(mobj_t *source)
 
 	if (cv_kartvoices.value && (tasteful || cv_kartvoices.value == 2))
 		S_StartSound(source, sfx_kslow);
+
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
 
 	if (!tasteful)
 		return;
@@ -2516,6 +2528,9 @@ void K_PlayPainSound(mobj_t *source, mobj_t *other)
 		S_StartSound(source, sfx_slip);
 	}
 
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
+
 	K_RegularVoiceTimers(source->player);
 }
 
@@ -2556,6 +2571,9 @@ void K_PlayHitEmSound(mobj_t *source, mobj_t *other)
 		S_StartSound(source, sfx_s1c9); // The only lost gameplay functionality with voices disabled
 	}
 
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
+
 	K_RegularVoiceTimers(source->player);
 }
 
@@ -2588,6 +2606,9 @@ void K_TryHurtSoundExchange(mobj_t *victim, mobj_t *attacker)
 		K_PlayHitEmSound(attacker->player->mo, victim);
 	}
 
+	if (attacker->player && attacker->player->karthud[khud_idlevoicetimer] > 0)
+		attacker->player->karthud[khud_idlevoicetimer] = 0;
+
 	if (attacker->player->follower != NULL)
 	{
 		const follower_t *fl = &followers[attacker->player->followerskin];
@@ -2601,6 +2622,9 @@ void K_PlayPowerGloatSound(mobj_t *source)
 	{
 		S_StartSound(source, sfx_kgloat);
 	}
+
+	if (source->player && source->player->karthud[khud_idlevoicetimer] > 0)
+		source->player->karthud[khud_idlevoicetimer] = 0;
 
 	K_RegularVoiceTimers(source->player);
 }
@@ -2630,6 +2654,29 @@ static void K_HandleDelayedHitByEm(player_t *player)
 
 		K_PlayHitEmSound(player->mo, victim);
 	}
+}
+
+void K_PlayIdleSound(player_t *player)
+{
+	sfxenum_t pick = P_RandomKey(PR_VOICES, 2); // Gotta roll the RNG every time this is called for sync reasons
+
+	if (player->mo == NULL) return;
+
+	kartvoice_t *src_voice = P_GetMobjVoice(player->mo);
+
+	if (!src_voice)
+	{
+		// No voice!
+		return;
+	}
+
+	sfxenum_t sfx_id = src_voice->idle[pick];
+
+	if (cv_kartvoices.value && sfx_id != sfx_thok)
+	{
+		S_StartSound(player->mo, sfx_id);
+	}
+	player->karthud[khud_idlevoicetimer] = -60*TICRATE;
 }
 
 void K_MomentumToFacing(player_t *player)
@@ -8887,6 +8934,12 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 		// CONS_Debug(DBG_PLAYER, "spritexoff: %4.3f, y: %4.3f\n", FIXED_TO_FLOAT(player->mo->spritexoffset), FIXED_TO_FLOAT(player->mo->spriteyoffset));
 	}
 
+	if (gametype == GT_FREEROAM && player->karthud[khud_idlevoicetimer] == 20*TICRATE)
+	{
+		K_PlayIdleSound(player);
+	}
+	player->karthud[khud_idlevoicetimer]++;
+
 	TracyCZoneEnd(__zone);
 }
 
@@ -11086,6 +11139,10 @@ static void K_KartDrift(player_t *player, dboolean onground)
 	{
 		if (driftstage)
 			K_SpawnDriftSparks(player);
+
+		// don't play idle sounds while drifting
+		if (player && player->karthud[khud_idlevoicetimer] > 0)
+			player->karthud[khud_idlevoicetimer] = 0;
 	}
 
 	if (player->driftsparkGrowTimer)
@@ -12798,6 +12855,9 @@ void K_StripOther(player_t *player)
 
 		K_KartResetPlayerColor(player);
 	}
+
+	if (player && player->karthud[khud_idlevoicetimer] > 0)
+		player->karthud[khud_idlevoicetimer] = 0;
 }
 
 int8_t K_Sliptiding(const player_t *player)
@@ -13169,6 +13229,10 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 					// Eggman Monitor exploding
 					if (player->eggmanexplode)
 					{
+						// don't play idle sounds while having a bomb strapped to you
+						if (player && player->karthud[khud_idlevoicetimer] > 0)
+							player->karthud[khud_idlevoicetimer] = 0;
+
 						if (ATTACK_IS_DOWN && player->eggmanexplode <= 3*TICRATE && player->eggmanexplode > 1)
 						{
 							player->eggmanexplode = 1;
@@ -13243,6 +13307,12 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 		player->itemtype = KITEM_NONE;
 		if (K_GetShieldFromPlayer(player) != KSHIELD_NONE && K_GetShieldFromPlayer(player) != KSHIELD_FLAME)
 			P_RemoveMobj(player->shieldtracer);
+	}
+	
+	if (player->itemtype || player->equippeditem)
+	{
+		if (player && player->karthud[khud_idlevoicetimer] > 0)
+			player->karthud[khud_idlevoicetimer] = 0;
 	}
 
 	if (player->growshrinktimer == 0)

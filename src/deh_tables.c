@@ -1353,6 +1353,8 @@ struct int_const_s const INT_CONST[] = {
 	{"SKSKDNF",13}, // DNF death scream
 	{"SKSKCSEL",14}, // CSS Select quote
 	{"SKSKFAST",15}, // Cannon launcher
+	{"SKSKIDL1",15}, // Free Roam Idle
+	{"SKSKIDL2",15},
 
 	// 3D Floor/Fake Floor/FOF/whatever flags
 	{"FOF_EXISTS",FOF_EXISTS},                   ///< Always set, to check for validity.

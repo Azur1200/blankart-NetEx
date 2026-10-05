@@ -299,6 +299,7 @@ static size_t R_ParseVoiceSoundKey(kartvoice_t *voice, const char *name, sfxenum
 	S1(DNF, dnf);
 	S1(CSEL, select);
 	S1(SELECT, select);
+	S(IDLE, idle);
 #undef S
 
 	return 0;
@@ -1488,6 +1489,13 @@ static int32_t R_AllocKartVoice(skin_t *skin, const char* name)
 	voice->overtake = sfx_thok;
 	voice->hitem = sfx_thok;
 	voice->power = sfx_thok;
+	
+	voice->talk = sfx_thok;
+	voice->fast = sfx_thok;
+	voice->good = sfx_thok;
+	voice->dnf = sfx_thok;
+	voice->select = sfx_thok;
+	voice->idle[0] = voice->idle[1] = sfx_thok;
 
 	CONS_Printf("Voice '%s' allocated for skin '%s'.\n", voice->name, skin->name);
 
@@ -1784,10 +1792,10 @@ else if (fasticmp(stoken, #field)) \
 	else // let's check if it's a legacy skinsound, otherwise error out
 	{
 		sfxenum_t i;
-		for (i = sfx_kwin; i <= sfx_kcsel; i++)
+		for (i = sfx_kwin; i <= sfx_kidle2; i++)
 			if (fasticmp(stoken+2, S_sfx[i].name))
 				break;
-		if (i > sfx_kcsel)
+		if (i > sfx_kidle2)
 			return false;
 
 		if (allocvoice == NULL)
@@ -1818,6 +1826,8 @@ else if (fasticmp(stoken, #field)) \
 			"GOOD",
 			"DNF",
 			"SELECT",
+			"IDLE",
+			"IDLE",
 		};
 
 		sfxenum_t *voicearray;
@@ -1828,7 +1838,7 @@ else if (fasticmp(stoken, #field)) \
 		// grab the flags now before messing with the pointer
 		int32_t flags = R_GetVoiceArraySoundFlags(allocvoice, voicearray);
 
-		if (i == sfx_khurt2 || i == sfx_kattk2 || i == sfx_kbost2)
+		if (i == sfx_khurt2 || i == sfx_kattk2 || i == sfx_kbost2 || i == sfx_kidle2)
 			voicearray++;
 
 		*voicearray = S_AddSoundFx(value+2, true);

@@ -38,7 +38,8 @@ enum voicevars
 	voicevars_fast,
 	voicevars_good,
 	voicevars_dnf,
-	voicevars_select
+	voicevars_select,
+	voicevars_idle
 };
 
 static const char *const voicevars_opt[] = {
@@ -57,6 +58,7 @@ static const char *const voicevars_opt[] = {
 	"good",
 	"dnf",
 	"select",
+	"idle",
 	NULL
 };
 
@@ -119,6 +121,8 @@ static int voice_get(lua_State* L)
 	case voicevars_select:
 		LUA_PushUserdata(L, &voice->select, META_VOICE_ARRAY1);
 		break;
+	case voicevars_idle:
+		LUA_PushUserdata(L, voice->idle, META_VOICE_ARRAY);
 	default:
 		return RNOFIELD;
 	}

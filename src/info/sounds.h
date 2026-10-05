@@ -950,6 +950,8 @@ _(kfast)
 _(kgood)
 _(kdnf)
 _(kcsel)
+_(kidle1)
+_(kidle2)
 
 // Relocated 2.2 sounds to fix magic numbers in v1 maps
 _(ambmac)
