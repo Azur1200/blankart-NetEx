@@ -2672,7 +2672,7 @@ void K_PlayIdleSound(player_t *player)
 
 	sfxenum_t sfx_id = src_voice->idle[pick];
 
-	if (cv_kartvoices.value && sfx_id != sfx_thok)
+	if (cv_kartvoices.value && sfx_id != sfx_None)
 	{
 		S_StartSound(player->mo, sfx_id);
 	}

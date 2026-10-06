@@ -1490,12 +1490,12 @@ static int32_t R_AllocKartVoice(skin_t *skin, const char* name)
 	voice->hitem = sfx_thok;
 	voice->power = sfx_thok;
 	
-	voice->talk = sfx_thok;
-	voice->fast = sfx_thok;
-	voice->good = sfx_thok;
-	voice->dnf = sfx_thok;
-	voice->select = sfx_thok;
-	voice->idle[0] = voice->idle[1] = sfx_thok;
+	voice->talk = sfx_None;
+	voice->fast = sfx_None;
+	voice->good = sfx_None;
+	voice->dnf = sfx_None;
+	voice->select = sfx_None;
+	voice->idle[0] = voice->idle[1] = sfx_None;
 
 	CONS_Printf("Voice '%s' allocated for skin '%s'.\n", voice->name, skin->name);
 
