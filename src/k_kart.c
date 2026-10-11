@@ -83,8 +83,18 @@ static CV_PossibleValue_t splash_cons_t[] = {{0, "Old"}, {1, "New"}, {0, NULL}};
 consvar_t cv_kartsplashefx = CVAR_INIT ("kartsplashefx", "New", CV_SAVE, splash_cons_t, NULL);
 static CV_PossibleValue_t driftsparkpulse_cons_t[] = {{0, "MIN"}, {FRACUNIT*3, "MAX"}, {0, NULL}};
 consvar_t cv_driftsparkpulse = CVAR_INIT ("driftsparkpulse", "1.4", CV_SAVE|CV_FLOAT, driftsparkpulse_cons_t, NULL);
-consvar_t cv_saltyhop = CVAR_INIT ("hardcodehop", "Off", CV_SAVE, CV_OnOff, NULL);
 consvar_t cv_karthitemdialog = CVAR_INIT ("karthitemdialog", "On", CV_SAVE, CV_OnOff, NULL);
+
+// funn-E streeetch
+static CV_PossibleValue_t stretchfactor_t[] = {{0, "MIN"}, {FRACUNIT, "MAX"}, {0, NULL}};
+consvar_t cv_gravstretch = CVAR_INIT ("gravstretch", "MIN", CV_SAVE|CV_FLOAT, stretchfactor_t, NULL);
+
+static CV_PossibleValue_t slamsound_t[] = {{0, "Off"}, {1, "On"}, {0, NULL}};
+consvar_t cv_slamsound = CVAR_INIT ("slamsound", "1", CV_SAVE, slamsound_t, NULL);
+
+consvar_t cv_saltyhop = CVAR_INIT ("hardcodehop", "Off", CV_SAVE, CV_OnOff, NULL);
+consvar_t cv_saltyhopsfx = CVAR_INIT ("hardcodehopsfx", "On", CV_SAVE, CV_OnOff, NULL);
+consvar_t cv_saltysquish = CVAR_INIT ("hardcodehopsquish", "On", CV_SAVE, CV_OnOff, NULL);
 
 
 // SOME IMPORTANT VARIABLES DEFINED IN DOOMDEF.H:
@@ -653,7 +663,13 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartsplashefx);
 	CV_RegisterVar(&cv_hidefollowers);
 	CV_RegisterVar(&cv_driftsparkpulse);
+
+	CV_RegisterVar(&cv_gravstretch);
+	CV_RegisterVar(&cv_slamsound);
+
 	CV_RegisterVar(&cv_saltyhop);
+	CV_RegisterVar(&cv_saltyhopsfx);
+	CV_RegisterVar(&cv_saltysquish);
 
 	CV_RegisterVar(&cv_naturalcamera);
 	CV_RegisterVar(&cv_lookbackinreplays);
@@ -2771,8 +2787,9 @@ dboolean K_PlayerCanPunt(const player_t *player)
 	return player->invincibilitytimer > 0 || player->smonitortimer > 0
 		|| player->growshrinktimer > 0
 	    || (player->flamestore > 0 && K_GetShieldFromPlayer(player) == KSHIELD_FLAME)
-	    || (player->bubbleblowup > 0 && K_GetShieldFromPlayer(player) == KSHIELD_BUBBLE)
-	    || K_AltShrinkArrowBulletCondition(player);
+	    || (player->bubbleblowup > 0 && K_GetShieldFromPlayer(player) == KSHIELD_BUBBLE);
+		// mini just dodges
+	    // || K_AltShrinkArrowBulletCondition(player);
 }
 
 dboolean K_ItemMobjAllowedtoWaterRun(mobj_t *item)
@@ -3989,19 +4006,28 @@ void K_DoInstashield(player_t *player)
 		return;
 
 	player->instashield = 15; // length of instashield animation
-	S_StartSound(player->mo, sfx_cdpcm9);
 
-	layera = P_SpawnMobj(player->mo->x, player->mo->y, player->mo->z, MT_INSTASHIELDA);
-	layera->old_x = player->mo->old_x;
-	layera->old_y = player->mo->old_y;
-	layera->old_z = player->mo->old_z;
-	P_SetTarget(&layera->target, player->mo);
-
-	layerb = P_SpawnMobj(player->mo->x, player->mo->y, player->mo->z, MT_INSTASHIELDB);
-	layerb->old_x = player->mo->old_x;
-	layerb->old_y = player->mo->old_y;
-	layerb->old_z = player->mo->old_z;
-	P_SetTarget(&layerb->target, player->mo);
+	if (K_AltShrinkArrowBulletCondition(player))
+	{
+		S_StartSound(player->mo, sfx_tcbdod);
+		P_SpawnGhostMobj(player->mo);
+	}
+	else
+	{
+		S_StartSound(player->mo, sfx_cdpcm9);
+		
+		layera = P_SpawnMobj(player->mo->x, player->mo->y, player->mo->z, MT_INSTASHIELDA);
+		layera->old_x = player->mo->old_x;
+		layera->old_y = player->mo->old_y;
+		layera->old_z = player->mo->old_z;
+		P_SetTarget(&layera->target, player->mo);
+		
+		layerb = P_SpawnMobj(player->mo->x, player->mo->y, player->mo->z, MT_INSTASHIELDB);
+		layerb->old_x = player->mo->old_x;
+		layerb->old_y = player->mo->old_y;
+		layerb->old_z = player->mo->old_z;
+		P_SetTarget(&layerb->target, player->mo);
+	}
 }
 
 void K_BattleAwardHit(player_t *player, player_t *victim, mobj_t *inflictor, uint8_t bumpersRemoved)
@@ -8660,6 +8686,9 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	if (player->justbumped > 0)
 		player->justbumped--;
 
+	if (player->justshoved > 0)
+		player->justshoved--;
+
 	if (player->bubblegraze > 0)
 	{
 		player->bubblegraze = ApproachOneWayUINT32(player->bubblegraze, 0, BUBBLEGRAZE_DECREMENT);
@@ -8702,7 +8731,13 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 		player->waterskip = 0;
 
 	if (player->instashield)
+	{
+		if (K_AltShrinkArrowBulletCondition(player))
+		{
+			player->mo->spritexoffset += ((player->instashield * 2) + 8) * player->mo->scale * (((player->instashield/2) & 1) ? -1 : 1);
+		}
 		player->instashield--;
+	}
 
 	if (player->eggmanexplode)
 	{
@@ -13103,6 +13138,173 @@ dboolean K_SMonitorSlotHogging(player_t *player)
 	return (K_SMonitorGradient(player->smonitortimer) >= FRACUNIT);
 }
 
+#define MAXSTRETCHDIV 17476977
+
+static void K_StretchPlayerGravity(player_t *player)
+{
+	I_Assert(player != NULL);
+	I_Assert(!P_MobjWasRemoved(player->mo));
+
+	mobj_t *pmo = player->mo;
+
+	fixed_t tempxscale = player->mo->realxscale;
+	fixed_t tempyscale =  player->mo->realyscale;
+
+	const fixed_t stretchScaleFactor = min(FixedDiv(FRACUNIT*60, cv_gravstretch.value), MAXSTRETCHDIV);
+
+	if (pmo->slamsoundtimer)
+		pmo->slamsoundtimer--;
+
+	if (!P_IsObjectOnGround(pmo))
+	{
+		fixed_t pzmom = abs(pmo->momz);
+		const fixed_t stretchDiv = FixedDiv(pzmom, stretchScaleFactor);
+
+		if (abs(pzmom/FRACUNIT) != 0)
+		{
+			if (((tempxscale-(stretchDiv))) > (tempxscale/5))
+			{
+				pmo->spritexscale = (tempxscale - stretchDiv);
+				pmo->stretchslam = pzmom;
+			}
+			else
+				pmo->spritexscale = (tempxscale/5);
+
+			pmo->spriteyscale = (tempyscale + ((stretchDiv*2)/3));
+		}
+	}
+	else if (pmo->stretchslam > 0)
+	{
+		// Funni slam sound when landing
+		if (cv_slamsound.value && (pmo->eflags & MFE_JUSTHITFLOOR) && !pmo->slamsoundtimer && (pmo->stretchslam > 4*FRACUNIT))
+		{
+			S_StartSound(pmo, sfx_s3k4c);
+			pmo->slamsoundtimer = TICRATE;
+		}
+
+		const fixed_t slamDiv = FixedDiv(pmo->stretchslam, stretchScaleFactor);
+
+		pmo->spritexscale = (tempxscale + (((slamDiv*2)/3)*2));
+		pmo->spriteyscale = (tempyscale - slamDiv);
+		pmo->stretchslam -= (4*FRACUNIT);
+	}
+	else
+		pmo->stretchslam = 0;
+}
+
+// copy pasted from above
+// but here to allow salty squish to work when gravstretch is disabled
+static void K_SaltySquish(player_t *player)
+{
+	I_Assert(player != NULL);
+	I_Assert(!P_MobjWasRemoved(player->mo));
+
+	mobj_t *pmo = player->mo;
+
+	fixed_t tempxscale =  player->mo->realxscale;
+	fixed_t tempyscale =  player->mo->realyscale;
+
+	if (pmo->stretchslam > 0)
+	{
+		const fixed_t slamDiv = FixedDiv(pmo->stretchslam, 3932160); // stretchScaleFactor = FixedDiv(FRACUNIT*60, FRACUNIT)
+
+		pmo->spritexscale = (tempxscale + (((slamDiv*2)/3)*2));
+		pmo->spriteyscale = (tempyscale - slamDiv);
+		pmo->stretchslam -= (4*FRACUNIT);
+	}
+	else
+		pmo->stretchslam = 0;
+}
+
+void K_QuiteSaltyHop(player_t *player)
+{
+	if (player->mo == NULL || P_MobjWasRemoved(player->mo))
+		return;
+
+	if (cv_saltyhop.value == 0 || player->spectator)
+	{
+		// reset before we leave
+		player->salty.jump = player->salty.ready = player->salty.tapping = false;
+		player->salty.momz = player->salty.zoffset = 0;
+		return;
+	}
+
+	const dboolean onground = P_IsObjectOnGround(player->mo);
+
+	// k_jmp is gone so just check for drift here
+	// TODO: Rework this shit. this is awful
+	if (!(player->pflags & PF_DRIFTINPUT))
+	{
+		player->salty.ready = true;
+		player->salty.tapping = false;
+	}
+	else if (player->salty.ready)
+	{
+		player->salty.ready = false;
+		player->salty.tapping = true;
+	}
+	else
+	{
+		player->salty.tapping = false;
+	}
+
+	if (player->salty.jump)
+	{
+		if (player->mo->eflags & MFE_JUSTHITFLOOR)
+			player->salty.zoffset = 0;
+		else if (onground)
+		{
+			player->salty.zoffset += player->salty.momz;
+			player->salty.momz -= (3*FRACUNIT)/2;
+		}
+		else
+		{
+			// Originally (49/50)*FRACUNIT. tf was i on
+			player->salty.zoffset *= FRACUNIT;
+			player->salty.momz = 0;
+		}
+
+		// zoffset is back to zero...
+		if (player->salty.zoffset <= 0)
+		{
+			// play the sound
+			if (!(player->mo->eflags & MFE_JUSTHITFLOOR) && onground)
+				S_StartSound(player->mo, sfx_s268);
+			player->salty.jump = false;
+			player->salty.zoffset = 0;
+			player->salty.momz = 0;
+			// shlamma damma
+			if (cv_saltysquish.value)
+				player->mo->stretchslam += 8*FRACUNIT;
+		}
+		else if (cv_saltysquish.value && player->salty.zoffset >= 0)
+		{
+			// goofy ahh hack
+			player->mo->spriteyscale += (FRACUNIT/8);
+			player->mo->spritexscale -= (FRACUNIT/8);
+		}
+		// Apply the z offset!
+		player->mo->spriteyoffset += player->salty.zoffset;
+
+		if (cv_saltyhopsfx.value)
+		{
+			// Stop any and all drift sounds when hopping.
+			if (S_SoundPlaying(player->mo, sfx_screec))
+				S_StopSoundByID(player->mo, sfx_screec);
+			if (S_SoundPlaying(player->mo, sfx_drift))
+				S_StopSoundByID(player->mo, sfx_drift);
+		}
+	}
+	else if (player->salty.tapping && onground && !P_PlayerInPain(player))
+	{
+		player->salty.jump = true;
+		player->salty.zoffset = 0;
+		player->salty.momz = 6*FRACUNIT;
+		if (cv_saltyhopsfx.value)
+			S_StartSound(player->mo, sfx_s25a);
+	}
+}
+
 //
 // K_MoveKartPlayer
 //
@@ -13374,6 +13576,12 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 	K_HandleKartTilt(player);
 
 	K_RecoveryDash(player);
+
+	// funneh Saturn sprite stuff
+	if (cv_gravstretch.value)
+		K_StretchPlayerGravity(player);
+	else if (cv_saltyhop.value && cv_saltysquish.value)
+		K_SaltySquish(player);
 
 	// Quick Turning
 	// You can't turn your kart when you're not moving.
@@ -14205,91 +14413,6 @@ dboolean K_NotFreePlay(void)
 	return false;
 }
 
-void K_QuiteSaltyHop(player_t *player)
-{
-	if (player->mo == NULL || P_MobjWasRemoved(player->mo))
-		return;
-
-	if (cv_saltyhop.value == 0 || player->spectator)
-	{
-		// reset before we leave
-		player->salty.jump = player->salty.ready = player->salty.tapping = false;
-		player->salty.momz = player->salty.zoffset = 0;
-		return;
-	}
-
-	const dboolean onground = P_IsObjectOnGround(player->mo);
-
-	// k_jmp is gone so just check for drift here
-	// TODO: Rework this shit. this is awful
-	if (!(player->pflags & PF_DRIFTINPUT))
-	{
-		player->salty.ready = true;
-		player->salty.tapping = false;
-	}
-	else if (player->salty.ready)
-	{
-		player->salty.ready = false;
-		player->salty.tapping = true;
-	}
-	else
-	{
-		player->salty.tapping = false;
-	}
-
-	if (player->salty.jump)
-	{
-		if (player->mo->eflags & MFE_JUSTHITFLOOR)
-			player->salty.zoffset = 0;
-		else if (onground)
-		{
-			player->salty.zoffset += player->salty.momz;
-			player->salty.momz -= (3*FRACUNIT)/2;
-		}
-		else
-		{
-			// Originally (49/50)*FRACUNIT. tf was i on
-			player->salty.zoffset *= FRACUNIT;
-			player->salty.momz = 0;
-		}
-
-		// zoffset is back to zero...
-		if (player->salty.zoffset <= 0)
-		{
-			// play the sound
-			if (!(player->mo->eflags & MFE_JUSTHITFLOOR) && onground)
-				S_StartSound(player->mo, sfx_s268);
-			player->salty.jump = false;
-			player->salty.zoffset = 0;
-			player->salty.momz = 0;
-			// small squish upon landing
-			//player->mo->spritexscale = FRACUNIT*14/10;
-			//player->mo->spriteyscale = FRACUNIT*6/10;
-		}
-		else if (player->salty.zoffset > 0)
-		{
-			// stretch the funny
-			//player->mo->spritexscale -= (FRACUNIT/30);
-			//player->mo->spriteyscale += (FRACUNIT/30);
-		}
-		// Apply the z offset!
-		player->mo->spriteyoffset += player->salty.zoffset;
-
-		// Stop any and all drift sounds when hopping.
-		if (S_SoundPlaying(player->mo, sfx_screec))
-			S_StopSoundByID(player->mo, sfx_screec);
-		if (S_SoundPlaying(player->mo, sfx_drift))
-			S_StopSoundByID(player->mo, sfx_drift);
-	}
-	else if (player->salty.tapping && onground && !P_PlayerInPain(player))
-	{
-		player->salty.jump = true;
-		player->salty.zoffset = 0;
-		player->salty.momz = 6*FRACUNIT;
-		S_StartSound(player->mo, sfx_s25a);
-	}
-}
-
 dboolean K_CheckWaterskipLockout(player_t *player)
 {
 	if (player->airdropflags & PAF_AIRDROP_HEAVY)
@@ -14465,22 +14588,31 @@ void K_ShoveObject(mobj_t *victim, mobj_t *source, fixed_t force)
 	vector3_t cross = {0};
 	int8_t direction = 0;
 
+	if (victim->player && victim->player->justshoved) 
+	{
+		victim->player->justshoved = min(shovetime, victim->player->justshoved + 1);
+		return;
+	}
+
 	FV3_Cross(&fwd, &side, &cross);
 	// pick using victim's left/right (negative is right of the victim here)
 	direction = -intsign(cross.z);
 	if (direction == 0) direction = 1;
 
 	P_Thrust(victim, victim->angle + (direction * ANGLE_90), force);
-	
-	if (victim->player && (!victim->player->justbumped))
+
+	if (victim->player)
 	{
-		S_StartSound(victim, sfx_vclgna);
+		S_StartSound(victim, (force <= 12 * victim->scale) ? sfx_nchmmw : sfx_nchmms);
+
 		FV3_Load(&fwd, P_ReturnThrustX(victim, victim->angle + (direction * ANGLE_90), FRACUNIT), P_ReturnThrustY(victim, victim->angle + (direction * ANGLE_90), FRACUNIT), 0);
 		// intentionally not normalized, we wanna keep magnitude too
 		FV3_Load(&side, victim->momx, victim->momy, 0);
 		FV3_Load(&cross, source->momx, source->momy, 0);
 		K_AddTiltImpulse(victim->player, victim->radius, CLAMP(abs(FixedMul(FV3_Dot(&side, &fwd), FV3_Magnitude(&cross)))/2, 8*victim->scale, 32*victim->scale)*direction);
 		K_SetPlayerBumped(victim->player, source);
+
+		victim->player->justshoved = shovetime;
 	}
 }
 //}

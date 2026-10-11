@@ -237,7 +237,7 @@ dboolean K_BananaBallhogCollide(mobj_t *t1, mobj_t *t2)
 		if (t1->type == MT_BANANA && t1->health > 1)
 			S_StartSound(t2, sfx_bsnipe);
 
-		damageitem = true;
+		damageitem = !K_AltShrinkArrowBulletCondition(t2->player);
 
 		if (t2->player->flamestore && (K_GetShieldFromPlayer(t2->player) == KSHIELD_FLAME))
 		{
@@ -1113,12 +1113,11 @@ dboolean K_FallingRockCollide(mobj_t *t1, mobj_t *t2)
 		{
 			K_SetHitThing(t1, t2);
 		}
-		else if (!t2->player->justbumped)
+		else if (!t2->player->justshoved)
 		{
 			// masakit feels like rocks
 			K_ShoveObject(t2, t1, 16*t2->scale);
 			K_SpawnBumpEffect(t2);
-			t2->player->justbumped = 6;
 		}
 	}
 
