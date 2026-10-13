@@ -17,6 +17,7 @@
 #include "doomdef.h"
 #include "d_player.h"
 #include "typedef.h"
+#include "z_zone.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,6 +32,8 @@ void Patch_FreeTags(int32_t lowtag, int32_t hightag);
 
 void Patch_GenerateFlat(patch_t *patch, pictureflags_t flags);
 
+dboolean Patch_Export(patch_t *patch, const char *name, const char *subdirectory);
+
 #ifdef HWRENDER
 void *Patch_AllocateHardwarePatch(patch_t *patch);
 void *Patch_CreateGL(patch_t *patch);
@@ -40,10 +43,10 @@ void *Patch_CreateGL(patch_t *patch);
 void Patch_Rotate(patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip);
 patch_t *Patch_GetRotated(patch_t *patch, int32_t angle, dboolean flip);
 patch_t *Patch_GetRotatedSprite(
-	spriteframe_t *sprite,
+	spriteframe_t *sprite, rotsprite_t *overriderot,
 	size_t frame, size_t spriteangle,
 	dboolean flip, dboolean adjustfeet, dboolean offsetspivot,
-	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset);
+	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset, purgetag_e purge_tag);
 
 int32_t R_GetRollAngle(angle_t rollangle);
 dboolean R_IsOverlayingSMonitorPlayer(mobj_t* mobj);

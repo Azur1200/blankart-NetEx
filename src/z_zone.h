@@ -52,6 +52,7 @@ typedef enum
 	PU_PATCH, // static entire execution time
 	PU_PATCH_LOWPRIORITY, // lower priority patch, static until level exited
 	PU_PATCH_ROTATED, // rotated patch, static until level exited or WAD added
+	PU_PATCH_WRITECOMPOSITE, // Rotated patch generated with `writecompositesprites`, freed after export
 	PU_PATCH_DATA, // patch data, lifetime depends on the patch that owns it
 	PU_SPRITE, // sprite patch, static until WAD added
 	PU_HUDGFX, // HUD patch, static until WAD added

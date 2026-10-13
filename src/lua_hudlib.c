@@ -489,7 +489,7 @@ static int libd_getSpritePatch(lua_State *L)
 		int32_t rot = R_GetRollAngle(rollangle);
 
 		if (rot) {
-			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, frame, angle, sprframe->flip & (1<<angle), true, false, &spriteinfo[i], rot, NULL, 0);
+			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, NULL, frame, angle, sprframe->flip & (1<<angle), true, false, &spriteinfo[i], rot, NULL, 0, PU_PATCH_ROTATED);
 			LUA_PushUserdata(L, rotsprite, META_PATCH);
 			lua_pushdboolean(L, false);
 			lua_pushdboolean(L, true);
@@ -613,7 +613,7 @@ static int libd_getSprite2Patch(lua_State *L)
 		int32_t rot = R_GetRollAngle(rollangle);
 
 		if (rot) {
-			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, frame, angle, sprframe->flip & (1<<angle), true, false, &skins[i]->sprinfo[j], rot, NULL, 0);
+			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, NULL, frame, angle, sprframe->flip & (1<<angle), true, false, &skins[i]->sprinfo[j], rot, NULL, 0, PU_PATCH_ROTATED);
 			LUA_PushUserdata(L, rotsprite, META_PATCH);
 			lua_pushdboolean(L, false);
 			lua_pushdboolean(L, true);

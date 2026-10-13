@@ -14,6 +14,7 @@
 
 #include "r_patch.h"
 #include "r_picformats.h"
+#include "z_zone.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,7 +30,8 @@ typedef struct
 
 #ifdef ROTSPRITE
 rotsprite_t *RotatedPatch_Create(int32_t numangles);
-void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers);
+void RotatedPatch_Free(rotsprite_t *rotsprite);
+void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers, purgetag_e purge_tag);
 
 extern fixed_t rollcosang[ROTANGLES];
 extern fixed_t rollsinang[ROTANGLES];

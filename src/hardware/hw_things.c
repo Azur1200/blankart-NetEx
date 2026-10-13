@@ -1868,7 +1868,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 			}
 		}
 
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset);
+		rotsprite = Patch_GetRotatedSprite(sprframe, NULL, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset, PU_PATCH_ROTATED);
 
 		if (rotsprite != NULL)
 		{

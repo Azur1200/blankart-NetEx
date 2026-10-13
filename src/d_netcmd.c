@@ -298,6 +298,8 @@ static void Command_ListVoicePrefs(void);
 
 static void Command_ListVehicles(void);
 
+static void Command_BakePlayerSprites(void);
+
 #ifdef _DEBUG
 static void Command_Togglemodified_f(void);
 static void Command_Archivetest_f(void);
@@ -1837,6 +1839,7 @@ void D_RegisterClientCommands(void)
 	COM_AddCommand("listvoices", Command_ListVoices);
 	COM_AddCommand("listvoiceprefs", Command_ListVoicePrefs);
 	COM_AddCommand("listvehicles", Command_ListVehicles);
+	COM_AddCommand("bakeplayersprites", Command_BakePlayerSprites);
 
 	CV_RegisterVar(&cv_connectawaittime);
 	CV_RegisterVar(&cv_serverinfoscreen);
@@ -9955,6 +9958,262 @@ static void Command_ListVehicles(void)
 	{
 		CONS_Printf("There are no more pages.\n");
 	}
+}
+
+static playersprite_t spr2list[] = {
+	SPR2_STIN,
+	SPR2_STIL,
+	SPR2_STIR,
+	SPR2_STGL,
+	SPR2_STGR,
+	SPR2_STLL,
+	SPR2_STLR,
+
+	SPR2_SLWN,
+	SPR2_SLWL,
+	SPR2_SLWR,
+	SPR2_SLGL,
+	SPR2_SLGR,
+	SPR2_SLLL,
+	SPR2_SLLR,
+
+	SPR2_FSTN,
+	SPR2_FSTL,
+	SPR2_FSTR,
+	SPR2_FSGL,
+	SPR2_FSGR,
+	SPR2_FSLL,
+	SPR2_FSLR,
+
+	SPR2_DRLN,
+	SPR2_DRLO,
+	SPR2_DRLI,
+
+	SPR2_DRRN,
+	SPR2_DRRO,
+	SPR2_DRRI,
+
+	SPR2_SPIN,
+	SPR2_DEAD,
+	SPR2__DNF
+};
+
+static uint32_t spr2frames[] = {
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	4,
+
+	2,
+	2,
+	4,
+
+	1,
+	1,
+	1
+};
+
+#define NUMSPR2STOBAKE (30)
+
+static void HandlePlayerSpriteBake(uint8_t localplayer)
+{
+	if (!(gamestate == GS_LEVEL || gamestate == GS_INTERMISSION || gamestate == GS_VOTING))
+	{
+		CONS_Printf(M_GetText("You must be in a level to use this.\n"));
+		return;
+	}
+
+	if (localplayer != 0 && !g_localplayers[localplayer])
+	{
+		CONS_Printf(M_GetText("There is no player to bake sprites for.\n"));
+		return;
+	}
+
+	const uint8_t pid = g_localplayers[localplayer];
+
+	if (P_MobjWasRemoved(players[pid].mo))
+	{
+		CONS_Printf(M_GetText("This player has no active object.\n"));
+		return;
+	}
+
+	if ((!players[pid].mo->skin) || (players[pid].mo->sprite != SPR_PLAY))
+	{
+		// Not a player sprite, so we can't composite 🥲
+		CONS_Printf(M_GetText("This player isn't using a player skin currently.\n"));
+		return;
+	}
+
+	if ((((skin_t *)players[pid].mo->skin)->flags & SF_COMPOSITE) != SF_COMPOSITE)
+	{
+		CONS_Printf(M_GetText("This player's skin can't composite.\n"));
+		return;
+	}
+
+	if ((!players[pid].mo->vehicle))
+	{
+		CONS_Printf(M_GetText("This player doesn't have a vehicle.\n"));
+		return;
+	}
+
+	playersprite_t realsprite = players[pid].mo->sprite2;
+	uint32_t realframe = players[pid].mo->frame;
+
+	uint32_t curframe = 0;
+	size_t idx = 0;
+	size_t i = 0;
+	uint8_t num_rots = 8;
+
+	spritedef_t *sprdef = NULL;
+	spriteframe_t *sprframe = NULL;
+	spriteframe_t *vehicle = NULL;
+
+	uint8_t dupeframe = 0;
+	uint8_t duperot = 0;
+
+	while (idx < NUMSPR2STOBAKE)
+	{
+		players[pid].mo->sprite2 = spr2list[idx];
+		sprdef = &((skin_t *)players[pid].mo->skin)->sprites[players[pid].mo->sprite2];
+
+		while (curframe < spr2frames[idx])
+		{
+			if ((curframe & FF_FRAMEMASK) >= sprdef->numframes)
+			{
+				// No (more) frames for us to render, so let's give up
+				break;
+			}
+
+			dupeframe = 0;
+			duperot = 0;
+
+			players[pid].mo->frame = (curframe & FF_FRAMEMASK);
+			sprframe = &sprdef->spriteframes[(curframe & FF_FRAMEMASK)];
+			vehicle = &players[pid].mo->vehicle->sprites[P_GetVehicleSprite2FromPlayer(players[pid].mo->vehicle, players[pid].mo->sprite2)].spriteframes[(curframe & FF_FRAMEMASK)];
+
+			if (sprframe->rotate == SRF_SINGLE)
+			{
+				// use single rotation for all views
+				R_BakeAndExportRotatedSprite(players[pid].mo, 0, SRF_SINGLE, 0);
+			}
+			else
+			{
+				if ((sprframe->rotate & (SRF_RIGHT|SRF_LEFT)))
+				{
+					if (sprframe->rotate & SRF_RIGHT) // See from right
+					{
+						if (spritecachedinfo[sprframe->lumpid[6]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[6]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[6]].dupe & 0xff);
+
+							if ((ROT_R != duperot) || ((curframe & FF_FRAMEMASK) != dupeframe))
+							{
+								R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_RIGHT, spritecachedinfo[sprframe->lumpid[6]].dupe); // F7 slot
+							}
+						}
+						else
+						{
+							R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_RIGHT, spritecachedinfo[sprframe->lumpid[6]].dupe); // F7 slot
+						}
+					}
+					else if (sprframe->rotate & SRF_LEFT) // See from left
+					{
+						if (spritecachedinfo[sprframe->lumpid[2]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[2]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[2]].dupe & 0xff);
+
+							if ((ROT_L != duperot) || ((curframe & FF_FRAMEMASK) != dupeframe))
+							{
+								R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_LEFT, spritecachedinfo[sprframe->lumpid[2]].dupe); // F3 slot
+							}
+						}
+						else
+						{
+							R_BakeAndExportRotatedSprite(players[pid].mo, 2, SRF_LEFT, spritecachedinfo[sprframe->lumpid[2]].dupe); // F3 slot
+						}
+					}
+				}
+				else
+				{
+					if (sprframe->rotate & SRF_3DGE) // 16-angle mode
+					{
+						if ((vehicle != NULL) && !(vehicle->rotate & SRF_3DGE))
+						{
+							// Default to 8 angles
+							num_rots = 8;
+						}
+						else
+						{
+							num_rots = 16;
+						}
+					}
+					else // Normal behaviour
+						num_rots = 8;
+
+					for (i = 0; i < num_rots; i++)
+					{
+						dupeframe = 0;
+						dupeframe = 0;
+
+						if (spritecachedinfo[sprframe->lumpid[i]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[i]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[i]].dupe & 0xff);
+
+							if (((i+1) == duperot) && ((curframe & FF_FRAMEMASK) == dupeframe))
+							{
+								// Ignore duplicates
+								continue;
+							}
+						}
+
+						R_BakeAndExportRotatedSprite(players[pid].mo, i, sprframe->rotate, spritecachedinfo[sprframe->lumpid[i]].dupe);
+					}
+				}
+			}
+
+			curframe++;
+		}
+		idx++;
+		curframe = 0;
+	}
+
+	players[pid].mo->sprite2 = realsprite;
+	players[pid].mo->frame = realframe;
+
+	CONS_Alert(CONS_NOTICE, M_GetText("Successfully exported sprites for skin \x22%s\x22 in vehicle \x22%s\x22.\n"), ((skin_t *)players[pid].mo->skin)->name, players[pid].mo->vehicle->name);
+}
+
+#undef NUMSPR2STOBAKE
+
+static void Command_BakePlayerSprites(void)
+{
+	HandlePlayerSpriteBake(0);
 }
 
 /** Sends a color change for the console player, unless that player is moving.

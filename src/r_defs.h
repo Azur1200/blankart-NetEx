@@ -929,6 +929,9 @@ struct patch_t
 	int32_t *columnofs; // Column offsets. This is relative to patch->columns
 	uint8_t *columns; // Software column data
 
+	size_t colsize; // Needed for exporting; the size of the columns array
+	size_t coloffs_size; // Needed for exporting; the size of the column *offsets* array
+
 	void *hardware; // OpenGL patch, allocated whenever necessary
 	void *flats[4]; // The patch as flats
 
@@ -951,6 +954,9 @@ struct softwarepatch_t
 	int32_t columnofs[];     // only [width] used
 	// the [0] is &columnofs[width]
 } ATTRPACK;
+
+// The header is the data before the column array
+#define SOFTWAREPATCH_HEADER_SIZE (sizeof(int16_t) * 4)
 
 // a pic is an unmasked block of pixels, stored in horizontal way
 struct pic_t

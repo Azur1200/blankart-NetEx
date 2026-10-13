@@ -323,6 +323,7 @@ void R_AddKartItemSprites(kartitem_t *item, dboolean alt)
 		// BP: we cannot use special tric in hardware mode because feet in ground caused by z-buffer
 		spritecachedinfo[numspritelumps].topoffset += FEETADJUST;
 
+		// Just in case: let's not assign dupe data to these...
 		R_InstallSpriteLump(WADFILENUM(lumpnum), LUMPNUM(lumpnum), numspritelumps, i, ROT_L, 0);
 		R_InstallSpriteLump(WADFILENUM(lumpnum), LUMPNUM(lumpnum), numspritelumps, i, ROT_R, 1);
 		R_IncrementSpriteLumps();
@@ -360,7 +361,13 @@ static void R_CopySprite(spritedef_t *dst, const spritedef_t *src)
 		spritecachedinfo[numspritelumps].topoffset = spritecachedinfo[frame->lumpid[i]].topoffset;
 		spritecachedinfo[numspritelumps].height = spritecachedinfo[frame->lumpid[i]].height;
 
+		if (spritecachedinfo[frame->lumpid[i]].dupe)
+		{
+			spritecachedinfo[numspritelumps].dupe = ((spritecachedinfo[frame->lumpid[i]].dupe & 0xff)|(dst->numframes << 8));
+		}
+
 		lumpnum_t lumpnum = frame->lumppat[i];
+
 		R_InstallSpriteLump(WADFILENUM(lumpnum), LUMPNUM(lumpnum), numspritelumps, 0, i+1, frame->flip & (1<<i));
 		R_IncrementSpriteLumps();
 	}
@@ -660,6 +667,22 @@ dboolean R_AddSingleSpriteDef(const char *sprname, spritedef_t *spritedef, uint1
 
 			//----------------------------------------------------
 
+			// This sucks, but the game bitches about "missing rotations" if I DON'T do this, so...
+			uint16_t dupe_data = 0;
+
+			if (lumpinfo[l].name[6])
+			{
+				const uint8_t checkframe = R_Char2Frame(lumpinfo[l].name[6], compat);
+				const uint8_t checkrotation = R_Char2Rotation(lumpinfo[l].name[7]);
+
+				if ((checkframe < 64) && (checkrotation != 255))
+				{
+					// Valid duplicate
+					dupe_data = (((uint16_t)(checkframe) << 8)|((uint16_t)(checkrotation)));
+					spritecachedinfo[numspritelumps].dupe = dupe_data;
+				}
+			}
+
 			R_InstallSpriteLump(wadnum, l, numspritelumps, frame, rotation, 0);
 
 			if (lumpinfo[l].name[6])
@@ -672,6 +695,9 @@ dboolean R_AddSingleSpriteDef(const char *sprname, spritedef_t *spritedef, uint1
 					CONS_Alert(CONS_WARNING, M_GetText("Bad sprite name: %s\n"), W_CheckNameForNumPwad(wadnum,l));
 					continue;
 				}
+
+				dupe_data = (((uint16_t)(R_Char2Frame(lumpinfo[l].name[4], compat)) << 8)|((uint16_t)(R_Char2Rotation(lumpinfo[l].name[5]))));
+
 				R_InstallSpriteLump(wadnum, l, numspritelumps, frame, rotation, 1);
 			}
 
@@ -2597,7 +2623,7 @@ static void R_ProjectSprite(mobj_t *thing)
 			rollangle = R_GetRollAngle(spriterotangle);
 		}
 
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset);
+		rotsprite = Patch_GetRotatedSprite(sprframe, NULL, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset, PU_PATCH_ROTATED);
 
 		if (rotsprite != NULL)
 		{
@@ -3434,6 +3460,282 @@ static void R_ProjectSprite(mobj_t *thing)
 	// Debug
 	++objectsdrawn;
 }
+
+#ifdef ROTSPRITE
+//
+// R_BakeAndExportRotatedSprite
+// Used to bake rotated/composited patches for exporting
+//
+void R_BakeAndExportRotatedSprite(mobj_t *thing, size_t rot, spriterotateflags_t rotateflags, uint16_t hasdupe)
+{
+	spritedef_t *sprdef;
+	spriteframe_t *sprframe;
+	spriteinfo_t *sprinfo;
+	size_t lump;
+
+	size_t frame;
+	uint16_t flip;
+	dboolean mirrored = thing->mirrored;
+
+	patch_t *patch;
+
+	// rotsprite
+	fixed_t spr_width, spr_height;
+	fixed_t spr_offset, spr_topoffset;
+
+	patch_t *rotsprite = NULL;
+	int32_t rollangle = 0;
+	angle_t spriterotangle = 0;
+
+	spriteframe_t *vehicle = nullptr;
+	int32_t vehicleoffset = 0;
+    char *spritename = NULL;
+
+	char fullspritename[32] = {0};
+
+	// uncapped/interpolation
+	interpmobjstate_t interp = {0};
+
+	// decide which patch to use for sprite relative to player
+#ifdef RANGECHECK
+	if ((size_t)(thing->sprite) >= numsprites)
+		I_Error("R_BakeAndExportRotatedSprite: invalid sprite number %d ", thing->sprite);
+#endif
+
+	frame = thing->frame&FF_FRAMEMASK;
+
+	//Fab : 02-08-98: 'skin' override spritedef currently used for skin
+	if (thing->skin && thing->sprite == SPR_PLAY)
+	{
+		sprdef = &((skin_t *)thing->skin)->sprites[thing->sprite2];
+		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
+        spritename = spr2names[thing->sprite2];
+		if (frame >= sprdef->numframes) {
+			CONS_Alert(CONS_ERROR, M_GetText("R_BakeAndExportRotatedSprite: invalid skins[\"%s\"].sprites[SPR2_%s] frame %s\n"), ((skin_t *)thing->skin)->name, spr2names[thing->sprite2], sizeu5(frame));
+			thing->sprite = states[S_UNKNOWN].sprite;
+			thing->frame = states[S_UNKNOWN].frame;
+			sprdef = &sprites[thing->sprite];
+			sprinfo = &spriteinfo[thing->sprite];
+			frame = thing->frame&FF_FRAMEMASK;
+		}
+		else if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
+		{
+			// vehicle = &thing->vehicle->sprites[thing->sprite2].spriteframes[frame];
+			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[frame];
+			vehicleoffset = thing->vehicle->heightoffset;
+		}
+	}
+	else if (thing->sprite == SPR_ITEM)
+	{
+		int32_t item = thing->threshold > 0 && thing->threshold < numkartitems ? thing->threshold : 0;
+		dboolean alt = item > 0 && K_IsKartItemAlternate((kartitemtype_e)item);
+
+		sprdef = alt ? &kartitems[item].altspritedef : &kartitems[item].spritedef;
+		sprinfo = &spriteinfo[SPR_ITEM];
+
+		if (frame >= sprdef->numframes) {
+			CONS_Alert(CONS_ERROR, M_GetText("R_BakeAndExportRotatedSprite: invalid kartitem sprite frame %zu\n"), frame);
+			thing->sprite = states[S_UNKNOWN].sprite;
+			thing->frame = states[S_UNKNOWN].frame;
+			sprdef = &sprites[thing->sprite];
+			sprinfo = &spriteinfo[thing->sprite];
+			frame = thing->frame&FF_FRAMEMASK;
+		}
+	}
+	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
+	{
+		if (!thing->vehicle)
+		{
+			// this is super ugly and bad c'est d'la marde estie
+			switch (frame)
+			{
+				case SPRV_VDED:
+					sprdef = &sprites[SPR_KART];
+					sprinfo = &spriteinfo[SPR_KART];
+					frame = 1;
+					break;
+				case SPRV_VTYR:
+					sprdef = &sprites[SPR_TIRE];
+					sprinfo = &spriteinfo[SPR_TIRE];
+					frame = 1;
+					break;
+				default:
+					sprdef = &sprites[SPR_KART];
+					sprinfo = &spriteinfo[SPR_KART];
+					frame = 0;
+					break;
+			}
+
+			if (frame >= sprdef->numframes)
+			{
+				CONS_Alert(CONS_ERROR, M_GetText("R_BakeAndExportRotatedSprite: invalid sprite frame %s/%s for SPR_KART\n"),
+					sizeu1(frame), sizeu2(sprdef->numframes));
+				if (thing->sprite == thing->state->sprite && thing->frame == thing->state->frame)
+				{
+					thing->state->sprite = states[S_UNKNOWN].sprite;
+					thing->state->frame = states[S_UNKNOWN].frame;
+				}
+				thing->sprite = states[S_UNKNOWN].sprite;
+				thing->frame = states[S_UNKNOWN].frame;
+				sprdef = &sprites[thing->sprite];
+				sprinfo = &spriteinfo[thing->sprite];
+				frame = thing->frame&FF_FRAMEMASK;
+			}
+		}
+		else
+		{
+			sprdef = &thing->vehicle->sprites[thing->sprite2];
+			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
+			if (frame >= sprdef->numframes) {
+				CONS_Alert(CONS_ERROR, M_GetText("R_BakeAndExportRotatedSprite: invalid vehicle->sprites[SPRV_%s] frame %s\n"), sprVnames[thing->sprite2], sizeu5(frame));
+				thing->sprite = states[S_UNKNOWN].sprite;
+				thing->frame = states[S_UNKNOWN].frame;
+				sprdef = &sprites[thing->sprite];
+				sprinfo = &spriteinfo[thing->sprite];
+				frame = thing->frame&FF_FRAMEMASK;
+			}
+		}
+	}
+	else
+	{
+		sprdef = &sprites[thing->sprite];
+		sprinfo = &spriteinfo[thing->sprite];
+        spritename = sprnames[thing->sprite];
+
+		if (frame >= sprdef->numframes)
+		{
+			CONS_Alert(CONS_ERROR, M_GetText("R_BakeAndExportRotatedSprite: invalid sprite frame %s/%s for %s\n"),
+				sizeu1(frame), sizeu2(sprdef->numframes), sprnames[thing->sprite]);
+			if (thing->sprite == thing->state->sprite && thing->frame == thing->state->frame)
+			{
+				thing->state->sprite = states[S_UNKNOWN].sprite;
+				thing->state->frame = states[S_UNKNOWN].frame;
+			}
+			thing->sprite = states[S_UNKNOWN].sprite;
+			thing->frame = states[S_UNKNOWN].frame;
+			sprdef = &sprites[thing->sprite];
+			sprinfo = &spriteinfo[thing->sprite];
+			frame = thing->frame&FF_FRAMEMASK;
+		}
+	}
+
+	uint8_t fancy = 1;
+
+	if (rotateflags & SRF_SINGLE)
+	{
+		// "0" rotation
+		fancy = 0;
+	}
+
+	strncpy(fullspritename, spritename, strlen(spritename));
+	strcat(fullspritename, va("%c", R_Frame2Char(thing->frame, false)));
+
+	if (rotateflags & SRF_LEFT)
+	{
+		strcat(fullspritename, "L");
+	}
+	else if (rotateflags & SRF_RIGHT)
+	{
+		strcat(fullspritename, "R");
+	}
+	else
+	{
+		strcat(fullspritename, va("%c", R_Rotation2Char(rot + fancy)));
+	}
+
+	if (hasdupe)
+	{
+		// We have a duplicate, so append the extra frame and rotation
+		strcat(fullspritename, va("%c", R_Frame2Char((uint8_t)(hasdupe >> 8), false)));
+
+		if (rotateflags & SRF_LEFT)
+		{
+			strcat(fullspritename, "R");
+		}
+		else if (rotateflags & SRF_RIGHT)
+		{
+			strcat(fullspritename, "L");
+		}
+		else
+		{
+			strcat(fullspritename, va("%c", R_Rotation2Char((uint8_t)(hasdupe & 0xff))));
+		}
+	}
+
+	sprframe = &sprdef->spriteframes[frame];
+
+#ifdef PARANOIA
+	if (!sprframe)
+		I_Error("R_BakeAndExportRotatedSprite: sprframes NULL for sprite %d\n", thing->sprite);
+#endif
+
+	I_Assert(lump < max_spritelumps);
+
+	spr_width = spritecachedinfo[lump].width;
+	spr_height = spritecachedinfo[lump].height;
+	spr_offset = spritecachedinfo[lump].offset;
+	spr_topoffset = spritecachedinfo[lump].topoffset;
+
+	//Fab: lumppat is the lump number of the patch to use, this is different
+	//     than lumpid for sprites-in-pwad : the graphics are patched
+	patch = static_cast<patch_t*>(W_CachePatchNum(sprframe->lumppat[rot], PU_SPRITE));
+
+	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, false);
+
+	// Affines are capable of rotation, so double-rotating would both be redundant and mess up
+	// affine visual effects. However, vehicles *are* processed via the rotsprite system,
+	// so we let them pass through regardless of if the object is affine-rendered or not.
+	if (thing->vehicle && vehicle)
+	{
+		if (sprframe->hasdepthmask & 1<<rot && vehicle->hasdepthmask & 1<<rot)
+		{
+			// If we're players, we're technically "not using rotation angles"
+			// Instead, the "rollangle" is actually our current vehicle.
+			rollangle = thing->vehicle->vehiclenum;
+		}
+		else if (thing->skin && thing->sprite == SPR_PLAY)
+		{
+			rollangle = 0;
+		}
+	}
+	else if (thing->skin && thing->sprite == SPR_PLAY)
+	{
+		// Force the rotation to be 0 no matter what; playersprites can't have rotsprites!
+		rollangle = 0;
+	}
+	else
+	{
+		rollangle = R_GetRollAngle(spriterotangle);
+	}
+
+	rotsprite_t *temp_rot = NULL;
+
+	temp_rot = RotatedPatch_Create(ROTANGLES);
+
+	rotsprite = Patch_GetRotatedSprite(sprframe, temp_rot, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset, PU_PATCH_WRITECOMPOSITE);
+
+	if (rotsprite)
+	{
+		if (thing->skin && thing->sprite == SPR_PLAY)
+		{
+			if (thing->vehicle)
+			{
+				Patch_Export(rotsprite, fullspritename, va("skins" PATHSEP "%s" PATHSEP "%s" PATHSEP "%s", ((skin_t *)thing->skin)->name, thing->vehicle->name, spritename));
+			}
+			else
+			{
+				Patch_Export(rotsprite, fullspritename, va("skins" PATHSEP "%s" PATHSEP "novehicle" PATHSEP "%s", ((skin_t *)thing->skin)->name, spritename));
+			}
+		}
+		else
+		{
+			Patch_Export(rotsprite, fullspritename, NULL);
+		}
+	}
+
+	RotatedPatch_Free(temp_rot);
+}
+#endif
 
 static void R_ProjectPrecipitationSprite(precipmobj_t *thing)
 {

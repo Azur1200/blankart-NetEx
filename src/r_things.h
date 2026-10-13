@@ -41,6 +41,10 @@ dboolean R_AddSingleSpriteDef(const char *sprname, spritedef_t *spritedef, uint1
 //     (only sprites from namelist are added or replaced)
 void R_AddSpriteDefs(uint16_t wadnum);
 
+#ifdef ROTSPRITE
+void R_BakeAndExportRotatedSprite(mobj_t *thing, size_t rot, spriterotateflags_t rotateflags, uint16_t hasdupe);
+#endif
+
 // ---------------------
 // MASKED COLUMN DRAWING
 // ---------------------

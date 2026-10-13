@@ -292,17 +292,17 @@ patch_t *Patch_GetRotated(patch_t *patch, int32_t angle, dboolean flip)
 			ypivot = patch->topoffset;
 		}
 		
-		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip, NULL);
+		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip, NULL, PU_PATCH_ROTATED);
 	}
 
 	return rotsprite->patches[angle];
 }
 
 patch_t *Patch_GetRotatedSprite(
-	spriteframe_t *sprite,
+	spriteframe_t *sprite, rotsprite_t *overriderot,
 	size_t frame, size_t spriteangle,
 	dboolean flip, dboolean adjustfeet, dboolean offsetspivot,
-	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset)
+	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset, purgetag_e purge_tag)
 {
 	rotsprite_t *rotsprite;
 	spriteinfo_t *sprinfo = (spriteinfo_t *)info;
@@ -312,7 +312,10 @@ patch_t *Patch_GetRotatedSprite(
 	if (rotationangle < (vehicle ? 0 : 1) || rotationangle >= ROTANGLES)
 		return NULL;
 
-	rotsprite = sprite->rotated[type][spriteangle];
+	if (overriderot == NULL)
+		rotsprite = sprite->rotated[type][spriteangle];
+	else
+		rotsprite = overriderot;
 
 	if (rotsprite == NULL)
 	{
@@ -389,16 +392,16 @@ patch_t *Patch_GetRotatedSprite(
 					depth.vibrate = frame & 1 ? (frame & 2 ? 7 : 6) : 0;
 					break;
 				}
-				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, &depth);
+				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, &depth, purge_tag);
 			}
 			else
 			{
-				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL);
+				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL, purge_tag);
 			}
 		}
 		else
 		{
-			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL);
+			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL, purge_tag);
 		}
 
 		//BP: we cannot use special tric in hardware mode because feet in ground caused by z-buffer
@@ -419,7 +422,7 @@ void Patch_Rotate(patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot,
 {
 	if (patch->rotated == NULL)
 		patch->rotated = RotatedPatch_Create(ROTANGLES);
-	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip, NULL);
+	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip, NULL, PU_PATCH_ROTATED);
 }
 
 rotsprite_t *RotatedPatch_Create(int32_t numangles)
@@ -428,6 +431,29 @@ rotsprite_t *RotatedPatch_Create(int32_t numangles)
 	rotsprite->angles = numangles;
 	rotsprite->patches = Z_Calloc(rotsprite->angles * 2 * sizeof(void *), PU_STATIC, NULL);
 	return rotsprite;
+}
+
+void RotatedPatch_Free(rotsprite_t *rotsprite)
+{
+	if (rotsprite == NULL)
+	{
+		// This doesn't even exist!
+		return;
+	}
+
+	if (rotsprite->patches != NULL)
+	{
+		size_t i = 0;
+		for (i = 0; i < (rotsprite->angles * 2); i++)
+		{
+			if (rotsprite->patches[i])
+				Patch_Free((patch_t *)(rotsprite->patches[i]));
+		}
+		Z_Free(rotsprite->patches);
+		rotsprite->patches = NULL;
+	}
+
+	Z_Free(rotsprite);
 }
 
 static void RotatedPatch_CalculateDimensions(
@@ -477,7 +503,7 @@ static void RotatedPatch_AllocImgBuf(uint16_t **buf, size_t size, size_t *capaci
 	//CONS_Printf("RotatedPatch_AllocBuf: Allocated %.2f KB\n", *capacity / 1024.0);
 }
 
-void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers)
+void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers, purgetag_e purge_tag)
 {
 	patch_t *rotated;
 	static uint16_t *rawdst = NULL, *rawconv = NULL;
@@ -757,7 +783,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	// make patch
 	rotated = (patch_t *)Picture_Convert(PICFMT_FLAT16, rawout, PICFMT_PATCH, 0, NULL, width, height, 0, 0, 0);
 
-	Z_ChangeTag(rotated, PU_PATCH_ROTATED);
+	Z_ChangeTag(rotated, purge_tag);
 	Z_SetUser(rotated, (void **)(&rotsprite->patches[idx]));
 
 	if (layers != NULL)
