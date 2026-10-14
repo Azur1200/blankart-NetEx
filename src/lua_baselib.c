@@ -2465,7 +2465,7 @@ static int lib_pProcessPogoSpring(lua_State *L)
 {
 	player_t *player = *((player_t **)luaL_checkudata(L, 1, META_PLAYER));
 	dboolean isTouching = luaL_checkdboolean(L, 2);
-	specialspringpaneltype_t paneltype = (specialspringpaneltype_t)luaL_checkinteger(L, 3);
+	specialspringpaneltype_t paneltype = luaL_checkinteger(L, 3);
 
 	if (!player)
 		return LUA_ErrInvalid(L, "player_t");
@@ -4843,11 +4843,16 @@ static int lib_kDoBoost(lua_State *L)
 	fixed_t handleboost = luaL_checkfixed(L, 4);
 	dboolean stacking = lua_optdboolean(L, 5);
 	dboolean visible = lua_isnoneornil(L, 6) ? true : luaL_checkdboolean(L, 6);
+	dboolean allowsliptide = lua_isnoneornil(L, 7) ? false : luaL_checkdboolean(L, 7);
 
 	//HUDSAFE
 	if (!player)
 		return LUA_ErrInvalid(L, "player_t");
 	K_DoBoost(player, speedboost, accelboost, handleboost, stacking, visible);
+
+	if (allowsliptide)
+		player->cansliptide = true;
+
 	return 0;
 }
 
@@ -5143,11 +5148,12 @@ static int lib_kGetScoreForRankTier(lua_State *L)
 
 	//HUDSAFE
 
-	if (rank_tier < RTIER_E || rank_tier >= NUMRANKTIERS)
+	if (/*rank_tier < RTIER_E || */rank_tier >= NUMRANKTIERS)
 		return luaL_error(L, "ranktier index %d out of range (%d - %d)", rank_tier, RTIER_E, NUMRANKTIERS-1);
 
 	// Likely impossible after that safety check, but better safe than sorry...
-	rank_tier = (ranktier_e)(CLAMP(rank_tier, RTIER_E, NUMRANKTIERS - 1));
+	//rank_tier = (ranktier_e)(CLAMP(rank_tier, RTIER_E, NUMRANKTIERS - 1));
+	rank_tier = (ranktier_e)(min(rank_tier, NUMRANKTIERS - 1));
 
 	lua_pushinteger(L, K_GetScoreForRankTier(rank_tier));
 	return 1;

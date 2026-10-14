@@ -499,7 +499,8 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(ranktier) \
 	X(ranklog) \
 	X(rankscorefactor) \
-	X(playerid)
+	X(playerid) \
+	X(cansliptide)
 
 enum player_e
 {
@@ -1354,6 +1355,9 @@ static int player_get(lua_State *L)
 		// Doesn't actually exist in hardcode, but this is very useful and relevant
 		// to prototyping nonetheless
 		lua_pushinteger(L, (uint32_t)(plr - players));
+		break;
+	case player_cansliptide:
+		lua_pushdboolean(L, plr->cansliptide);
 		break;
 #ifdef HWRENDER
 	case player_fovadd:
@@ -2224,11 +2228,12 @@ static int player_set(lua_State *L)
 	case player_ranktier:
 	{
 		const ranktier_e luatier = lua_tointeger(L, 3);
-		if (luatier < RTIER_E || luatier >= NUMRANKTIERS)
+		if (/*luatier < RTIER_E || */luatier >= NUMRANKTIERS)
 			return luaL_error(L, "ranktier index %d out of range (%d - %d)", luatier, RTIER_E, NUMRANKTIERS-1);
 
 		// Likely impossible after that safety check, but better safe than sorry...
-		plr->ranktier = (ranktier_e)(CLAMP(luatier, RTIER_E, NUMRANKTIERS - 1));
+		//plr->ranktier = (ranktier_e)(CLAMP(luatier, RTIER_E, NUMRANKTIERS - 1));
+		plr->ranktier = (ranktier_e)(min(luatier, NUMRANKTIERS - 1));
 		break;
 	}
 	case player_ranklog:
@@ -2239,6 +2244,10 @@ static int player_set(lua_State *L)
 		break;
 	case player_playerid:
 		return NOSET;
+		break;
+	case player_cansliptide:
+		plr->cansliptide = lua_todboolean(L, 3);
+		break;
 #ifdef HWRENDER
 	case player_fovadd:
 		plr->fovadd = luaL_checkfixed(L, 3);

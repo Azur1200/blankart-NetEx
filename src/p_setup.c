@@ -209,8 +209,9 @@ int32_t *blockmaplump = NULL; // Big blockmap
 // origin of block map
 fixed_t bmaporgx = 0, bmaporgy = 0;
 // for thing chains
-mobj_t **blocklinks = NULL;
-precipmobj_t **precipblocklinks = NULL;
+blocknode_t **blocklinks = NULL;
+blocknode_t **precipblocklinks = NULL;
+
 
 // REJECT
 // For fast sight rejection.
@@ -8389,7 +8390,7 @@ lumpnum_t lastloadedmaplumpnum = LUMPERROR; // for comparative savegame
 static void P_InitLevelSettings(dboolean reloadinggamestate)
 {
 	int32_t i;
-	uint8_t p = 0;
+	//uint8_t p = 0;
 
 	leveltime = 0;
 	modulothing = 0;
@@ -8537,8 +8538,8 @@ static void P_InitLevelSettings(dboolean reloadinggamestate)
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
-		if (playeringame[i] && !players[i].spectator)
-			p++;
+		//if (playeringame[i] && !players[i].spectator)
+			//p++;
 
 		if (grandprixinfo.gp == false && bossinfo.boss == false)
 			players[i].lives = 3;
@@ -9066,8 +9067,11 @@ void P_FreeLevelState(void)
 		numsectors = 0;
 	}
 
+	P_ClearBlockNodes();
+
 	// Clear pointers that would be left dangling by the purge
-	R_FlushTranslationColormapCache();
+	// Pointers are now PU_STATIC so they won't be freed :)
+	//R_FlushTranslationColormapCache();
 
 #ifdef HWRENDER
 	// Free GPU textures before freeing patches.
@@ -9389,7 +9393,7 @@ dboolean P_LoadLevel(dboolean fromnetsave, dboolean reloadinggamestate)
 	// The waypoint data that's in PU_LEVEL needs to be reset back to 0/NULL now since PU_LEVEL was cleared
 	K_ClearWaypoints();
 
-	dboolean needsautopar = false;
+	//dboolean needsautopar = false;
 	autopartime = 0;
 
 	// Load the ccheckpoints and waypoints please!
@@ -9404,7 +9408,7 @@ dboolean P_LoadLevel(dboolean fromnetsave, dboolean reloadinggamestate)
 		}
 		else
 		{
-			needsautopar = true;
+			;//needsautopar = true;
 		}
 	}
 

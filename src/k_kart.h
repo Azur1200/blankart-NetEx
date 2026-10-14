@@ -214,6 +214,8 @@ extern vector3_t clusterpoint, clusterdtf;
 #define SMNTRFASTESTSPEED CV_Get(&cv_kartstacking_smonitor_fastestspeed)
 #define SMNTRACCELBOOST CV_Get(&cv_kartstacking_smonitor_accelboost)
 #define SMNTRHANDLEBOOST CV_Get(&cv_kartstacking_smonitor_handleboost)
+#define SMNTRGRIPBOOSTMIN CV_Get(&cv_kartstacking_smonitor_gripboost_min)
+#define SMNTRGRIPBOOSTMAX CV_Get(&cv_kartstacking_smonitor_gripboost_max)
 #define SMNTRSTACKABLE CV_Get(&cv_kartstacking_smonitor_stackable)
 
 #define GROWSPEEDBOOST CV_Get(&cv_kartstacking_grow_speedboost)
@@ -367,6 +369,7 @@ void K_FlipPlayer(player_t *player, mobj_t *inflictor, mobj_t *source);
 void K_TumblePlayer(player_t *player, mobj_t *inflictor, mobj_t *source);
 int32_t K_ExplodePlayer(player_t *player, mobj_t *inflictor, mobj_t *source);
 dboolean K_IsPlayerDamaged(const player_t *player);
+dboolean K_DamagePreventSidemove(const player_t *player);
 void K_ResetCrashOffsetData(player_t *player);
 void K_ResetCrashData(player_t *player);
 void K_Player_CrashThinker(player_t *player);

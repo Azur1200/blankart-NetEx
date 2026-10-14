@@ -609,6 +609,7 @@ void Optimize(model_t *model)
 
 void GeneratePolygonNormals(model_t *model, int ztag)
 {
+#if 0
 	int i;
 	for (i = 0; i < model->numMeshes; i++)
 	{
@@ -627,6 +628,9 @@ void GeneratePolygonNormals(model_t *model, int ztag)
 
 			frame->polyNormals = (vector_t*)Z_Malloc(sizeof(vector_t) * mesh->numTriangles, ztag, 0);
 
+			if (frame->polyNormals == NULL)
+				I_Error("GeneratePolygonNormals: Failed to allocae polyNormals");
+
 			polyNormals = frame->polyNormals;
 
 			for (k = 0; k < mesh->numTriangles; k++)
@@ -637,6 +641,10 @@ void GeneratePolygonNormals(model_t *model, int ztag)
 			}
 		}
 	}
+#else
+	(void)model;
+	(void)ztag;
+#endif
 }
 
 //

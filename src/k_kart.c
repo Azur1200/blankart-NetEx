@@ -461,6 +461,8 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartstacking_smonitor_fastestspeed);
 	CV_RegisterVar(&cv_kartstacking_smonitor_accelboost);
 	CV_RegisterVar(&cv_kartstacking_smonitor_handleboost);
+	CV_RegisterVar(&cv_kartstacking_smonitor_gripboost_min);
+	CV_RegisterVar(&cv_kartstacking_smonitor_gripboost_max);
 	CV_RegisterVar(&cv_kartstacking_smonitor_stackable);
 
 	CV_RegisterVar(&cv_kartstacking_grow_speedboost);
@@ -3749,10 +3751,10 @@ int8_t K_GetForwardMove(const player_t *player)
 	if ((player->exiting || mapreset) ||
 		player->pflags & PF_STASIS ||
 		player->spinouttimer ||
-		player->flipovertimer || player->crash_state) // pw_introcam?
+		player->flipovertimer) // pw_introcam?
 	{
 		forwardmove = 0;
-		if (player->sneakertimer)
+		if (player->sneakertimer || player->crash_state) // Maybe move this to a function like K_DamagePreventSidemove?
 			forwardmove = MAXPLMOVE;
 	}
 
@@ -3765,8 +3767,7 @@ int8_t K_GetSideMove(const player_t *player)
 
 	if ((player->exiting || mapreset) ||
 		player->pflags & PF_STASIS ||
-		player->spinouttimer ||
-		player->flipovertimer || player->crash_state) // pw_introcam?
+		K_DamagePreventSidemove(player)) // pw_introcam?
 	{
 		return 0;
 	}
@@ -4365,19 +4366,6 @@ void K_Player_CrashThinker(player_t *player)
 					S_StartSoundAtVolume(player->mo, sfx_s3kae, 192);
 					player->crash_rot += player->crashtimer * CRASH_TUMBLE_ROTBOUNCEDELTA * player->crash_side;
 
-					// Allow you to have some control over crash damage via DI
-					fixed_t di = player->mo->angle;
-					if (player->cmd.turning > 0)
-					{
-						di += ANG2;
-					}
-					else if (player->cmd.turning < 0)
-					{
-						di -= ANG2;
-					}
-
-					P_InstaThrust(player->mo, di, player->crash_speed);
-
 					if (player->crashtimer)
 					{
 						K_SpawnBumpEffect(player->mo);
@@ -4556,6 +4544,18 @@ int32_t K_ExplodePlayer(player_t *player, mobj_t *inflictor, mobj_t *source) // 
 dboolean K_IsPlayerDamaged(const player_t *player)
 {
 	return ((player->spinouttimer > 0) || (player->flipovertimer > 0) || (player->crash_state != 0));
+}
+
+// Should we be unable to steer if taking damage?
+dboolean K_DamagePreventSidemove(const player_t *player)
+{
+	if (!player)
+		return false; // Nonexistent player
+
+	if (!K_IsPlayerDamaged(player))
+		return false; // If the player isn't damaged, don't lock sidemove
+
+	return ((player->spinouttimer > 0) || (player->flipovertimer > 0));
 }
 
 void K_HandleBumperChanges(player_t *player, uint8_t prevBumpers)
@@ -7508,7 +7508,7 @@ static inline BlockItReturn_t PIT_AttractingRings(mobj_t *thing)
   */
 static void K_LookForRings(mobj_t *pmo)
 {
-	int32_t bx, by, xl, xh, yl, yh;
+	int32_t xl, xh, yl, yh;
 
 	attractmo = pmo;
 	attractdist = (400 * pmo->scale);
@@ -7522,9 +7522,7 @@ static void K_LookForRings(mobj_t *pmo)
 
 	BMBOUNDFIX(xl, xh, yl, yh);
 
-	for (by = yl; by <= yh; by++)
-		for (bx = xl; bx <= xh; bx++)
-			P_BlockThingsIterator(bx, by, PIT_AttractingRings);
+	P_DoBlockThingsIterate(xl, yl, xh, yh, PIT_AttractingRings);
 }
 
 static void K_UpdateTripwire(player_t *player)
@@ -8198,8 +8196,8 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 	Obj_DashRingPlayerThink(player);
 
-	// update boost angle if not spun out
-	if (!K_IsPlayerDamaged(player) && !player->wipeoutslow)
+	// update boost angle if the damage doesn't lock our steering
+	if (!K_DamagePreventSidemove(player) && !player->wipeoutslow)
 		player->boostangle = player->mo->angle;
 
 	K_KartMagnetThinker(player);
@@ -10508,12 +10506,29 @@ static int16_t K_GetKartDriftValue(const player_t *player, fixed_t countersteer)
 	return basedrift + FixedMul(driftangle, countersteer);
 }
 
+#define CRASH_TURNWEIGHT (3)
+
+static uint8_t K_GetPlayerTurnWeight(const player_t *player)
+{
+	if (player->crash_state)
+	{
+		// Force the player's turn-weight to always be a specific value
+		return CRASH_TURNWEIGHT;
+	}
+
+	return player->kartweight;
+}
+
 int16_t K_GetKartTurnValue(const player_t *player, int16_t turnvalue)
 {
 	fixed_t p_topspeed = K_GetKartSpeed(player, false, false);
 	fixed_t p_curspeed = min(player->speed, p_topspeed * 2);
 	fixed_t p_maxspeed = p_topspeed * 3;
-	fixed_t adjustangle = FixedDiv((p_maxspeed>>16) - (p_curspeed>>16), (p_maxspeed>>16) + player->kartweight);
+
+	const uint8_t weightval = K_GetPlayerTurnWeight(player);
+	const uint8_t handleval = (10 - min(10, weightval));
+
+	fixed_t adjustangle = FixedDiv((p_maxspeed>>16) - (p_curspeed>>16), (p_maxspeed>>16) + weightval);
 
 	if (player->spectator)
 		return turnvalue;
@@ -10557,7 +10572,7 @@ int16_t K_GetKartTurnValue(const player_t *player, int16_t turnvalue)
 	}
 
 	if (K_SlipdashActive() && K_Sliptiding(player)) // slight handling boost based on weight
-		turnvalue = FixedMul(turnvalue, FRACUNIT + (10 - player->kartweight)*FRACUNIT/48);
+		turnvalue = FixedMul(turnvalue, FRACUNIT + handleval*FRACUNIT/48);
 
 	if (player->invincibilitytimer
 	    || player->sneakertimer || player->bubbleboost ||
@@ -11204,7 +11219,7 @@ static void K_KartDrift(player_t *player, dboolean onground)
 		}
 	}
 
-	if ( (!(player->sneakertimer || player->flamestore || player->bubbleboost || K_OtherSliptideCondition(player)))
+	if ( (!(player->cansliptide))
 	|| (!player->cmd.turning)
 	|| (!player->aizdriftstrat)
 	|| (player->cmd.turning > 0) != (player->aizdriftstrat > 0))
@@ -11233,7 +11248,9 @@ static void K_KartDrift(player_t *player, dboolean onground)
 		}
 	}
 
-	
+	// Only cull cansliptide AFTER we do the sliptide check, for obvious (Lua) reasons...
+	player->cansliptide = ((player->sneakertimer != 0) || (player->flamestore != 0) || (player->bubbleboost != 0) || K_OtherSliptideCondition(player));
+
 	if (player->nulldrift)
 	{
 		fixed_t dot;
@@ -12642,6 +12659,8 @@ void K_UpdateClusterPoints(void)
 */
 void K_UpdatePlayerPotential(player_t* player, int32_t posfactor, int32_t addend, uint32_t maximum_progress)
 {
+	(void)addend;
+
 	if (!player)
 		return;
 
@@ -13073,8 +13092,8 @@ static void K_AdjustPlayerFriction(player_t *player)
 		// this makes slipping backwards also treated as moving parallel to your facing direction
 		// maybe use the difference and compare to a threshold instead if we only want to count forwards as forwards?
 		fixed_t sliprate = abs(FV2_Dot(&movedirection, &facingdirection));
-		fixed_t speedrate = CLAMP(FixedDiv(player->speed, K_GetKartSpeed(player, false, false)), FRACUNIT/2, 2*FRACUNIT);
-		player->mo->friction -= Easing_InOutQuad(sliprate, FixedMul(2500, speedrate), 0);
+		fixed_t speedrate = CLAMP(FixedDiv(player->speed, K_GetKartSpeed(player, false, false)), 0, FRACUNIT);
+		player->mo->friction -= FixedMul(Easing_InQuart(sliprate, SMNTRGRIPBOOSTMAX, SMNTRGRIPBOOSTMIN), speedrate);
 
 		K_RecalculateMovefactor(player->mo);
 	}
