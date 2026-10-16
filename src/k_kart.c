@@ -4366,6 +4366,12 @@ void K_Player_CrashThinker(player_t *player)
 		case CRASH_FINISH:
 			// Clear all datapoints
 			K_ResetCrashData(player);
+
+			// Kill offset delta
+			player->crash_zoffset_delta = 0;
+
+			// Same for lerp
+			player->crash_zoffset_lerp = 0;
 			break;
 		case CRASH_REORIENT:
 			if (P_IsObjectOnGround(player->mo))
@@ -4394,6 +4400,8 @@ void K_Player_CrashThinker(player_t *player)
 				// We're reoriented, stop crashing
 				player->crash_rot = 0;
 				player->crash_state = CRASH_FINISH;
+
+				player->karttiltmomentum = FixedMul(120*FRACUNIT, M_DEGTORAD_FIXED) * player->crash_side;
 			}
 			break;
 		case CRASH_TUMBLING:
@@ -10912,7 +10920,6 @@ fixed_t K_HandleAirDrag(player_t *player, dboolean onground, fixed_t targetspeed
 }
 
 // no float-to-fixed here because this is in the deterministic path
-#define FIXEDRADTODEG (3754879)	//57.2958
 #define PLAYERTILTCAP (90*FRACUNIT)
 #define PLAYERTILTMOMENTUMCAP (12*M_PI_FIXED)
 
@@ -10967,7 +10974,7 @@ static void K_HandleKartTilt(player_t *player)
 	angaccelgravity = FixedSqrt(FixedDiv(FixedMul(3 * angulargravity, tiltfactor), 2 * tyredistance * player->mo->scale));
 
 	player->karttiltmomentum += angaccelgravity * -intsign(player->karttilt);
-	player->karttilt = CLAMP(player->karttilt + FixedMul(player->karttiltmomentum, FIXEDRADTODEG)/TICRATE, -PLAYERTILTCAP + 1, PLAYERTILTCAP - 1);
+	player->karttilt = CLAMP(player->karttilt + FixedMul(player->karttiltmomentum, M_RADTODEG_FIXED)/TICRATE, -PLAYERTILTCAP + 1, PLAYERTILTCAP - 1);
 	// angular drag
 	if (player->mo->eflags & MFE_UNDERWATER)
 	{
@@ -10995,7 +11002,6 @@ static void K_HandleKartTilt(player_t *player)
 	}
 }
 
-#undef FIXEDRADTODEG
 #undef PLAYERTILTCAP
 #undef PLAYERTILTMOMENTUMCAP
 
@@ -13207,6 +13213,8 @@ dboolean K_SMonitorSlotHogging(player_t *player)
 
 static void K_StretchPlayerGravity(player_t *player)
 {
+	fixed_t stretchScaleFactor;
+
 	I_Assert(player != NULL);
 	I_Assert(!P_MobjWasRemoved(player->mo));
 
@@ -13215,33 +13223,34 @@ static void K_StretchPlayerGravity(player_t *player)
 	fixed_t tempxscale = player->mo->realxscale;
 	fixed_t tempyscale =  player->mo->realyscale;
 
-	const fixed_t stretchScaleFactor = min(FixedDiv(FRACUNIT*60, cv_gravstretch.value), MAXSTRETCHDIV);
+	stretchScaleFactor = FixedDiv(mapobjectscale*60, cv_gravstretch.value);
+	stretchScaleFactor = min(stretchScaleFactor, MAXSTRETCHDIV);
 
 	if (pmo->slamsoundtimer)
 		pmo->slamsoundtimer--;
 
 	if (!P_IsObjectOnGround(pmo))
 	{
-		fixed_t pzmom = abs(pmo->momz);
+		const fixed_t pzmom = abs(pmo->momz);
 		const fixed_t stretchDiv = FixedDiv(pzmom, stretchScaleFactor);
 
-		if (abs(pzmom/FRACUNIT) != 0)
+		if (abs(pzmom/mapobjectscale) != 0)
 		{
-			if (((tempxscale-(stretchDiv))) > (tempxscale/5))
+			if ((tempxscale - stretchDiv) > (tempxscale / 5))
 			{
 				pmo->spritexscale = (tempxscale - stretchDiv);
 				pmo->stretchslam = pzmom;
 			}
 			else
-				pmo->spritexscale = (tempxscale/5);
+				pmo->spritexscale = (tempxscale / 5);
 
-			pmo->spriteyscale = (tempyscale + ((stretchDiv*2)/3));
+			pmo->spriteyscale = (tempyscale + ((stretchDiv * 2) / 3));
 		}
 	}
 	else if (pmo->stretchslam > 0)
 	{
 		// Funni slam sound when landing
-		if (cv_slamsound.value && (pmo->eflags & MFE_JUSTHITFLOOR) && !pmo->slamsoundtimer && (pmo->stretchslam > 4*FRACUNIT))
+		if (cv_slamsound.value && (pmo->eflags & MFE_JUSTHITFLOOR) && !pmo->slamsoundtimer && (pmo->stretchslam > 4*mapobjectscale))
 		{
 			S_StartSound(pmo, sfx_s3k4c);
 			pmo->slamsoundtimer = TICRATE;
@@ -13249,9 +13258,9 @@ static void K_StretchPlayerGravity(player_t *player)
 
 		const fixed_t slamDiv = FixedDiv(pmo->stretchslam, stretchScaleFactor);
 
-		pmo->spritexscale = (tempxscale + (((slamDiv*2)/3)*2));
+		pmo->spritexscale = (tempxscale + (((slamDiv * 2) / 3 ) * 2));
 		pmo->spriteyscale = (tempyscale - slamDiv);
-		pmo->stretchslam -= (4*FRACUNIT);
+		pmo->stretchslam -= (4*mapobjectscale);
 	}
 	else
 		pmo->stretchslam = 0;
@@ -13271,11 +13280,11 @@ static void K_SaltySquish(player_t *player)
 
 	if (pmo->stretchslam > 0)
 	{
-		const fixed_t slamDiv = FixedDiv(pmo->stretchslam, 3932160); // stretchScaleFactor = FixedDiv(FRACUNIT*60, FRACUNIT)
+		const fixed_t slamDiv = FixedDiv(pmo->stretchslam, mapobjectscale*60); // stretchScaleFactor = FixedDiv(mapobjectscale*60, FRACUNIT)
 
-		pmo->spritexscale = (tempxscale + (((slamDiv*2)/3)*2));
+		pmo->spritexscale = (tempxscale + (((slamDiv * 2) / 3) * 2));
 		pmo->spriteyscale = (tempyscale - slamDiv);
-		pmo->stretchslam -= (4*FRACUNIT);
+		pmo->stretchslam -= (4*mapobjectscale);
 	}
 	else
 		pmo->stretchslam = 0;
@@ -13340,7 +13349,7 @@ void K_QuiteSaltyHop(player_t *player)
 			player->salty.momz = 0;
 			// shlamma damma
 			if (cv_saltysquish.value)
-				player->mo->stretchslam += 8*FRACUNIT;
+				player->mo->stretchslam += 8*mapobjectscale;
 		}
 		else if (cv_saltysquish.value && player->salty.zoffset >= 0)
 		{
