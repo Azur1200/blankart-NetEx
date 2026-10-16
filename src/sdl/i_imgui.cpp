@@ -362,7 +362,7 @@ static void PlayerDisplay(player_t *player, int32_t recursive_mobj, int32_t recu
 	ImGui::Text("Just Bumped %d", player->justbumped);
 	ImGui::Text("Just Shoved: %d", player->justshoved);
 
-	if (&vehicles[player->vehicle])
+	if (player->vehicle < numvehicles)
 	{
 		ImGui::Text("Vehicle: %s (%s)", &vehicles[player->vehicle].name, &vehicles[player->vehicle].realname);
 	}
