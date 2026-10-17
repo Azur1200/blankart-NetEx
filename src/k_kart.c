@@ -324,6 +324,22 @@ uint32_t K_GetPlayerDontDrawFlag(player_t *player)
 	return flag;
 }
 
+uint32_t K_GetPlayerOnTopFlag(player_t *player)
+{
+	uint32_t flag = 0;
+
+	if (player == &players[displayplayers[0]])
+		flag = RF2_ONTOPONLYP1;
+	else if (r_splitscreen >= 1 && player == &players[displayplayers[1]])
+		flag = RF2_ONTOPONLYP2;
+	else if (r_splitscreen >= 2 && player == &players[displayplayers[2]])
+		flag = RF2_ONTOPONLYP3;
+	else if (r_splitscreen >= 3 && player == &players[displayplayers[3]])
+		flag = RF2_ONTOPONLYP4;
+
+	return flag;
+}
+
 // Angle reflection used by springs & speed pads
 angle_t K_ReflectAngle(angle_t yourangle, angle_t theirangle, fixed_t yourspeed, fixed_t theirspeed)
 {
@@ -646,6 +662,7 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartsoftbump);
 
 	CV_RegisterVar(&cv_kartairsquish);
+	CV_RegisterVar(&cv_kartfloatysquish);
 
 	CV_RegisterVar(&cv_karthyudorostealbehind);
 
@@ -4501,7 +4518,6 @@ void K_RemoveGrowShrink(player_t *player)
 
 void K_SquishPlayer(player_t *player, mobj_t *inflictor, mobj_t *source)
 {
-	(void)inflictor;
 	(void)source;
 
 	if (player->crash_state)
@@ -4519,6 +4535,24 @@ void K_SquishPlayer(player_t *player, mobj_t *inflictor, mobj_t *source)
 		player->growshrinktimer += TICRATE;
 		if (player->growshrinktimer >= 0)
 			K_RemoveGrowShrink(player);
+	}
+
+	if (cv_kartfloatysquish.value && inflictor && inflictor->player && inflictor->player->growshrinktimer > 0)
+	{
+		player->karttiltmomentum = FixedMul(180*FRACUNIT, M_DEGTORAD_FIXED);
+		player->mo->momz = 4*mapobjectscale*P_MobjFlip(player->mo);
+		if (player->mo->eflags & MFE_UNDERWATER)
+			player->mo->momz = (117 * player->mo->momz) / 200;
+		
+		player->mo->momx = (inflictor->momx / 10) + (player->mo->momx / 3);
+		player->mo->momy = (inflictor->momy / 10) + (player->mo->momy / 3);
+		K_SetPlayerBumped(player, source);
+	}
+	else
+	{
+		player->mo->momx = 0;
+		player->mo->momy = 0;
+		K_SetPlayerBumped(player, source);
 	}
 
 	player->mo->flags |= MF_NOCLIP;
@@ -5233,6 +5267,12 @@ static void K_SpawnDriftSparks(player_t *player)
 
 		if (pencilready)
 			spark->renderflags |= RF_ADD;
+		
+		if (P_IsDisplayPlayer(player))
+		{
+			spark->renderflags |= RF_ALWAYSONTOP;
+			spark->renderflags2 |= K_GetPlayerOnTopFlag(player);
+		}
 	}
 }
 
@@ -8196,13 +8236,23 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	player->mo->spriteyoffset = 0;
 
 	// flips and crashes use centred pivots
-	if (skins[player->skin]->flags & SF_OLDPIVOTS || (player->flipovertimer > 0 || player->crash_state != 0))
+	if (skins[player->skin]->flags & SF_OLDPIVOTS || (player->flipovertimer > 0 || player->crash_state != 0 
+		|| (cv_kartfloatysquish.value && player->squishedtimer && !P_IsObjectOnGround(player->mo))))
 	{
 		player->mo->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 	}
 	else
 	{
 		player->mo->renderflags2 |= RF2_PIVOTATOFFSETS;
+	}
+
+	if (cv_kartfloatysquish.value && player->squishedtimer)
+	{
+		player->mo->renderflags |= RF_AFFINEPRESCALE;
+	}
+	else
+	{
+		player->mo->renderflags &= ~RF_AFFINEPRESCALE;
 	}
 
 	if (player->loop.radius)
@@ -8946,8 +8996,11 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 	else
 	{
 		player->mo->flags |= MF_NOCLIP;
-		player->mo->momx = 0;
-		player->mo->momy = 0;
+		if (!cv_kartfloatysquish.value)
+		{
+			player->mo->momx = 0;
+			player->mo->momy = 0;
+		}
 	}
 
 	if (player->noclip)
@@ -11430,6 +11483,12 @@ static void K_KartSlipdash(player_t *player, dboolean onground)
 		P_InstaThrust(spark, player->mo->angle, 2*player->speed/3);
 		spark->momz = player->mo->z - player->mo->old_z;
 		spark->z += spark->momz;
+		
+		if (P_IsDisplayPlayer(player))
+		{
+			spark->renderflags |= RF_ALWAYSONTOP;
+			spark->renderflags2 |= K_GetPlayerOnTopFlag(player);
+		}
 	}
 }
 
@@ -11625,6 +11684,12 @@ static void K_RecoveryDash(player_t *player)
 						P_SetMobjState(spark, S_DRIFTSPARK_A1);
 					}
 					K_MatchGenericExtraFlags(spark, player->mo);
+		
+					if (P_IsDisplayPlayer(player))
+					{
+						spark->renderflags |= RF_ALWAYSONTOP;
+						spark->renderflags2 |= K_GetPlayerOnTopFlag(player);
+					}
 				}
 			}
 		}
