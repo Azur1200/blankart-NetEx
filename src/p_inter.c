@@ -46,6 +46,8 @@
 #include "acs/interface.h"
 #include "k_itemlist.hpp"
 
+#include "radio_feed.h"
+
 // CTF player names
 #define CTFTEAMCODE(pl) pl->ctfteam ? (pl->ctfteam == 1 ? "\x85" : "\x84") : ""
 #define CTFTEAMENDCODE(pl) pl->ctfteam ? "\x80" : ""
@@ -2096,6 +2098,13 @@ static dboolean P_KillPlayer(player_t *player, mobj_t *inflictor, mobj_t *source
 
 	P_ResetPlayer(player);
 
+	if (player->pitblame > -1)
+	{
+		K_TryHurtSoundExchange(player->mo, players[player->pitblame].mo);
+		RR_PushPlayerInteractionToFeed(players[player->pitblame].mo, player->mo, ATTACK_PITFALL, KITEM_NONE);
+		player->pitblame = -1;
+	}
+
 	if (player->spectator == false)
 	{
 		player->mo->renderflags &= ~RF_DONTDRAW;
@@ -2370,6 +2379,10 @@ dboolean P_DamageMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, int32_t
 					K_DoInstashield(player);
 					return false;
 				}
+				else if (target->eflags & MFE_ALREADYHIT) // do not deal extra damage in the same tic
+				{
+					return false;
+				}
 
 				// Alt. Shrink: Tank non-explosion hits, as long as you're in Arrow Bullet mode.
 				if ((explosioncombo == false) && (intercept == false) && (K_AltShrinkArrowBulletCondition(player)))
@@ -2443,6 +2456,14 @@ dboolean P_DamageMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, int32_t
 			{
 				// Self hit; not a hazard
 				hithazard = false;
+			}
+
+			if (source && source != player->mo && source->player)
+			{
+				if (damagetype != DMG_DEATHPIT)
+				{
+					player->pitblame = source->player - players;
+				}
 			}
 
 			if (type == DMG_EXPLODE || type == DMG_KARMA || type == DMG_SQUISH ||
@@ -2570,12 +2591,16 @@ dboolean P_DamageMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, int32_t
 					K_KartPainEnergyFling(player);
 					break;
 				case DMG_VOLTAGE:
+					RR_PushPlayerInteractionToFeed(source, target, ATTACK_THUNDER_SHIELD, KITEM_NONE);
+				/* FALLTHRU */
 				case DMG_NORMAL:
 				default:
 					K_SpinPlayer(player, inflictor, source, KSPIN_SPINOUT);
 					LUA_HookPlayerSpin(target, inflictor, source, damage, damagetype);
 					break;
 			}
+
+			RR_PushPlayerDamageToFeed(source, target, inflictor);
 
 			// Have a shield? You get hit, but don't lose your rings!
 			if (K_GetShieldFromPlayer(player) != KSHIELD_NONE)
@@ -2637,6 +2662,9 @@ dboolean P_DamageMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, int32_t
 			}
 
 			player->instashield = 15;
+
+			if (type == DMG_EXPLODE)
+				target->eflags |= MFE_ALREADYHIT;
 
 			return true;
 		}
