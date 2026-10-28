@@ -374,6 +374,13 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 				return voice->overtake;
 			}
 			return voice->select;
+		case sfx_kidle1:
+		case sfx_kidle2:
+			if (!(voice->idle[0] || voice->idle[1]))
+			{
+				return sfx_None;
+			}
+			return voice->idle[sound - sfx_kidle1];
 		default:
 			return sfx_thok;
 	}
