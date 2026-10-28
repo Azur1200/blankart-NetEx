@@ -783,7 +783,7 @@ void FilterVehiclesForSkin(int32_t skinnum)
 	for (int i = 0; i < numvehicles; i++)
 	{
 		vehicle_t *vehicle = &vehicles[i];
-		if ((skin->vehicleclass & vehicle->vehicleclass) == vehicle->vehicleclass)
+		if ((skin->vehicleclass & vehicle->vehicleclass))
 		{
 			vehiclesorted[numfilteredvehicles] = vehicle->vehiclenum;
 			numfilteredvehicles++;
@@ -842,7 +842,7 @@ dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum, int32_t skinnum)
 	skin_t *skin = skins[skinnum];
 	vehicle_t *vehicle = &vehicles[vehiclenum];
 
-	return (skin->vehicleclass & vehicle->vehicleclass) == vehicle->vehicleclass;
+	return (skin->vehicleclass & vehicle->vehicleclass);
 }
 
 uint16_t R_VehicleAvailable(const char *name)
@@ -2340,11 +2340,11 @@ next_token:
 
 vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass)
 {
-	if (vehicleclass & (VC_SADD_MEDIUM|VC_SADD_LARGE|VC_SADD_SMALL))
+	if (vehicleclass & VC_SADD_MASK)
 	{
 		return VK_SADD;
 	}
-	else if (vehicleclass & (VC_STAND))
+	else if (vehicleclass & VC_STAND_MASK)
 	{
 		return VK_STAND;
 	}

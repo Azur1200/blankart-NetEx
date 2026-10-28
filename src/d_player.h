@@ -56,12 +56,15 @@ typedef enum
 	VC_KART_SMALL 	= 1<<0,
 	VC_KART_MEDIUM 	= 1<<1,
 	VC_KART_LARGE 	= 1<<2,
-
+	VC_KART_MASK = (VC_KART_SMALL|VC_KART_MEDIUM|VC_KART_LARGE),
+	
 	VC_SADD_SMALL 	= 1<<3,
 	VC_SADD_MEDIUM 	= 1<<4,
 	VC_SADD_LARGE 	= 1<<5,
-
-	VC_STAND	 	= 1<<6
+	VC_SADD_MASK = (VC_SADD_SMALL|VC_SADD_MEDIUM|VC_SADD_LARGE),
+	
+	VC_STAND	 	= 1<<6,
+	VC_STAND_MASK	= (VC_STAND),
 } vehicleclass_t;
 
 typedef enum
@@ -72,7 +75,6 @@ typedef enum
 } vehiclekind_e;
 
 // Splits are per-lap in Blankart, but let's keep this as-is.
-// mine: pedantic; isn't MAX_LAPS = 99 here?
 #define MAXRACESPLITS 32
 
 //
