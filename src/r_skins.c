@@ -2231,7 +2231,10 @@ void R_AddVehicles(uint16_t wadnum)
 				int32_t vehiclenum = R_SkinAvailable(value);
 				strlwr(value);
 				if (vehiclenum == -1)
+				{
 					STRBUFCPY(vehicle->name, value);
+					vehicle->namehash = HASH32(vehicle->name, strlen(vehicle->name));
+				}
 				// the vehicle name must uniquely identify a single vehicle
 				// if the name is already used I make the name 'namex'
 				// using the default vehicle name's number set above
@@ -2244,9 +2247,10 @@ void R_AddVehicles(uint16_t wadnum)
 						"%s%d", value, numvehicles);
 					value2[stringspace - 1] = '\0';
 					if (R_SkinAvailable(value2) == -1)
-						// I'm lazy so if NEW name is already used I leave the 'vehicle x'
-						// default vehicle name set in Sk_SetDefaultValue
+					{
 						STRBUFCPY(vehicle->name, value2);
+						vehicle->namehash = HASH32(vehicle->name, strlen(vehicle->name));
+					}
 					Z_Free(value2);
 				}
 
@@ -2258,7 +2262,7 @@ void R_AddVehicles(uint16_t wadnum)
 				}
 			}
 			else if (!stricmp(stoken, "realname"))
-			{ // Display name (eg. "Knuckles")
+			{ // Display name
 				realname = true;
 				STRBUFCPY(vehicle->realname, value);
 				SYMBOLCONVERT(vehicle->realname)

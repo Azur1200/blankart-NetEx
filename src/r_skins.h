@@ -129,7 +129,9 @@ struct skin_t
 
 struct vehicle_t
 {
-	char name[SKINNAMESIZE+1]; // int16_t descriptive name of the vehicle
+	char name[SKINNAMESIZE+1]; // name of the vehicle
+	uint32_t namehash;
+
 	uint16_t vehiclenum;
 	uint16_t wadnum;
 	// treated as a single value in vehicles

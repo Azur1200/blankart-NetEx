@@ -611,6 +611,87 @@ static int libd_getSprite2Patch(lua_State *L)
 // v.getSpriteVehiclePatch(vehicle, sprite, [frame, [angle]])
 static int libd_getSpriteVehiclePatch(lua_State *L)
 {
+	int32_t i; // vehicle number
+	vehiclesprite_t j; // spriteV prefix
+	uint32_t frame = 0; // 'A'
+	uint8_t angle = 0;
+	spritedef_t *sprdef;
+	spriteframe_t *sprframe;
+	HUDONLY
+
+	// get vehicle first!
+	if (lua_isnumber(L, 1)) // find vehicle by number
+	{
+		i = lua_tonumber(L, 1);
+		if (i < 0 || i >= MAXVEHICLES)
+			return luaL_error(L, "vehicle number %d out of range (0 - %d)", i, MAXVEHICLES-1);
+		if (i >= numvehicles)
+			return 0;
+	}
+	else // find vehicle by name
+	{
+		const char *name = luaL_checkstring(L, 1);
+		uint32_t hash = HASH32(name, strlen(name));
+		for (i = 0; i < numvehicles; i++)
+		{
+			if (vehicles[i].namehash != hash)
+				continue;
+
+			if (fastcmp(vehicles[i].name, name))
+				break;
+		}
+
+		if (i >= numvehicles)
+			return 0;
+	}
+
+	lua_remove(L, 1); // remove vehicle now
+
+	if (lua_isnumber(L, 1)) // sprite number given, e.g. SPR2_STIL
+	{
+		j = lua_tonumber(L, 1);
+		if (j >= free_sprV)
+			return 0;
+	}
+	else if (lua_isstring(L, 1)) // sprite prefix name given, e.g. "STND"
+	{
+		const char *name = lua_tostring(L, 1);
+		for (j = 0; j < free_sprV; j++)
+			if (fastcmp(name, sprVnames[j]))
+				break;
+		if (j >= free_sprV)
+			return 0;
+	}
+	else
+		return 0;
+	
+	
+	j = P_GetVehicleSprite2(&vehicles[i], j);
+
+	sprdef = &vehicles[i].sprites[j];
+
+	// set frame number
+	frame = luaL_optinteger(L, 2, 0);
+	frame &= FF_FRAMEMASK; // ignore any bits that are not the actual frame, just in case
+	if (frame >= sprdef->numframes)
+		return 0;
+	// set angle number
+	sprframe = &sprdef->spriteframes[frame];
+	angle = luaL_optinteger(L, 3, 1);
+
+	// convert WAD editor angle numbers (1-8) to internal angle numbers (0-7)
+	// keep 0 the same since we'll make it default to angle 1 (which is internally 0)
+	// in case somebody didn't know that angle 0 really just maps all 8/16 angles to the same patch
+	if (angle != 0)
+		angle--;
+
+	if (angle >= ((sprframe->rotate & SRF_3DGE) ? 16 : 8)) // out of range?
+		return 0;
+
+	// push both the patch and it's "flip" value
+	LUA_PushUserdata(L, W_CachePatchNum(sprframe->lumppat[angle], PU_SPRITE), META_PATCH);
+	lua_pushdboolean(L, (sprframe->flip & (1<<angle)) != 0);
+	return 2;
 }
 
 static int libd_draw(lua_State *L)
