@@ -455,7 +455,7 @@ static int libd_getSpritePatch(lua_State *L)
 	if (i == SPR_PLAY) // Use getSprite2Patch instead!
 		return 0;
 
-	if (i == SPR_VCHL) // Use getSprite2Patch instead!
+	if (i == SPR_VCHL) // Use getSpriteVehiclePatch instead!
 		return 0;
 
 	if (i == SPR_ITEM) // Use... uhhhhh...
@@ -504,7 +504,7 @@ static int libd_getSpritePatch(lua_State *L)
 	return 2;
 }
 
-// v.getSprite2Patch(skin, sprite, [super?,] [frame, [angle, [rollangle]]])
+// v.getSprite2Patch(skin, sprite, [super?,] [frame, [angle, [vehicle]]])
 static int libd_getSprite2Patch(lua_State *L)
 {
 	int32_t i; // skin number
@@ -513,7 +513,6 @@ static int libd_getSprite2Patch(lua_State *L)
 	uint8_t angle = 0;
 	spritedef_t *sprdef;
 	spriteframe_t *sprframe;
-	// dboolean super = false; // add FF_SPR2SUPER to sprite2 if true
 	HUDONLY
 
 	// get skin first!
@@ -547,13 +546,6 @@ static int libd_getSprite2Patch(lua_State *L)
 	if (lua_isnumber(L, 1)) // sprite number given, e.g. SPR2_STIL
 	{
 		j = lua_tonumber(L, 1);
-#if 0
-		if (j & FF_SPR2SUPER) // e.g. SPR2_STIL|FF_SPR2SUPER
-		{
-			super = true;
-			j &= ~FF_SPR2SUPER; // remove flag so the next check doesn't fail
-		}
-#endif
 		if (j >= free_spr2)
 			return 0;
 	}
@@ -569,18 +561,6 @@ static int libd_getSprite2Patch(lua_State *L)
 	}
 	else
 		return 0;
-
-#if 0
-	if (lua_isboolean(L, 2)) // optional dboolean for superness
-	{
-		super = lua_todboolean(L, 2); // note: this can override FF_SPR2SUPER from sprite number
-		lua_remove(L, 2); // remove
-	}
-	// if it's not dboolean then just assume it's the frame number
-
-	if (super)
-		j |= FF_SPR2SUPER;
-#endif
 
 	j = P_GetSkinSprite2(skins[i], j, NULL); // feed skin and current sprite2 through to change sprite2 used if necessary
 
@@ -604,28 +584,33 @@ static int libd_getSprite2Patch(lua_State *L)
 	if (angle >= ((sprframe->rotate & SRF_3DGE) ? 16 : 8)) // out of range?
 		return 0;
 
-	// todo: vehicles
-#ifdef ROTSPRITE
-	if (lua_isnumber(L, 4))
+	if (lua_isnumber(L, 4) && (skins[i]->flags & SF_COMPOSITE))
 	{
-		// rotsprite?????
-		angle_t rollangle = luaL_checkangle(L, 4);
-		int32_t rot = R_GetRollAngle(rollangle);
+		// vehicle
+		uint16_t vnum = luaL_checknumber(L, 4);
+		if (numvehicles && vnum && vnum <= numvehicles) {
+		
+			spriteframe_t *vehicle = &vehicles[vnum].sprites[P_GetVehicleSprite2FromPlayer(&vehicles[vnum], j)].spriteframes[frame];
+			int32_t vehicleoffset = vehicles[vnum].heightoffset;
 
-		if (rot) {
-			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, NULL, frame, angle, sprframe->flip & (1<<angle), true, false, &skins[i]->sprinfo[j], rot, NULL, 0, PU_PATCH_ROTATED);
+			patch_t *rotsprite = Patch_GetRotatedSprite(sprframe, NULL, frame, angle, sprframe->flip & (1<<angle), true, false, &skins[i]->sprinfo[j], vnum, vehicle, vehicleoffset, PU_PATCH_ROTATED);
 			LUA_PushUserdata(L, rotsprite, META_PATCH);
 			lua_pushdboolean(L, false);
 			lua_pushdboolean(L, true);
 			return 3;
 		}
 	}
-#endif
 
 	// push both the patch and it's "flip" value
 	LUA_PushUserdata(L, W_CachePatchNum(sprframe->lumppat[angle], PU_SPRITE), META_PATCH);
 	lua_pushdboolean(L, (sprframe->flip & (1<<angle)) != 0);
 	return 2;
+}
+
+
+// v.getSpriteVehiclePatch(vehicle, sprite, [frame, [angle]])
+static int libd_getSpriteVehiclePatch(lua_State *L)
+{
 }
 
 static int libd_draw(lua_State *L)

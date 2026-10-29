@@ -3474,7 +3474,7 @@ void R_BakeAndExportRotatedSprite(mobj_t *thing, size_t rot, spriterotateflags_t
 	size_t lump;
 
 	size_t frame;
-	uint16_t flip;
+	uint16_t flip = false;
 	dboolean mirrored = thing->mirrored;
 
 	patch_t *patch;
