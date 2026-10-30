@@ -9553,6 +9553,9 @@ static state_t	*follower_state;
 static fixed_t	vehicle_tics;
 static state_t	*vehicle_state;
 
+// spins the character on the CSS while this is positive
+static uint8_t css_spintimer;
+
 // this is set before entering the MultiPlayer setup menu,
 // for either player 1 or 2
 static uint8_t setupplayer;
@@ -9927,44 +9930,6 @@ void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi)
 	}
 }
 
-// static void MD_DrawCssStatBacker(menupanelinst_t *pi)
-// {
-// 	int32_t mx, my;
-// 	patch_t *statdot = W_CachePatchName("K_SDOT0", PU_CACHE);
-// 	uint8_t speed;
-// 	uint8_t weight;
-// 	const uint8_t *flashcol = V_GetStringColormap(highlightflags);
-// 	int16_t i;
-
-// 	int32_t skintodisplay = cv_chooseskin.value;
-
-// 	mx = pi->x/FRACUNIT;
-// 	my = pi->y/FRACUNIT;
-
-// 	// SRB2Kart: draw the stat backer
-// 	for (i = 0; i < numskins; i++) // draw the stat dots
-// 	{
-// 		if (i != skintodisplay && R_SkinAvailable(skins[i]->name) != -1)
-// 		{
-// 			speed = skins[i]->kartspeed;
-// 			weight = skins[i]->kartweight;
-// 			V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
-// 		}
-// 	}
-
-// 	speed = skins[skintodisplay]->kartspeed;
-// 	weight = skins[skintodisplay]->kartweight;
-
-// 	statdot = W_CachePatchName("K_SDOT1", PU_CACHE);
-// 	if (skullAnimCounter < 4) // SRB2Kart: we draw this dot later so that it's not covered if there's multiple skins with the same stats
-// 		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, flashcol);
-// 	else
-// 		V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, NULL);
-
-// 	statdot = W_CachePatchName("K_SDOT2", PU_CACHE); // coloured center
-// 	V_DrawFixedPatch(((BASEVIDWIDTH - mx - 80) + ((speed-1)*8))<<FRACBITS, ((my+76) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot, R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE));
-// }
-
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
 {
 	int32_t sx, sy;
@@ -10105,6 +10070,11 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	spriteframe_t *sprframe;
 
 	int32_t skintodisplay = cv_chooseskin.value;
+	uint16_t vnum = cv_choosevehicle.value;
+	spriteframe_t *vehicle = NULL;
+
+	angle_t spinangle = ANGLE_225 + (36*ANG1*css_spintimer);
+	uint8_t spinframe = 1;
 
 	mx = pi->x/FRACUNIT;
 	my = pi->y/FRACUNIT;
@@ -10177,28 +10147,49 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 
 	sprframe = &sprdef->spriteframes[frame];
 
-	// composite character, render the vehicle too
-	if ((skins[skintodisplay]->flags & SF_COMPOSITE) && sprframe->hasdepthmask)
+	// get vehicle too if needed
+	if ((skins[skintodisplay]->flags & SF_COMPOSITE) && sprframe->hasdepthmask && numvehicles && vnum <= numvehicles) 
 	{
-		uint16_t vnum = cv_choosevehicle.value;
-		if (numvehicles && vnum <= numvehicles) 
-		{
-			spriteframe_t *vehicle = &vehicles[vnum].sprites[P_GetVehicleSprite2FromPlayer(&vehicles[vnum], multi_spr2)].spriteframes[frame];
-			int32_t vehicleoffset = vehicles[vnum].heightoffset;
+		vehicle = &vehicles[vnum].sprites[P_GetVehicleSprite2FromPlayer(&vehicles[vnum], multi_spr2)].spriteframes[frame];
+	}
 
-			patch = Patch_GetRotatedSprite(sprframe, NULL, frame, 1, sprframe->flip & 2, true, false, &skins[skintodisplay]->sprinfo[multi_spr2], vnum, vehicle, vehicleoffset, PU_PATCH_ROTATED);
-		}
-		else
-		{
-			// crying
-			goto rawdogit;
-		}
+	// determine rotation
+	if (multi_spr2 == SPR2_PCSS || multi_spr2 == SPR2_PSEL || sprframe->rotate == SRF_SINGLE)
+	{
+		spinframe = 0;
 	}
 	else
 	{
-rawdogit:
-		patch = W_CachePatchNum(sprframe->lumppat[1], PU_CACHE);
-		if (sprframe->flip & 2) // Only for first sprite
+		if ((sprframe->rotate & SRF_RIGHT) && (spinangle < ANGLE_180)) // See from right
+			spinframe = 6; // F7 slot
+		else if ((sprframe->rotate & SRF_LEFT) && (spinangle >= ANGLE_180)) // See from left
+			spinframe = 2; // F3 slot
+		else if (sprframe->rotate & SRF_3DGE) // 16-angle mode
+		{
+			if (vehicle != NULL && !(vehicle->rotate & SRF_3DGE))
+			{
+				spinframe = (spinangle+ANGLE_202h)>>29;
+			}
+			else
+			{
+				spinframe = (spinangle+ANGLE_180+ANGLE_11hh)>>28;
+				spinframe = ((spinframe & 1)<<3)|(spinframe>>1);
+			}
+		}
+		else // Normal behaviour
+			spinframe = (spinangle+ANGLE_202h)>>29;
+	}
+
+	// composite character, render the vehicle too
+	if (vehicle != NULL) 
+	{
+		int32_t vehicleoffset = vehicles[vnum].heightoffset;
+		patch = Patch_GetRotatedSprite(sprframe, NULL, frame, spinframe, sprframe->flip & (1<<spinframe), true, false, &skins[skintodisplay]->sprinfo[multi_spr2], vnum, vehicle, vehicleoffset, PU_PATCH_ROTATED);
+	}
+	else
+	{
+		patch = W_CachePatchNum(sprframe->lumppat[spinframe], PU_CACHE);
+		if (sprframe->flip & (1<<spinframe)) // Only for first sprite
 			flags |= V_FLIP; // This sprite is left/right flipped!
 	}
 
@@ -10408,6 +10399,11 @@ static dboolean HandlePlayerSetupCharacterSelect(int32_t choice)
 			SortVehicles();
 			CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
 			css_vehicle_memory = cv_choosevehicle.value;
+
+			if (!(skin->flags & SF_COMPOSITE))
+			{
+				css_spintimer = 10;
+			}
 		}
 	}
 	else if (M_MenuButtonPressed(0, MBT_CANCEL))
@@ -10488,8 +10484,24 @@ static dboolean HandlePlayerSetupVehicleSelect(int32_t choice)
 			css_vehicle_memory = cv_choosevehicle.value;
 			playersetup_state = PSET_VEHICLE_JUST;
 			S_StartSound(NULL, sfx_s221);
+			
+			switch (R_GetVehicleKindFromClass(vehicles[cv_choosevehicle.value].vehicleclass))
+			{
+				case VK_STAND:
+					S_StartSound(NULL, sfx_stndse);
+					break;
+				case VK_SADD:
+					S_StartSound(NULL, sfx_saddse);
+					break;
+				default:
+					S_StartSound(NULL, sfx_kartse);
+					break;
+			}
+
 			M_GetPlayerState(cv_chooseskin.value, false, true);
 			M_SetMenuDelay(0);
+			
+			css_spintimer = 10;
 		}
 	}
 	else if (M_MenuButtonPressed(0, MBT_CANCEL))
@@ -11097,6 +11109,8 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 
 	M_SetItemVisible(pmain, "SPEEDBAR", true);
 	M_SetItemVisible(pmain, "WEIGHTBAR", true);
+
+	if (css_spintimer > 0) css_spintimer--;
 }
 
 int32_t MR_QuitMultiPlayerMenu(int32_t choice)

@@ -1088,3 +1088,8 @@ _(kvch09)
 _(kvch10)
 _(kvch11)
 _(kvch12)
+
+// selection sounds
+_(kartse)
+_(saddse)
+_(stndse)
