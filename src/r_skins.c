@@ -324,7 +324,9 @@ static uint32_t R_ParseVehicleSoundKey(const char *name)
 	S(ENGINE10);
 	S(ENGINE11);
 	S(ENGINE12);
-	return NUMENGINESOUNDS;
+	// NUMENGINESOUNDS
+	S(SELECT);
+	return i;
 }
 
 sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
@@ -2323,6 +2325,16 @@ void R_AddVehicles(uint16_t wadnum)
 						S_sfx[vehicle->enginesounds[soundindex]].priority = 48;
 						S_sfx[vehicle->enginesounds[soundindex]].flags = 65;
 					}
+				}
+				else if (soundindex == NUMENGINESOUNDS)
+				{
+					vehicle->selectsound = S_AddSoundFx(value+2, false);
+					if (vehicle->selectsound != sfx_None)
+					{
+						S_sfx[vehicle->selectsound].priority = 48;
+						S_sfx[vehicle->selectsound].flags = 65;
+					}
+
 				}
 			}
 

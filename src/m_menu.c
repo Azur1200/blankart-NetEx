@@ -10485,17 +10485,24 @@ static dboolean HandlePlayerSetupVehicleSelect(int32_t choice)
 			playersetup_state = PSET_VEHICLE_JUST;
 			S_StartSound(NULL, sfx_s221);
 			
-			switch (R_GetVehicleKindFromClass(vehicles[cv_choosevehicle.value].vehicleclass))
+			if (vehicles[cv_choosevehicle.value].selectsound == sfx_None)
 			{
-				case VK_STAND:
-					S_StartSound(NULL, sfx_stndse);
-					break;
-				case VK_SADD:
-					S_StartSound(NULL, sfx_saddse);
-					break;
-				default:
-					S_StartSound(NULL, sfx_kartse);
-					break;
+				switch (R_GetVehicleKindFromClass(vehicles[cv_choosevehicle.value].vehicleclass))
+				{
+					case VK_STAND:
+						S_StartSound(NULL, sfx_stndse);
+						break;
+					case VK_SADD:
+						S_StartSound(NULL, sfx_saddse);
+						break;
+					default:
+						S_StartSound(NULL, sfx_kartse);
+						break;
+				}
+			}
+			else
+			{
+				S_StartSound(NULL, vehicles[cv_choosevehicle.value].selectsound);
 			}
 
 			M_GetPlayerState(cv_chooseskin.value, false, true);

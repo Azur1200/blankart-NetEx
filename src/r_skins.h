@@ -152,8 +152,8 @@ struct vehicle_t
 	// determines how tyre gibs spawn from the vehicle on death
 	uint8_t axlecount, axletyrecount;
 
-	// specific sounds per skin
 	sfxenum_t enginesounds[NUMENGINESOUNDS]; // sound # in S_sfx table
+	sfxenum_t selectsound;
 
 	spritedef_t sprites[NUMVEHICLESPRITES];
 	spriteinfo_t sprinfo[NUMVEHICLESPRITES];

@@ -1074,21 +1074,6 @@ _(tcbdod)
 // Default Dialogue
 _(conver)
 
-// Customizable engine sounds
-_(kvch00)
-_(kvch01)
-_(kvch02)
-_(kvch03)
-_(kvch04)
-_(kvch05)
-_(kvch06)
-_(kvch07)
-_(kvch08)
-_(kvch09)
-_(kvch10)
-_(kvch11)
-_(kvch12)
-
 // selection sounds
 _(kartse)
 _(saddse)
