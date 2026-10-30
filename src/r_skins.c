@@ -94,6 +94,8 @@ uint8_t P_GetSkinSprite2(skin_t *skin, uint8_t spr2, player_t *player)
 			case VK_STAND:
 				spr2 += SPR2_RSTN;
 				break;
+			default:
+				break;
 		}
 	}
 

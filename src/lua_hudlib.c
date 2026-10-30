@@ -588,7 +588,7 @@ static int libd_getSprite2Patch(lua_State *L)
 	{
 		// vehicle
 		uint16_t vnum = luaL_checknumber(L, 4);
-		if (numvehicles && vnum && vnum <= numvehicles) {
+		if (numvehicles && vnum <= numvehicles) {
 		
 			spriteframe_t *vehicle = &vehicles[vnum].sprites[P_GetVehicleSprite2FromPlayer(&vehicles[vnum], j)].spriteframes[frame];
 			int32_t vehicleoffset = vehicles[vnum].heightoffset;
