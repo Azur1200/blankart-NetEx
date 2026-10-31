@@ -1048,6 +1048,7 @@ skipfiles:
 		strcpy(plr->follower, "None");
 		strcpy(plr->followercolor, "Default");
 		strcpy(plr->voice, "Default");
+		strcpy(plr->vehicle, "");
 		plr->followitem = MT_NULL;
 
 		dp += 5; // Backwards compat - some stats
@@ -2303,6 +2304,15 @@ void G_GhostTicker(void)
 			g->mo->renderflags &= ~RF_DONTDRAW;
 		}
 		g->mo->sprite2 = g->oldmo.sprite2;
+
+		if (((skin_t*)g->mo->skin)->flags & SF_OLDPIVOTS)
+		{
+			g->mo->renderflags2 &= ~RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			g->mo->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
 
 		if (zt.flags & GZT_EXTRA)
 		{ // But wait, there's more!
@@ -4233,6 +4243,7 @@ void G_AddGhost(char *defdemoname)
 	CLEANUP(Z_Pfree) uint8_t *buffer = NULL;
 	mapthing_t *mthing;
 	skin_t *ghskin = skins[0];
+	vehicle_t *ghvehicle = NULL;
 
 	n = defdemoname+strlen(defdemoname);
 	while (*n != '/' && *n != '\\' && n != defdemoname)
@@ -4350,6 +4361,35 @@ void G_AddGhost(char *defdemoname)
 		CONS_Alert(CONS_NOTICE, M_GetText("Ghost %s: Invalid character. Falling back to %s.\n"), pdemoname, ghskin->name);
 	}
 
+	if (strlen(plr->vehicle) && (ghskin->flags & SF_COMPOSITE))
+	{
+		if (numvehicles == 0)
+			I_Error("No vehicles loaded!?");
+
+		hash = HASH32(plr->vehicle, strlen(plr->vehicle));
+	
+		for (i = 0; i < numvehicles; i++)
+		{
+			if (vehicles[i].namehash != hash)
+				continue;
+	
+			if (fasticmp(vehicles[i].name, plr->vehicle))
+			{
+				ghvehicle = &vehicles[i];
+				break;
+			}
+		}
+	}
+
+	if (i == numvehicles)
+	{
+		if (numvehicles == 0)
+			I_Error("No vehicles loaded!?");
+
+		ghvehicle = &vehicles[0];
+		CONS_Alert(CONS_NOTICE, M_GetText("Ghost %s: Invalid vehicle. Falling back to %s.\n"), pdemoname, ghvehicle->name);
+	}
+
 	gh = Z_Calloc(sizeof(demoghost), PU_LEVEL, NULL);
 	gh->next = ghosts;
 	gh->buffer = buffer;
@@ -4409,6 +4449,9 @@ void G_AddGhost(char *defdemoname)
 			break;
 		}
 	gh->oldmo.color = gh->mo->color;
+
+	R_ApplyVehicle(&gh->oldmo, ghvehicle);
+	R_ApplyVehicle(gh->mo, gh->oldmo.vehicle);
 
 	CONS_Printf(M_GetText("Added ghost %s from %s\n"), plr->name, pdemoname);
 }
