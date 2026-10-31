@@ -74,6 +74,7 @@ static int32_t finalesecs, finalespeed;
 static dboolean dscredits_running = false;
 
 // Title Screen
+// todo: new logo when both this and that get into next
 static patch_t *ttbanner; // SONIC ROBO BLAST 2
 static patch_t *ttkart; // *vroom* KART
 static patch_t *ttcheckers; // *vroom* KART
@@ -404,6 +405,23 @@ static int32_t F_FindFirstFreePlayer()
     return i;
 }
 
+static uint16_t F_FindLegalVehicleForSkin(uint16_t skinnum)
+{
+	skin_t *skin = skins[skinnum];
+
+    if (numvehicles == 0)
+		I_Error("No vehicles loaded!?");
+    
+    for (uint16_t i = 0; i < numvehicles; i++)
+    {
+        if (skin->vehicleclass & vehicles[i].vehicleclass)
+        {
+            return i;
+        }
+    }
+    return 0;
+}
+
 static void F_SpawnCreditsPlayer(int32_t id, int32_t x, int32_t y, fixed_t scale, uint16_t skin, uint16_t color, int64_t stopat)
 {
     dscredits.creditsobj[id].active = true;
@@ -417,6 +435,11 @@ static void F_SpawnCreditsPlayer(int32_t id, int32_t x, int32_t y, fixed_t scale
 
     dscredits.creditsobj[id].movestop = stopat;
     dscredits.creditsobj[id].movestart = stopat;
+
+    if (skins[skin]->flags & SF_COMPOSITE)
+    {
+        dscredits.creditsobj[id].vehicle = F_FindLegalVehicleForSkin(skin);
+    }
 }
 
 static fixed_t F_FixedLerp(fixed_t v0, fixed_t v1, fixed_t t)
@@ -1175,12 +1198,13 @@ static void F_DrawBannerPatch(fixed_t x, fixed_t y, fixed_t scale, int32_t scrn,
 #undef sign
 
 // returns false if the character couldn't be rendered
-static dboolean M_DrawCharacterSprite(int16_t x, int16_t y, fixed_t scale, uint8_t fade, int16_t skin, uint8_t spr2, uint8_t rotation, uint32_t frame, int32_t addflags, uint8_t *colormap)
+static dboolean M_DrawCharacterSprite(int16_t x, int16_t y, fixed_t scale, uint8_t fade, int16_t skin, uint16_t vehicle, uint8_t spr2, uint8_t rotation, uint32_t frame, int32_t addflags, uint8_t *colormap)
 {
 	uint8_t spr;
 	spritedef_t *sprdef;
 	spriteframe_t *sprframe;
 	patch_t *sprpatch;
+	spriteframe_t *vehiclespr = NULL;
 
 	spr = P_GetSkinSprite2(skins[skin], spr2, NULL);
 	sprdef = &skins[skin]->sprites[spr];
@@ -1194,12 +1218,26 @@ static dboolean M_DrawCharacterSprite(int16_t x, int16_t y, fixed_t scale, uint8
 	frame %= sprdef->numframes;
 
 	sprframe = &sprdef->spriteframes[frame];
-	sprpatch = static_cast<patch_t*>(W_CachePatchNum(sprframe->lumppat[rotation], PU_CACHE));
 
-	if (sprframe->flip & (1<<rotation)) // Only for first sprite
-	{
-		addflags ^= V_FLIP; // This sprite is left/right flipped!
-	}
+    if ((skins[skin]->flags & SF_COMPOSITE) && sprframe->hasdepthmask && numvehicles && vehicle <= numvehicles) 
+    {
+        vehiclespr = &vehicles[vehicle].sprites[P_GetVehicleSprite2FromPlayer(&vehicles[vehicle], spr2)].spriteframes[frame];
+    }
+
+    if (vehiclespr != NULL) 
+    {
+        int32_t vehicleoffset = vehicles[vehicle].heightoffset;
+        sprpatch = Patch_GetRotatedSprite(sprframe, NULL, frame, rotation, sprframe->flip & (1<<rotation), true, false, &skins[skin]->sprinfo[spr2], vehicle, vehiclespr, vehicleoffset, PU_PATCH_ROTATED);
+    }
+    else
+    {
+        sprpatch = static_cast<patch_t*>(W_CachePatchNum(sprframe->lumppat[rotation], PU_CACHE));
+    
+        if (sprframe->flip & (1<<rotation)) // Only for first sprite
+        {
+            addflags ^= V_FLIP; // This sprite is left/right flipped!
+        }
+    }
 
 	if ((skins[skin]->highresscale != FRACUNIT)||(scale != FRACUNIT))
 	{
@@ -1261,6 +1299,7 @@ static void F_DrawCreditsObjects()
                                   dscredits.creditsobj[i].scale,
                                   4,
                                   dscredits.creditsobj[i].skin,
+                                  dscredits.creditsobj[i].vehicle,
                                   dscredits.creditsobj[i].spinout ? SPR2_SPIN : SPR2_FSTN,
                                   dscredits.creditsobj[i].spinout ? (((ticker * 5)/8) & 7) : 2,
                                   ticker + i,
