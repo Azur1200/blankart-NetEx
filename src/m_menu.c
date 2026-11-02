@@ -1024,6 +1024,7 @@ static playersetupstate_e playersetup_state;
 static int32_t css_skin_memory;
 static int32_t css_vehicle_memory;
 static int32_t css_follower_memory;
+static int32_t css_tuning_memory;
 
 static int32_t css_sel_x;
 static int32_t css_sel_y;
@@ -4016,7 +4017,7 @@ static fixed_t M_DrawMenuItem(const menupanelinst_t *pi, menuitem_t *item, fixed
 
 			if (cv == &cv_chooseskin)
 				str = skins[cv_chooseskin.value]->realname;
-			if (cv == &cv_choosevehicle)
+			else if (cv == &cv_choosevehicle)
 				str = vehicles[cv_choosevehicle.value].realname;
 			else if (cv == &cv_choosefollower)
 				str = cv_choosefollower.value == -1 ? "None" : followers[cv_choosefollower.value].name;
@@ -4024,6 +4025,8 @@ static fixed_t M_DrawMenuItem(const menupanelinst_t *pi, menuitem_t *item, fixed
 				str = dummystaffname;
 			else if (cv == &cv_dummycolor)
 				str = skincolors[cv_dummycolor.value].name;
+			else if (cv == &cv_dummystats)
+				str = "";
 			else if (cv == &cv_dummyserverpage)
 				str = va("%d of %d", cv->value + 1, dummyserverpage_cons_t[1].value + 1);
 			else if (cv == &cv_soundtest && cv_soundtest.value)
@@ -4047,7 +4050,7 @@ static fixed_t M_DrawMenuItem(const menupanelinst_t *pi, menuitem_t *item, fixed
 			fixed_t w = V_StringWidth(str, vflags)*FRACUNIT;
 			V_DrawStringAtFixed(BASEVIDWIDTH*FRACUNIT - x - w, y, (warning ? warningflags : highlightflags)|vflags, str);
 
-			if (selected && cv != &cv_nextmap && cv != &cv_nextcup)
+			if (selected && cv != &cv_nextmap && cv != &cv_nextcup && cv != &cv_dummystats)
 			{
 				vflags &= ~(V_FLIP|V_PARAMMASK);
 				V_DrawFixedCharacter(BASEVIDWIDTH*FRACUNIT - x - 10*FRACUNIT - w - (skullAnimCounter/5)*FRACUNIT, y,
@@ -10020,15 +10023,8 @@ static void MD_DrawCssStatBars(menupanelinst_t *pi)
 	// uint8_t *handlingcolour = R_GetTranslationColormap(TC_DEFAULT, SKINCOLOR_MINT, GTC_MENUCACHE);
 	uint8_t *subcolour = R_GetTranslationColormap(TC_DEFAULT, SKINCOLOR_BLACK, GTC_MENUCACHE);
 
-	int32_t skintodisplay = cv_chooseskin.value;
-	uint8_t speed = skins[skintodisplay]->kartspeed;
-	uint8_t weight = skins[skintodisplay]->kartweight;
-
-	if (cv_dummyrestatspeed[setupplayer].value || cv_dummyrestatweight[setupplayer].value)
-	{
-		speed = cv_dummyrestatspeed[setupplayer].value;  
-        weight = cv_dummyrestatweight[setupplayer].value;
-	}
+	uint8_t speed = (cv_dummystats.value % TUNINGGRIDWIDTH) + 1;
+	uint8_t weight = (cv_dummystats.value / TUNINGGRIDWIDTH) + 1;
 
 	sx = (pi->x + speeditem->x)/FRACUNIT;
 	sy = (pi->y + speeditem->y)/FRACUNIT;
@@ -10136,7 +10132,7 @@ static void MD_DrawCssCharacter(menupanelinst_t *pi)
 	uint8_t spinframe = 1;
 
 	mx = pi->x/FRACUNIT;
-	my = pi->y/FRACUNIT;
+	my = pi->y/FRACUNIT + 6;
 
 	// anim the player in the box
 	multi_tics -= renderdeltatics;
@@ -10275,7 +10271,7 @@ static void MD_DrawCssFollower(menupanelinst_t *pi)
 		int32_t skintodisplay = cv_chooseskin.value;
 
 		mx = pi->x/FRACUNIT;
-		my = pi->y/FRACUNIT;
+		my = pi->y/FRACUNIT + 6;
 
 		follower_t fl = followers[cv_choosefollower.value]; // shortcut for our sanity
 
@@ -10375,7 +10371,7 @@ static void MD_DrawCssVehicle(menupanelinst_t *pi)
 	int32_t vehicletodisplay = cv_choosevehicle.value;
 
 	mx = pi->x/FRACUNIT;
-	my = pi->y/FRACUNIT;
+	my = pi->y/FRACUNIT + 6;
 
 	sprdef = &vehicles[vehicletodisplay].sprites[SPRV_VSTN];
 	if (!sprdef->numframes) // No frames ??
@@ -10409,11 +10405,23 @@ static inline int32_t MapGridSelectToEntry(int32_t row, int32_t column, int32_t 
 
 static void HandlePlayerSetupCharacterCleanup(void)
 {
-	M_GetPlayerState(skinsorted[MapGridSelectToEntry(css_sel_x, css_sel_y, SKINGRIDWIDTH)], false, false);
-	FilterVehiclesForSkin(skinsorted[MapGridSelectToEntry(css_sel_x, css_sel_y, SKINGRIDWIDTH)]);
+	int32_t oldskinnum = cv_chooseskin.value;
+	int32_t skinnum = skinsorted[MapGridSelectToEntry(css_sel_x, css_sel_y, SKINGRIDWIDTH)];
+	M_GetPlayerState(skinnum, false, false);
+	FilterVehiclesForSkin(skinnum);
 	SortVehicles();
 	CV_SetValue(&cv_choosevehicle, vehiclesorted[FindSortedVehicleIndex(cv_choosevehicle.value)]);
 	css_vehicle_memory = cv_choosevehicle.value;
+
+	uint8_t oldspeed = skins[oldskinnum]->kartspeed - 1;
+	uint8_t oldweight = skins[oldskinnum]->kartweight - 1;
+	if (oldweight * TUNINGGRIDWIDTH + oldspeed == cv_dummystats.value)
+	{
+		oldspeed = skins[skinnum]->kartspeed - 1;  
+		oldweight = skins[skinnum]->kartweight - 1;
+		css_tuning_memory = oldweight * TUNINGGRIDWIDTH + oldspeed;
+		CV_SetValue(&cv_dummystats, css_tuning_memory);
+	}
 }
 
 static void HandlePlayerSetupFollowerCleanup(void)
@@ -10424,6 +10432,14 @@ static void HandlePlayerSetupFollowerCleanup(void)
 static void HandlePlayerSetupVehicleCleanup(void)
 {
 	M_GetPlayerState(cv_chooseskin.value, false, true);
+}
+
+static void HandlePlayerSetupTuningCleanup(void)
+{
+	uint8_t speed = css_sel_x;
+	uint8_t weight = css_sel_y;
+
+	CV_SetValue(&cv_dummystats, weight * TUNINGGRIDWIDTH + speed);
 }
 
 static dboolean HandlePlayerSetupCharacterSelect(int32_t choice)
@@ -10707,6 +10723,50 @@ static dboolean HandlePlayerSetupFollowerSelect(int32_t choice)
 	return true;
 }
 
+
+static dboolean HandlePlayerSetupTuningSelect(int32_t choice)
+{
+	if (M_MenuButtonPressed(0, MBT_INFO2))
+	{
+		skin_t *skin = skins[cv_chooseskin.value];
+		uint8_t oldspeed = skin->kartspeed - 1;
+		uint8_t oldweight = skin->kartweight - 1;
+		CV_SetValue(&cv_dummystats, oldweight * TUNINGGRIDWIDTH + oldspeed);
+
+		css_sel_x = oldspeed;
+		css_sel_y = oldweight;
+
+		S_StartSound(NULL, sfx_menu1);
+	}
+	else if (M_MenuButtonPressed(0, MBT_CONFIRM))
+	{
+		css_tuning_memory = cv_dummystats.value;
+		css_sel_x = css_tuning_memory % TUNINGGRIDWIDTH;
+        css_sel_y = css_tuning_memory / TUNINGGRIDWIDTH;
+		playersetup_state = PSET_TUNING_JUST;
+
+		S_StartSound(NULL, sfx_s221);
+		HandlePlayerSetupTuningCleanup();
+		M_SetMenuDelay(0);
+	}
+	else if (M_MenuButtonPressed(0, MBT_CANCEL))
+	{
+		CV_SetValue(&cv_dummystats, css_tuning_memory);
+		css_sel_x = css_tuning_memory % TUNINGGRIDWIDTH;
+        css_sel_y = css_tuning_memory / TUNINGGRIDWIDTH;
+		playersetup_state = PSET_TUNING_JUST;
+
+		S_StartSound(NULL, sfx_menu1);
+		HandlePlayerSetupTuningCleanup();
+		M_SetMenuDelay(0);
+	}
+	else
+	{
+		return false;
+	}
+	return true;
+}
+
 static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setuptype)
 {
 	menupanelinst_t *pi = &curpanels[panelOn];
@@ -10753,11 +10813,10 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			gridWidth = TUNINGGRIDWIDTH;
 			gridHeight = TUNINGGRIDHEIGHT;
 			gridElementCount = TUNINGGRIDWIDTH * TUNINGGRIDHEIGHT;
+			// ?
 			gridElements = NULL;
 			gridSortingFunc = NULL;
-			gridMemory = cv_dummystats.value;
-			//todo
-			return false;
+			gridMemory = css_tuning_memory;
 			break;
 		default:
 			return false;
@@ -10796,6 +10855,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		S_StartSound(NULL, sfx_menu1);
 		M_SetMenuDelay(0);
 
+		// look into using a function table for this could be nice for making menu grids in SOC too
 		switch (setuptype)
 		{
 			case PSET_CHARACTER:
@@ -10806,6 +10866,9 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 				break;
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
+				break;
+			case PSET_TUNING:
+				HandlePlayerSetupTuningCleanup();
 				break;
 			default:
 				return false;
@@ -10850,6 +10913,9 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			case PSET_TUNING:
+				HandlePlayerSetupTuningCleanup();
+				break;
 			default:
 				return false;
 		}
@@ -10890,6 +10956,9 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			case PSET_TUNING:
+				HandlePlayerSetupTuningCleanup();
+				break;
 			default:
 				return false;
 		}
@@ -10926,6 +10995,9 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			case PSET_TUNING:
+				HandlePlayerSetupTuningCleanup();
+				break;
 			default:
 				return false;
 		}
@@ -10946,12 +11018,19 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 				if (!HandlePlayerSetupFollowerSelect(choice))
 					return false;
 				break;
+			case PSET_TUNING:
+				if (!HandlePlayerSetupTuningSelect(choice))
+					return false;
+				break;
 			default:
 				return false;
 		}
 	}
 
-	CV_SetValue(cv, (*gridElements)[MapGridSelectToEntry(css_sel_x, css_sel_y, gridWidth)]);
+	if (gridElements != NULL)
+	{
+		CV_SetValue(cv, (*gridElements)[MapGridSelectToEntry(css_sel_x, css_sel_y, gridWidth)]);
+	}
 	return true;
 }
 
@@ -11166,6 +11245,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 		uint8_t weight = skins[cv_chooseskin.value]->kartweight - 1;
 		CV_SetValue(&cv_dummystats, weight * TUNINGGRIDWIDTH + speed);
 	}
+	css_tuning_memory = cv_dummystats.value;
 
 	Skinsort_option_Onchange();
 
@@ -11231,15 +11311,7 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 		(((skins[cv_chooseskin.value]->flags & SF_COMPOSITE) != SF_COMPOSITE) 
 		|| !CanChangeVehicle(pnum == 0 ? consoleplayer : g_localplayers[pnum]))
 	);
-
-	// dboolean visible = cv_skinselectstyle.value == 0;
-	// M_SetItemVisible(pmain, "ACCELERATION", false);
-	// M_SetItemVisible(pmain, "MAXSPEED", false);
-	// M_SetItemVisible(pmain, "HANDLING", false);
-	// M_SetItemVisible(pmain, "WEIGHT", false);
-	// M_SetItemVisible(pmain, "ARROWLR", false);
-	// M_SetItemVisible(pmain, "ARROWUD", false);
-	// M_SetItemVisible(pmain, "STATBG", false);
+	M_SetItemDisabled(pmain, "TUNING", !cv_allowrestat.value);
 
 	M_SetItemVisible(pmain, "SPEEDBAR", true);
 	M_SetItemVisible(pmain, "WEIGHTBAR", true);
@@ -11254,6 +11326,7 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 	// if (cv_skinselectstyle.value == 1)
 	CV_SetValue(&cv_chooseskin, css_skin_memory);
 	CV_SetValue(&cv_choosevehicle, css_vehicle_memory);
+	CV_SetValue(&cv_dummystats, css_tuning_memory);
 
 	const char *followername = cv_choosefollower.value == -1 ?
 		"None" : followers[cv_choosefollower.value].skinname;
@@ -11265,6 +11338,44 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 		cv_playercolor[setupplayer].name, 	skincolors[cv_dummycolor.value].name,
 		cv_follower[setupplayer].name,    	followername
 	));
+
+	// crying
+	uint8_t oldspeed = skins[cv_chooseskin.value]->kartspeed - 1;
+	uint8_t oldweight = skins[cv_chooseskin.value]->kartweight - 1;
+	if (oldweight * TUNINGGRIDWIDTH + oldspeed == cv_dummystats.value)
+	{
+		if (setupplayer)
+		{
+			COM_BufInsertText(va(
+				"restat%d off\n",
+				setupplayer + 1
+			));
+		}
+		else
+		{
+			COM_BufInsertText(va("restat off\n"));
+		}
+	}
+	else
+	{
+		if (setupplayer)
+		{
+			COM_BufInsertText(va(
+				"restat%d %d %d\n",
+				setupplayer + 1,
+				(cv_dummystats.value % TUNINGGRIDWIDTH) + 1,
+				(cv_dummystats.value / TUNINGGRIDWIDTH) + 1
+			));
+		}
+		else
+		{
+			COM_BufInsertText(va(
+				"restat %d %d\n",
+				(cv_dummystats.value % TUNINGGRIDWIDTH) + 1,
+				(cv_dummystats.value / TUNINGGRIDWIDTH) + 1
+			));
+		}
+	}
 	return true;
 }
 
