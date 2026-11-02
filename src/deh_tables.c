@@ -916,6 +916,7 @@ struct menu_drawer_s const MENU_DRAWERS[] = {
 	{ "DRAWSETUPMULTIPLAYERMENUCHARACTER", &MD_DrawSetupMultiPlayerMenuCharacter },
 	{ "DRAWSETUPMULTIPLAYERMENUVEHICLE", &MD_DrawSetupMultiPlayerMenuVehicle },
 	{ "DRAWSETUPMULTIPLAYERMENUFOLLOWER", &MD_DrawSetupMultiPlayerMenuFollower },
+	{ "DRAWSETUPMULTIPLAYERMENUTUNING", &MD_DrawSetupMultiPlayerMenuTuning },
 	{ "DRAWVIDEOMODE", &MD_DrawVideoMode },
 	{ "DRAWADDONS", &MD_DrawAddons },
 	{ "DRAWPLAYBACKMENU", &MD_DrawPlaybackMenu },

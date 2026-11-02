@@ -595,9 +595,6 @@ consvar_t cv_nextcup = CVAR_INIT ("nextcup", "0", CV_HIDEN|CV_CALL|CV_NOINIT, CV
 static CV_PossibleValue_t skins_cons_t[] = {{0, "MIN"}, {MAXSKINS, "MAX"}, {0, NULL}};
 consvar_t cv_chooseskin = CVAR_INIT ("chooseskin", "0", CV_HIDEN, skins_cons_t, NULL);
 
-// static CV_PossibleValue_t skinselectstyle_cons_t[] = {{0, "Bar"}, {1, "Grid"}, {0, NULL}};
-// consvar_t cv_skinselectstyle = CVAR_INIT ("skinselectstyle", "Grid", CV_SAVE|CV_CALL|CV_NOINIT, skinselectstyle_cons_t, Skinselectstyle_option_Onchange);
-
 static CV_PossibleValue_t skinselectsort_cons_t[] = {
 	{SKINMENUSORT_ID, 		"Order Added"},
 	{SKINMENUSORT_NAME, 	"Name"},
@@ -623,6 +620,10 @@ consvar_t cv_choosevehicle = CVAR_INIT ("choosevehicle", "0", CV_HIDEN, vehicles
 
 static CV_PossibleValue_t followers_cons_t[] = {{-1, "MIN"}, {MAXFOLLOWERS, "MAX"}, {0, NULL}};
 consvar_t cv_choosefollower = CVAR_INIT ("choosefollower", "-1", CV_HIDEN, followers_cons_t, NULL);
+
+// 1-9 on both axis
+static CV_PossibleValue_t stats_cons_t[] = {{0, "MIN"}, {(9*9)-1, "MAX"}, {0, NULL}};
+consvar_t cv_dummystats = CVAR_INIT ("dummystats", "0", CV_HIDEN, stats_cons_t, NULL);
 
 // This gametype list is integral for many different reasons.
 // When you add gametypes here, don't forget to update them in dehacked.c and doomstat.h!
@@ -1013,6 +1014,10 @@ void Moviemode_option_Onchange(void)
 
 #define VEHICLEGRIDWIDTH 2
 #define VEHICLEGRIDHEIGHT 3
+
+// 1 to 9
+#define TUNINGGRIDWIDTH 9
+#define TUNINGGRIDHEIGHT 9
 
 static playersetupstate_e playersetup_state;
 
@@ -3554,6 +3559,8 @@ void M_Init(void)
 
 	CV_RegisterVar(&cv_choosevehicle);
 	CV_RegisterVar(&cv_vehicleselectsort);
+
+	CV_RegisterVar(&cv_dummystats);
 
 	CV_RegisterVar(&cv_autorecord);
 
@@ -9930,6 +9937,52 @@ void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi)
 	}
 }
 
+
+void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
+{
+	if (playersetup_state != PSET_TUNING && playersetup_state != PSET_TUNING_JUST) return;
+
+	// we'll need new graphics for this
+	const UINT8 *cursorflash = V_GetStringColormap(highlightflags);
+	const UINT8 *cursorcolour = R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE);
+	patch_t *statback = W_CachePatchName("K_STATBG", PU_CACHE);
+	patch_t *statdot[] = 
+	{
+		W_CachePatchName("K_SDOT0", PU_CACHE),
+		W_CachePatchName("K_SDOT1", PU_CACHE),
+		W_CachePatchName("K_SDOT2", PU_CACHE),
+	};
+
+	int32_t gridx = pi->x/FRACUNIT + 5;
+	int32_t gridy = pi->y/FRACUNIT + 5;
+
+	int32_t skintodisplay = cv_chooseskin.value;
+	uint8_t speed = skins[skintodisplay]->kartspeed;
+	uint8_t weight = skins[skintodisplay]->kartweight;
+
+	if (cv_dummyrestatspeed[setupplayer].value || cv_dummyrestatweight[setupplayer].value)
+	{
+		speed = cv_dummyrestatspeed[setupplayer].value;  
+        weight = cv_dummyrestatweight[setupplayer].value;
+	}
+
+	V_DrawFixedPatch((gridx)<<FRACBITS, (gridy)<<FRACBITS, FRACUNIT, 0, statback, NULL);
+	
+	gridx += 4;
+	gridy += 4;
+
+	V_DrawFixedPatch(((gridx) + ((speed-1)*8))<<FRACBITS, ((gridy) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot[0], NULL);
+
+	speed = cv_dummystats.value % TUNINGGRIDWIDTH;
+	weight = cv_dummystats.value / TUNINGGRIDWIDTH;
+
+	if (playersetup_state == PSET_TUNING_JUST)
+		V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[1], NULL);
+	else
+		V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[1], (skullAnimCounter < 4) ? cursorflash : NULL);
+	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], cursorcolour);
+}
+
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
 {
 	int32_t sx, sy;
@@ -9970,6 +10023,12 @@ static void MD_DrawCssStatBars(menupanelinst_t *pi)
 	int32_t skintodisplay = cv_chooseskin.value;
 	uint8_t speed = skins[skintodisplay]->kartspeed;
 	uint8_t weight = skins[skintodisplay]->kartweight;
+
+	if (cv_dummyrestatspeed[setupplayer].value || cv_dummyrestatweight[setupplayer].value)
+	{
+		speed = cv_dummyrestatspeed[setupplayer].value;  
+        weight = cv_dummyrestatweight[setupplayer].value;
+	}
 
 	sx = (pi->x + speeditem->x)/FRACUNIT;
 	sy = (pi->y + speeditem->y)/FRACUNIT;
@@ -10689,6 +10748,17 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			gridSortingFunc = FindSortedFollowerIndex;
 			gridMemory = css_follower_memory;
 			break;
+		case PSET_TUNING:
+			cv = &cv_dummystats;
+			gridWidth = TUNINGGRIDWIDTH;
+			gridHeight = TUNINGGRIDHEIGHT;
+			gridElementCount = TUNINGGRIDWIDTH * TUNINGGRIDHEIGHT;
+			gridElements = NULL;
+			gridSortingFunc = NULL;
+			gridMemory = cv_dummystats.value;
+			//todo
+			return false;
+			break;
 		default:
 			return false;
 	}
@@ -10699,9 +10769,12 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		{
 			M_RawSetItemOn(pi, pi->itemon + (M_ItemSelectable(&pi->items[pi->itemon + 1]) ? 1 : 2));
 			CV_SetValue(cv, gridMemory);
-			sortedIndex = gridSortingFunc(cv->value);
-			css_sel_x = sortedIndex % gridWidth;
-			css_sel_y = sortedIndex / gridWidth;
+			if (gridSortingFunc != NULL)
+			{
+				sortedIndex = gridSortingFunc(cv->value);
+				css_sel_x = sortedIndex % gridWidth;
+				css_sel_y = sortedIndex / gridWidth;
+			}
 
 			playersetup_state = PSET_NONE;
 			css_sel_ydrag = CLAMP(css_sel_y - gridHeight + 1, 0, ((gridElementCount - 1) / gridWidth) - gridHeight + 1);
@@ -10734,6 +10807,8 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			default:
+				return false;
 		}
 	}
 	else if (menucmd[0].dpad_ud < 0)
@@ -10742,9 +10817,12 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 		{
 			M_RawSetItemOn(pi, pi->itemon - (M_ItemSelectable(&pi->items[pi->itemon - 1]) ? 1 : 2));
 			CV_SetValue(cv, gridMemory);
-			sortedIndex = gridSortingFunc(cv->value);
-			css_sel_x = sortedIndex % gridWidth;
-			css_sel_y = sortedIndex / gridWidth;
+			if (gridSortingFunc != NULL)
+			{
+				sortedIndex = gridSortingFunc(cv->value);
+				css_sel_x = sortedIndex % gridWidth;
+				css_sel_y = sortedIndex / gridWidth;
+			}
 
 			playersetup_state = PSET_NONE;
 
@@ -10772,6 +10850,8 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			default:
+				return false;
 		}
 	}
 	else if (menucmd[0].dpad_lr < 0)
@@ -10810,6 +10890,8 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			default:
+				return false;
 		}
 	}
 	else if (menucmd[0].dpad_lr > 0)
@@ -10844,6 +10926,8 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 			case PSET_FOLLOWER:
 				HandlePlayerSetupFollowerCleanup();
 				break;
+			default:
+				return false;
 		}
 	}
 	else
@@ -10873,7 +10957,7 @@ static dboolean HandlePlayerSetupGrid(int32_t choice, playersetupstate_e setupty
 
 int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 {
-	if (playersetup_state != PSET_CHARACTER && playersetup_state != PSET_VEHICLE && playersetup_state != PSET_FOLLOWER)
+	if (playersetup_state != PSET_CHARACTER && playersetup_state != PSET_VEHICLE && playersetup_state != PSET_FOLLOWER && playersetup_state != PSET_TUNING)
 	{
 		if (M_MenuButtonPressed(0, MBT_CONFIRM))
 		{
@@ -10913,6 +10997,17 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 				M_GetFollowerState(cv_choosefollower.value);
 				return true;
 			}
+			else if (M_IsItemOn(&curpanels[panelOn], "TUNING"))
+			{
+				int32_t sortedIndex = cv_dummystats.value;
+				css_sel_x = sortedIndex % TUNINGGRIDWIDTH;
+				css_sel_y = sortedIndex / TUNINGGRIDWIDTH;
+				css_sel_ydrag = 0;
+
+				playersetup_state = PSET_TUNING;
+				S_StartSound(NULL, sfx_menu1);
+				return true;
+			}
 			return false;
 		}
 		if (menucmd[0].dpad_lr != 0)
@@ -10943,6 +11038,15 @@ int32_t MR_HandleSetupMultiPlayerMenu(int32_t choice)
 				css_sel_ydrag = CLAMP(css_sel_y - SKINGRIDHEIGHT + 1, 0, (numfollowers / SKINGRIDWIDTH) - SKINGRIDHEIGHT + 1);
 
 				playersetup_state = PSET_FOLLOWER;
+			}
+			else if (M_IsItemOn(&curpanels[panelOn], "TUNING"))
+			{
+				int32_t sortedIndex = cv_dummystats.value;
+				css_sel_x = sortedIndex % TUNINGGRIDWIDTH;
+				css_sel_y = sortedIndex / TUNINGGRIDWIDTH;
+				css_sel_ydrag = 0;
+
+				playersetup_state = PSET_TUNING;
 			}
 			// fall-thru into navigation
 		}
@@ -11052,6 +11156,17 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 	dummycolorplayer = arg;
 	playersetup_state = PSET_NONE;
 
+	if (cv_dummyrestatspeed[arg].value || cv_dummyrestatweight[arg].value)
+	{
+		CV_SetValue(&cv_dummystats, cv_dummyrestatweight[arg].value * TUNINGGRIDWIDTH + cv_dummyrestatspeed[arg].value);
+	}
+	else
+	{
+		uint8_t speed = skins[cv_chooseskin.value]->kartspeed - 1;
+		uint8_t weight = skins[cv_chooseskin.value]->kartweight - 1;
+		CV_SetValue(&cv_dummystats, weight * TUNINGGRIDWIDTH + speed);
+	}
+
 	Skinsort_option_Onchange();
 
 	M_GetPlayerState(css_skin_memory, false, false); // update player state
@@ -11070,6 +11185,7 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 	menupanelinst_t *pcharacter = M_GetPanel("SKIN");
 	menupanelinst_t *pvehicle = M_GetPanel("VEHICLE");
 	menupanelinst_t *pfollower = M_GetPanel("FOLLOWER");
+	menupanelinst_t *ptuning = M_GetPanel("TUNING");
 
 	switch (playersetup_state)
 	{
@@ -11078,23 +11194,34 @@ void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 			pcharacter->visible = true;
 			pvehicle->visible = false;
 			pfollower->visible = false;
+			ptuning->visible = false;
 			break;
 		case PSET_VEHICLE:
 		case PSET_VEHICLE_JUST:
 			pcharacter->visible = false;
 			pvehicle->visible = true;
 			pfollower->visible = false;
+			ptuning->visible = false;
 			break;
 		case PSET_FOLLOWER:
 		case PSET_FOLLOWER_JUST:
 			pcharacter->visible = false;
 			pvehicle->visible = false;
 			pfollower->visible = true;
+			ptuning->visible = false;
+			break;
+		case PSET_TUNING:
+		case PSET_TUNING_JUST:
+			pcharacter->visible = false;
+			pvehicle->visible = false;
+			pfollower->visible = false;
+			ptuning->visible = true;
 			break;
 		default:
 			pcharacter->visible = false;
 			pvehicle->visible = false;
 			pfollower->visible = false;
+			ptuning->visible = false;
 			break;
 	}
 
@@ -11143,6 +11270,12 @@ int32_t MR_QuitMultiPlayerMenu(int32_t choice)
 
 #undef SKINGRIDWIDTH
 #undef SKINGRIDHEIGHT
+
+#undef VEHICLEGRIDWIDTH
+#undef VEHICLEGRIDWIDTH
+
+#undef TUNINGGRIDHEIGHT
+#undef TUNINGGRIDHEIGHT
 
 void M_AddMenuColor(uint16_t color) {
 	menucolor_t *c;

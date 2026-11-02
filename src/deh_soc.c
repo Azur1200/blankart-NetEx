@@ -2158,6 +2158,7 @@ static struct { const char *name; consvar_t *var; } HIDDENVARS[] = {
 	{ "CHOOSESKIN", &cv_chooseskin },
 	{ "CHOOSEVEHICLE", &cv_choosevehicle },
 	{ "CHOOSEFOLLOWER", &cv_choosefollower },
+	{ "DUMMYSTATS", &cv_dummystats },
 	{ "DUMMYGPDIFFICULTY", &cv_dummygpdifficulty },
 	{ "DUMMYGPENCORE", &cv_dummygpencore },
 	{ "NEXTMAP", &cv_nextmap },

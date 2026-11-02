@@ -563,6 +563,7 @@ void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi);
 void MD_DrawConnectMenu(menupanelinst_t *pi);
 void MD_DrawVideoMode(menupanelinst_t *pi);
 void MD_DrawAddons(menupanelinst_t *pi);
@@ -631,7 +632,7 @@ extern consvar_t cv_newgametype, cv_nextmap, cv_nextcup, cv_chooseskin, cv_serve
 extern consvar_t cv_dummygpdifficulty, cv_dummygpencore;
 extern consvar_t cv_dummymenuplayer, cv_dummyteam, cv_dummyspectate, cv_dummyscramble;
 extern consvar_t cv_dummystaff;
-extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_choosefollower, cv_dummycolor, cv_choosevehicle;
+extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_choosefollower, cv_dummycolor, cv_choosevehicle, cv_dummystats;
 extern consvar_t cv_dummyserverpage;
 
 typedef enum
@@ -646,6 +647,9 @@ typedef enum
 
 	PSET_FOLLOWER,
 	PSET_FOLLOWER_JUST,
+
+	PSET_TUNING,
+	PSET_TUNING_JUST,
 } playersetupstate_e;
 
 extern consvar_t cv_menucaps;
