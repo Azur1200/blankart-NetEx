@@ -1410,6 +1410,15 @@ static void M_ResetCvar(menuitem_t *item)
 		if (skinno != -1 && skincolors[skins[skinno]->prefcolor].accessible)
 			CV_SetValue(cv, skins[skinno]->prefcolor);
 	}
+	else if (cv == &cv_dummystats)
+	{
+		skin_t *skin = skins[cv_chooseskin.value];
+		uint8_t oldspeed = skin->kartspeed - 1;
+		uint8_t oldweight = skin->kartweight - 1;
+
+		CV_SetValue(cv, oldweight * TUNINGGRIDWIDTH + oldspeed);
+		css_tuning_memory = cv->value;
+	}
 	else
 		CV_Set(cv, cv->defaultvalue);
 }
@@ -3371,6 +3380,7 @@ static void M_HandleMenuInput(void)
 			if (item->cvar == NULL
 				|| item->cvar == &cv_chooseskin
 				|| item->cvar == &cv_choosevehicle
+				|| item->cvar == &cv_choosefollower
 				|| item->cvar == &cv_dummystaff
 				|| item->cvar == &cv_nextmap
 				|| item->cvar == &cv_nextcup
@@ -3827,7 +3837,7 @@ static fixed_t M_DrawMenuItem(const menupanelinst_t *pi, menuitem_t *item, fixed
 			continue;
 
 		fixed_t scale = part->small ? FRACUNIT/2 : FRACUNIT;
-		int32_t colorflag;
+		int32_t colorflag = 0;
 
 		if (item->status & IT_SECRET)
 		{
@@ -9559,10 +9569,6 @@ static fixed_t	follower_tics;
 static uint32_t	follower_frame;	// used for FF_ANIMATE garbo
 static state_t	*follower_state;
 
-// used for vehicle display on player setup menu
-static fixed_t	vehicle_tics;
-static state_t	*vehicle_state;
-
 // spins the character on the CSS while this is positive
 static uint8_t css_spintimer;
 
@@ -9720,7 +9726,6 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 	spriteframe_t *sprframe;
 
 	int32_t gridx, gridy;
-	int32_t cursorx = 0, cursory = 0;
 	int32_t calcs;
 
 	int32_t vehicletodisplay = cv_choosevehicle.value;
@@ -9817,7 +9822,7 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 
 		// draw body class icon
 		{
-			patch_t *p;
+			patch_t *p = NULL;
 			switch (R_GetVehicleKindFromClass(vehicles[vehiclenum].vehicleclass))
 			{
 				case VK_SADD:
@@ -9830,7 +9835,7 @@ void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi)
 					p = W_CachePatchName("CSSKRTIC", PU_CACHE);
 					break;
 			}
-			if (p)
+			if (p != NULL)
 				V_DrawFixedPatch((gridx + 1) * FRACUNIT, (gridy + 7) * FRACUNIT, FRACUNIT, 0, p, colormap);
 		}
 	}
@@ -9946,8 +9951,10 @@ void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 	if (playersetup_state != PSET_TUNING && playersetup_state != PSET_TUNING_JUST) return;
 
 	// we'll need new graphics for this
-	const UINT8 *cursorflash = V_GetStringColormap(highlightflags);
-	const UINT8 *cursorcolour = R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE);
+	int32_t skintodisplay = cv_chooseskin.value;
+	const uint8_t *cursorflash = V_GetStringColormap(highlightflags);
+	const uint8_t *cursorcolour = R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE);
+	const uint8_t *characolour = R_GetTranslationColormap(0, skins[skintodisplay]->prefcolor, GTC_MENUCACHE);
 	patch_t *statback = W_CachePatchName("K_STATBG", PU_CACHE);
 	patch_t *statdot[] = 
 	{
@@ -9959,31 +9966,29 @@ void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 	int32_t gridx = pi->x/FRACUNIT + 5;
 	int32_t gridy = pi->y/FRACUNIT + 5;
 
-	int32_t skintodisplay = cv_chooseskin.value;
-	uint8_t speed = skins[skintodisplay]->kartspeed;
-	uint8_t weight = skins[skintodisplay]->kartweight;
-
-	if (cv_dummyrestatspeed[setupplayer].value || cv_dummyrestatweight[setupplayer].value)
-	{
-		speed = cv_dummyrestatspeed[setupplayer].value;  
-        weight = cv_dummyrestatweight[setupplayer].value;
-	}
-
+	uint8_t speed = skins[skintodisplay]->kartspeed - 1;
+	uint8_t weight = skins[skintodisplay]->kartweight - 1;
+	
 	V_DrawFixedPatch((gridx)<<FRACBITS, (gridy)<<FRACBITS, FRACUNIT, 0, statback, NULL);
 	
 	gridx += 4;
 	gridy += 4;
 
-	V_DrawFixedPatch(((gridx) + ((speed-1)*8))<<FRACBITS, ((gridy) + ((weight-1)*8))<<FRACBITS, FRACUNIT, 0, statdot[0], NULL);
+	// skin's defaults
+	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[0], NULL);
 
+	// cursor
 	speed = cv_dummystats.value % TUNINGGRIDWIDTH;
 	weight = cv_dummystats.value / TUNINGGRIDWIDTH;
-
 	if (playersetup_state == PSET_TUNING_JUST)
 		V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[1], NULL);
 	else
 		V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[1], (skullAnimCounter < 4) ? cursorflash : NULL);
-	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], cursorcolour);
+
+	// current selection
+	speed = css_tuning_memory % TUNINGGRIDWIDTH;
+	weight = css_tuning_memory / TUNINGGRIDWIDTH;
+	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], characolour);
 }
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
@@ -10377,10 +10382,7 @@ static void MD_DrawCssVehicle(menupanelinst_t *pi)
 	if (!sprdef->numframes) // No frames ??
 		return; // Can't render
 
-	// frame = vehicle_state->frame & FF_FRAMEMASK;
-	// if (frame >= sprdef->numframes) // Walking animation missing
-		frame = 0; // Try to use standing frame
-	
+	frame = 0; // Try to use standing frame
 	sprframe = &sprdef->spriteframes[frame];
 	patch = W_CachePatchNum(sprframe->lumppat[1], PU_CACHE);
 	if (sprframe->flip & 2) // Only for first sprite

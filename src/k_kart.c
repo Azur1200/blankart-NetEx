@@ -125,7 +125,7 @@ uint16_t ranksort_positions[MAXPLAYERS] = {0};
 
 void K_InitRankScoreTrackers(void)
 {
-	I_OutputMsg("init rankscore trackers\n");
+	CONS_Debug(DBG_GAMELOGIC, "init rankscore trackers\n");
 
 	int32_t i = 0;
 	for (i = 0; i < MAXPLAYERS; i++)

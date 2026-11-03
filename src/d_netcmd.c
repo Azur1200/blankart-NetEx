@@ -3206,7 +3206,6 @@ static void Got_WeaponPref(uint8_t **cp,int32_t playernum)
 			SendKick(playernum, KICK_MSG_CON_FAIL);
 		return;
 	}
-	CONS_Printf("netcmd recieved %d %d tuning\n", kartspeedrestat, kartweightrestat);
 	player->kartspeedrestat = kartspeedrestat;
 	player->kartweightrestat = kartweightrestat;
 
