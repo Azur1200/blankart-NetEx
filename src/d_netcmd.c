@@ -424,23 +424,23 @@ consvar_t cv_followercolor[MAXSPLITSCREENPLAYERS] = {
 
 static CV_PossibleValue_t restatvalue_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
 consvar_t cv_dummyrestatspeed[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatspeed", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed2", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed3", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed4", "0", 0, restatvalue_cons_t, NULL)
+	CVAR_INIT ("restatspeed", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange),
+	CVAR_INIT ("restatspeed2", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange2),
+	CVAR_INIT ("restatspeed3", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange3),
+	CVAR_INIT ("restatspeed4", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange4)
 };
 consvar_t cv_dummyrestatweight[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatweight", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight2", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight3", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight4", "0", 0, restatvalue_cons_t, NULL)
+	CVAR_INIT ("restatweight", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange),
+	CVAR_INIT ("restatweight2", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange2),
+	CVAR_INIT ("restatweight3", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange3),
+	CVAR_INIT ("restatweight4", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange4)
 };
 
 consvar_t cv_dummyrestatrandom[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatrandom", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom2", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom3", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom4", "No", 0, CV_YesNo, NULL)
+	CVAR_INIT ("restatrandom", "No", CV_CALL, CV_YesNo, weaponPrefChange),
+	CVAR_INIT ("restatrandom2", "No", CV_CALL, CV_YesNo, weaponPrefChange2),
+	CVAR_INIT ("restatrandom3", "No", CV_CALL, CV_YesNo, weaponPrefChange3),
+	CVAR_INIT ("restatrandom4", "No", CV_CALL, CV_YesNo, weaponPrefChange4)
 };
 
 // Toggle for automatic voice preferences on voice change
@@ -3206,8 +3206,15 @@ static void Got_WeaponPref(uint8_t **cp,int32_t playernum)
 			SendKick(playernum, KICK_MSG_CON_FAIL);
 		return;
 	}
+	CONS_Printf("netcmd recieved %d %d tuning\n", kartspeedrestat, kartweightrestat);
 	player->kartspeedrestat = kartspeedrestat;
 	player->kartweightrestat = kartweightrestat;
+
+	if (player->jointime <= 1)
+	{
+		player->kartspeed = player->kartspeedrestat;
+		player->kartweight = player->kartweightrestat;
+	}
 
 	uint8_t driftmode = READUINT8(*cp);
 	if (driftmode >= NUMDRIFTMODES)

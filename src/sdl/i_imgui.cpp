@@ -236,7 +236,7 @@ static void PlayerDisplay(player_t *player, int32_t recursive_mobj, int32_t recu
 		}
 	}
 	ImGui::Text("Speed Weight: %d %d", player->kartspeed, player->kartweight);
-	ImGui::Text("Req.Speed Req.Weight: %d %d", player->kartspeedrestat, player->kartspeedrestat);
+	ImGui::Text("Req.Speed Req.Weight: %d %d", player->kartspeedrestat, player->kartweightrestat);
 	ImGui::Text("Random Restat: %s", player->randomrestat ? "True" : "False");
 
 	ImGui::Text("Speed: %d (%d%%)", player->speed, totalspeed);

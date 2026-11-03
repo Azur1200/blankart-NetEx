@@ -11237,7 +11237,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 
 	if (cv_dummyrestatspeed[arg].value || cv_dummyrestatweight[arg].value)
 	{
-		CV_SetValue(&cv_dummystats, cv_dummyrestatweight[arg].value * TUNINGGRIDWIDTH + cv_dummyrestatspeed[arg].value);
+		CV_SetValue(&cv_dummystats, (cv_dummyrestatweight[arg].value - 1) * TUNINGGRIDWIDTH + (cv_dummyrestatspeed[arg].value - 1));
 	}
 	else
 	{
