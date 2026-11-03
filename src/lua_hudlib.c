@@ -1767,6 +1767,7 @@ static luaL_Reg lib_draw[] = {
 	{"cachePatchRotated", libd_cachePatch}, // Backcompat for v1 extension rotated patch caching.
 	{"getSpritePatch", libd_getSpritePatch},
 	{"getSprite2Patch", libd_getSprite2Patch},
+	{"getSpriteVehiclePatch", libd_getSpriteVehiclePatch},
 	{"getColormap", libd_getColormap},
 	{"getStringColormap", libd_getStringColormap},
 	{"getSectorColormap", libd_getSectorColormap},
