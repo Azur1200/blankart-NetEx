@@ -3209,7 +3209,7 @@ static void Got_WeaponPref(uint8_t **cp,int32_t playernum)
 	player->kartspeedrestat = kartspeedrestat;
 	player->kartweightrestat = kartweightrestat;
 
-	if (player->jointime <= 1)
+	if (player->jointime <= 1 && player->kartspeedrestat && player->kartweightrestat)
 	{
 		player->kartspeed = player->kartspeedrestat;
 		player->kartweight = player->kartweightrestat;
