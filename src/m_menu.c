@@ -9954,7 +9954,6 @@ void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 	int32_t skintodisplay = cv_chooseskin.value;
 	const uint8_t *cursorflash = V_GetStringColormap(highlightflags);
 	const uint8_t *cursorcolour = R_GetTranslationColormap(0, cv_dummycolor.value, GTC_MENUCACHE);
-	const uint8_t *characolour = R_GetTranslationColormap(0, skins[skintodisplay]->prefcolor, GTC_MENUCACHE);
 	patch_t *statback = W_CachePatchName("K_STATBG", PU_CACHE);
 	patch_t *statdot[] = 
 	{
@@ -9988,7 +9987,9 @@ void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 	// current selection
 	speed = css_tuning_memory % TUNINGGRIDWIDTH;
 	weight = css_tuning_memory / TUNINGGRIDWIDTH;
-	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], characolour);
+	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], cursorcolour);
+
+	//todo: draw various info like top speed and drift charge rate etc etc
 }
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
