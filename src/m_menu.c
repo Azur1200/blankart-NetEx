@@ -9945,6 +9945,88 @@ void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi)
 	}
 }
 
+static fixed_t TopSpeedFromStat(uint8_t kartspeed, int8_t class)
+{
+	const fixed_t xspd = (3*FRACUNIT)/64;
+	fixed_t g_cc = K_GetKartGameSpeedScalar(class) + xspd;
+	fixed_t k_speed = 150;
+	fixed_t finalspeed;
+
+	k_speed += kartspeed*3; // 153 - 177
+
+	finalspeed = FixedMul(k_speed<<14, g_cc);
+	return finalspeed;
+}
+
+static uint32_t DriftSparkValueFromStat(uint8_t kartspeed, uint8_t kartweight)
+{
+	return (26*4 + kartspeed*2 + (9 - kartweight))*8;
+}
+
+static uint32_t DriftSparkIntegral(uint8_t kartspeed, uint8_t kartweight)
+{
+	uint32_t driftadditive = 24;
+	uint32_t chargePerLevel = DriftSparkValueFromStat(kartspeed, kartweight);
+
+	return chargePerLevel/driftadditive;
+}
+
+static void MD_DrawStatsInfo(menupanelinst_t *pi)
+{
+	int32_t px = pi->x/FRACUNIT;
+    int32_t py = pi->y/FRACUNIT;
+
+	uint8_t speed = (cv_dummystats.value % TUNINGGRIDWIDTH) + 1;
+	uint8_t weight = (cv_dummystats.value / TUNINGGRIDWIDTH) + 1;
+
+	fixed_t conv_speed = 0;
+	char speed_unit[8];
+
+	uint8_t engineclass = KARTSPEED_DEFAULT;
+	if (gametypes[gametype]->rules & GTR_BATTLESPEED)
+	{
+		if (cv_kartbattlespeed.value == KARTSPEED_AUTO)
+			engineclass = ((speedscramble == -1) ? KARTSPEED_EASY : (uint8_t)speedscramble);
+		else
+			engineclass = (uint8_t)cv_kartbattlespeed.value;
+	}
+	else
+	{
+		if (cv_kartspeed.value == KARTSPEED_AUTO)
+			engineclass = ((speedscramble == -1) ? KARTSPEED_DEFAULT : (uint8_t)speedscramble);
+		else
+			engineclass = (uint8_t)cv_kartspeed.value;
+	}
+	
+	// top speed
+	conv_speed = TopSpeedFromStat(speed, engineclass);
+	switch (cv_kartspeedometer.value)
+	{
+		case 1: // km/h
+			conv_speed = FixedMul(conv_speed, 142371); // 2.172409058
+			strcpy(speed_unit, "km/h");
+			break;
+		case 2: // mi/h
+			conv_speed = FixedMul(stplyr->speed, 88465);
+			strcpy(speed_unit, "mi/h");
+			break;
+		
+		default: // fu/t and % (relative measurements need not apply here)
+			strcpy(speed_unit, "FU/T");
+			break;
+	}
+	V_DrawRightAlignedThinString(px + 146 - 2, py + 2, V_ALLOWLOWERCASE, va("Top Speed:\n%.2f %s\n(%s)", 
+		FixedToFloat(conv_speed), speed_unit, kartspeed_cons_t[engineclass+1].strvalue)
+	);
+
+	// todo? acceleration, the math is weird though as it's scaled by top speed twice
+	
+	// spark rate
+	conv_speed = FixedDiv(DriftSparkIntegral(speed, weight), TICRATE);
+	V_DrawRightAlignedThinString(px + 146 - 2, py + 2 + 34, V_ALLOWLOWERCASE, va("Drift:\n%.2f s\nper level\n(%.2f s lv.4)", 
+		FixedToFloat(conv_speed), FixedToFloat(conv_speed * 4))
+	);
+}
 
 void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 {
@@ -9989,7 +10071,7 @@ void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
 	weight = css_tuning_memory / TUNINGGRIDWIDTH;
 	V_DrawFixedPatch(((gridx) + ((speed)*8))<<FRACBITS, ((gridy) + ((weight)*8))<<FRACBITS, FRACUNIT, 0, statdot[2], cursorcolour);
 
-	//todo: draw various info like top speed and drift charge rate etc etc
+	MD_DrawStatsInfo(pi);
 }
 
 static void MD_DrawCssStatBars(menupanelinst_t *pi)
