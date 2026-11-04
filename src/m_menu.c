@@ -9971,6 +9971,26 @@ static uint32_t DriftSparkIntegral(uint8_t kartspeed, uint8_t kartweight)
 	return chargePerLevel/driftadditive;
 }
 
+static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t width, int32_t height, int32_t pad, fixed_t fill, char *msg)
+{
+	int32_t px = pi->x/FRACUNIT;
+    int32_t py = pi->y/FRACUNIT;
+
+	px += x;
+	py += y;
+
+	// back of bar
+	V_DrawFill(px, py, width, height, 149);
+	
+	px += pad;
+	py += pad;
+	// fill
+	V_DrawFill(px, py, FixedMul((width - (pad*2)), fill), height - (pad*2), 80);
+
+	// text
+	V_DrawSmallString(px, py, V_ALLOWLOWERCASE, msg);
+}
+
 static void MD_DrawStatsInfo(menupanelinst_t *pi)
 {
 	int32_t px = pi->x/FRACUNIT;
@@ -10015,16 +10035,22 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 			strcpy(speed_unit, "FU/T");
 			break;
 	}
-	V_DrawRightAlignedThinString(px + 146 - 2, py + 2, V_ALLOWLOWERCASE, va("Top Speed:\n%.2f %s\n(%s)", 
-		FixedToFloat(conv_speed), speed_unit, kartspeed_cons_t[engineclass+1].strvalue)
+	// bar is relative to absolute max speed in expert mode
+	// 1 speed easy shows up at roughly halfway on the bar
+	MD_DrawInfoBar(pi, 146 - 2 - 56, 4, 54, 12, 1, 
+		FixedDiv(TopSpeedFromStat(speed, engineclass)*2, TopSpeedFromStat(9, KARTSPEED_EXPERT)*2), 
+		va("Top Speed:\n%.2f %s", FixedToFloat(conv_speed), speed_unit)
 	);
 
 	// todo? acceleration, the math is weird though as it's scaled by top speed twice
+
+	// turn rate aka handling
 	
 	// spark rate
 	conv_speed = FixedDiv(DriftSparkIntegral(speed, weight), TICRATE);
-	V_DrawRightAlignedThinString(px + 146 - 2, py + 2 + 34, V_ALLOWLOWERCASE, va("Drift:\n%.2f s\nper level\n(%.2f s lv.4)", 
-		FixedToFloat(conv_speed), FixedToFloat(conv_speed * 4))
+	MD_DrawInfoBar(pi, 146 - 2 - 56, 4 + 16, 54, 12, 1, 
+		FRACUNIT - FixedDiv(DriftSparkValueFromStat(speed, weight) - 848, 192), 
+		va("Drift Charge:\n%.2f s/lv.", FixedToFloat(conv_speed))
 	);
 }
 
