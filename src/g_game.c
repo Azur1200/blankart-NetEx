@@ -207,7 +207,6 @@ uint8_t currentrecordpresetversion = 1;
 
 static dboolean exitgame = false;
 static dboolean retrying = false;
-static dboolean retryingmodeattack = false;
 
 uint8_t stagefailed; // Used for GEMS BONUS? Also to see if you beat the stage.
 
@@ -819,7 +818,7 @@ void G_ClearRecords(void)
 	strbuf_append(&pv, "Remove Charge Only");
 	strbuf_append(&pv, "kartbumpspring");
 	strbuf_append(&pv, "Yes");
-	
+
 	pv = G_AddRecordPresetVersion(preset, 3);
 	strbuf_append(&pv, "kartrings");
 	strbuf_append(&pv, "Yes");
@@ -1390,7 +1389,7 @@ retrygetcontrol:
 		deviceID = 0;
 		goto retrygetcontrol;
 	}
-	
+
 	if (value > deadzone)
 	{
 		return value;
@@ -1410,14 +1409,14 @@ vector3_t G_PlayerInputSensor(uint8_t p, motionsensortype_e sensor)
 #endif
 		return out;
 	}
-	
+
 	deviceID = I_GetControllerSlotfromID(I_GetControllerIDForPlayer(p));
 	if (deviceID >= MAXDEVICES)
 		return out;
 
 	if (deviceID == INVALID_DEVICE || deviceID == KEYBOARD_MOUSE_DEVICE)
 		return out;
-	
+
 	switch (sensor)
 	{
 		case ACCELEROMETER:
@@ -1628,7 +1627,7 @@ void G_BuildTiccmd(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer)
 	if (cv_tiltcontrol[forplayer].value == TILTCONTROL_STEER || cv_tiltcontrol[forplayer].value == TILTCONTROL_ON)
 	{
 		fixed_t rate = FixedDiv(abs(joystickvector.xaxis), JOYAXISRANGE);
-		accelerometertilt = 
+		accelerometertilt =
 			(FixedMul(rate, joystickvector.xaxis*FRACUNIT)/FRACUNIT) +
 			(FixedMul(FRACUNIT-rate, G_GetGamepadTilt(forplayer)*FRACUNIT)/FRACUNIT);
 	}
@@ -1897,7 +1896,7 @@ void G_BuildTiccmd(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer)
 		cmd->turning = KART_FULLTURN;
 	else if (cmd->turning < -KART_FULLTURN)
 		cmd->turning = -KART_FULLTURN;
-		
+
 	if (!spectating)
 	{
 		if (cmd->angle > KART_FULLTURN)
@@ -2078,7 +2077,7 @@ void G_DoLoadLevelEx(dboolean resetplayer, gamestate_t newstate)
 	{
 		if (camera[i].chase)
 			P_ResetCamera(&players[displayplayers[i]], &camera[i]);
-		
+
 		// reset freelook stuff
 		camera[i].freelook_held = false;
 		camera[i].freelook_pitch = 0;
@@ -2164,6 +2163,7 @@ dboolean G_IsTitleCardAvailable(void)
 }
 
 int32_t pausedelay = 0;
+int32_t retrytime  = 0;
 static int32_t camtoggledelay[MAXSPLITSCREENPLAYERS];
 static int32_t spectatedelay[MAXSPLITSCREENPLAYERS];
 static int32_t respawndelay[MAXSPLITSCREENPLAYERS];
@@ -2335,29 +2335,12 @@ dboolean G_Responder(event_t *ev)
 		}
 	}
 
-	// update keys current state
-	G_MapEventsToControls(ev);
-
 	switch (ev->type)
 	{
 		case ev_keydown:
 			if (G_ControlBoundToKey(0, gc_pause, ev->data1, true))
 			{
-				if (modeattacking && !demo.playback && (gamestate == GS_LEVEL))
-				{
-					if (menustack[0] || pausedelay < 0 || leveltime < 2)
-						return true;
-
-					if (pausedelay < 1+(NEWTICRATE/2))
-						pausedelay = 1+(NEWTICRATE/2);
-					else if (++pausedelay > 1+(NEWTICRATE/2)+(NEWTICRATE/3))
-					{
-						G_SetModeAttackRetryFlag();
-						return true;
-					}
-					pausedelay++; // counteract subsequent subtraction this frame
-				}
-				else
+				if (!(modeattacking && !demo.playback && (gamestate == GS_LEVEL)))
 				{
 					int32_t oldpausedelay = pausedelay;
 					pausedelay = (NEWTICRATE/7);
@@ -2956,6 +2939,24 @@ void G_Ticker(dboolean run)
 				pausedelay++;
 		}
 
+		if (modeattacking && !demo.playback && (gamestate == GS_LEVEL) && !G_GetRetryFlag() && leveltime > 2)
+		{
+			if (G_PlayerInputDown(0, gc_pause, false, DEADZONE_BUTTON))
+			{
+				retrytime++;
+
+				if (retrytime > 1+(NEWTICRATE/2)+(NEWTICRATE/3))
+				{
+					if (!G_GetRetryFlag())
+						G_SetRetryFlag();
+				}
+			}
+			else if (retrytime > 0)
+			{
+				retrytime--;
+			}
+		}
+
 		for (i = 0; i < MAXSPLITSCREENPLAYERS; i++)
 		{
 			if (camtoggledelay[i])
@@ -3356,7 +3357,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 
 			notifyrestat = (
 				randomrestat ||
-				kartspeedrestat != players[player].kartspeed || 
+				kartspeedrestat != players[player].kartspeed ||
 				kartweightrestat != players[player].kartweight
 			) && cv_notifyrestat.value;
 		}
@@ -3364,7 +3365,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		{
 			kartspeed = skins[players[player].skin]->kartspeed;
 			kartweight = skins[players[player].skin]->kartweight;
-			
+
 			notifyrestat = (
 				players[player].kartspeed != skins[players[player].skin]->kartspeed ||
 				players[player].kartweight != skins[players[player].skin]->kartweight
@@ -4235,10 +4236,11 @@ void G_FinishExitLevel(void)
 	{
 		G_ResetAllControllerRumbles();
 
+		const dboolean worknetgame = (demo.playback ? demo.netgame : netgame);
 		if (g_exit.retry)
 		{
 			// Restart cup here whenever we do Online GP
-			if (!netgame)
+			if (!worknetgame)
 			{
 				// We have lives, just redo this one course.
 				G_SetRetryFlag();
@@ -4249,14 +4251,29 @@ void G_FinishExitLevel(void)
 		{
 			// We were in a Special Stage.
 			// We can still progress to the podium when we game over here.
-			const dboolean special = grandprixinfo.gp == true && grandprixinfo.eventmode == GPEVENT_SPECIAL;
+			const dboolean special = grandprixinfo.gp == true && grandprixinfo.cup != NULL && grandprixinfo.eventmode == GPEVENT_SPECIAL;
 
-			if (!netgame && !special)
+			if (demo.playback && !worknetgame)
+			{
+				// Guarantee conclusion to Special Stage
+				G_SetRetryFlag();
+				return;
+			}
+
+			if (!worknetgame && !special)
 			{
 				// Back to the menu with you.
-				D_QuitNetGame();
-				CL_Reset();
-				D_StartTitle();
+				if (restoremenustack[0])
+				{
+					M_RestoreMenuStack(false);
+				}
+				else
+				{
+					D_QuitNetGame();
+					CL_Reset();
+					D_StartTitle();
+				}
+
 				return;
 			}
 		}
@@ -5043,7 +5060,7 @@ void G_AddMapToBuffer(mapnum_t map)
 			{
 				mapheaderinfo[i]->justPlayed = upperJustPlayedLimit;
 			}
-			
+
 			if (mapheaderinfo[i]->justPlayed > 0)
 			{
 				mapheaderinfo[i]->justPlayed--;
@@ -5581,8 +5598,10 @@ static void G_DoCompleted(void)
 {
 	int32_t i, j = 0;
 
-	if (modeattacking && pausedelay)
-		pausedelay = 0;
+	S_StopSounds();
+
+	if (modeattacking && retrytime)
+		retrytime = 0;
 
 	gameaction = ga_nothing;
 
@@ -5659,8 +5678,6 @@ static void G_DoCompleted(void)
 
 	if (automapactive)
 		AM_Stop();
-
-	S_StopSounds();
 
 	prevmap = (mapnum_t)(gamemap-1);
 
@@ -7096,20 +7113,9 @@ dboolean G_GetRetryFlag(void)
 	return retrying;
 }
 
-void G_SetModeAttackRetryFlag(void)
+dboolean G_IsModeAttackRetrying(void)
 {
-	retryingmodeattack = true;
-	G_SetRetryFlag();
-}
-
-void G_ClearModeAttackRetryFlag(void)
-{
-	retryingmodeattack = false;
-}
-
-dboolean G_GetModeAttackRetryFlag(void)
-{
-	return retryingmodeattack;
+	return retrying && modeattacking != ATTACKING_NONE;
 }
 
 // Time utility functions
