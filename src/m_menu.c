@@ -9963,10 +9963,10 @@ void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi)
 	}
 }
 
-static fixed_t TopSpeedFromStat(uint8_t kartspeed, int8_t class)
+static fixed_t TopSpeedFromStat(uint8_t kartspeed, int8_t engineclass)
 {
 	const fixed_t xspd = (3*FRACUNIT)/64;
-	fixed_t g_cc = K_GetKartGameSpeedScalar(class) + xspd;
+	fixed_t g_cc = K_GetKartGameSpeedScalar(engineclass) + xspd;
 	fixed_t k_speed = 150;
 	fixed_t finalspeed;
 
@@ -10001,6 +10001,17 @@ static fixed_t TurningDegPerSecFromStat(uint8_t kartspeed, uint8_t kartweight, u
 	return AngleFixed(FixedMul(KART_FULLTURN, adjustangle)<<TICCMD_REDUCE) * TICRATE; // """"small""""" effect
 }
 
+static fixed_t AccelRecursion(uint8_t kartspeed, uint8_t engineclass, fixed_t oldspeed)
+{
+	const fixed_t accelmax = 4000;
+	const fixed_t p_speed = TopSpeedFromStat(kartspeed, engineclass);
+	fixed_t k_accel = 32; // 36;
+
+	k_accel += 4 * (9 - kartspeed); // 32 - 64
+
+	return FixedMul(FixedDiv(accelmax-k_accel, accelmax), oldspeed) + FixedMul(p_speed, FixedDiv(k_accel, accelmax));
+}
+
 static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t width, int32_t height, int32_t pad, fixed_t fill, char *msg)
 {
 	int32_t px = pi->x/FRACUNIT;
@@ -10019,6 +10030,49 @@ static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t wi
 
 	// text
 	V_DrawSmallString(px, py, V_ALLOWLOWERCASE, msg);
+}
+
+static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, int32_t width, int32_t height, int32_t pad, 
+	uint8_t kartspeed, uint8_t engineclass, char *msg)
+{
+	const fixed_t p_speed = TopSpeedFromStat(kartspeed, engineclass);
+	const uint32_t MAXTICKS = 350;
+	const uint32_t INTERVAL = 35;
+	fixed_t speed = 0;
+	fixed_t prevspeed = 0;
+
+	int32_t px = pi->x/FRACUNIT;
+    int32_t py = pi->y/FRACUNIT;
+
+	px += x;
+	py += y;
+
+	// back of bar
+	V_DrawFill(px, py, width, height, 149);
+	
+	px += pad;
+	py += pad;
+	width -= 2*pad;
+	height -= 2*pad;
+	// fill
+	V_DrawFill(px, py, width, height, 147);
+
+	// populate samples
+	for (uint32_t t = 0; t < MAXTICKS; t++)
+	{
+		speed = AccelRecursion(kartspeed, engineclass, speed);
+		if ((t > 0) && !(t % INTERVAL))
+		{
+			fixed_t prevx = FixedMul(FixedDiv(t-INTERVAL, MAXTICKS), width<<FRACBITS);
+			fixed_t prevy = FixedMul(FixedDiv(prevspeed, p_speed), height<<FRACBITS);
+			fixed_t currx = FixedMul(FixedDiv(t, MAXTICKS), width<<FRACBITS);
+			fixed_t curry = FixedMul(FixedDiv(speed, p_speed), height<<FRACBITS);
+			V_DrawFixedLine((px<<FRACBITS) + prevx, (py<<FRACBITS) + prevy, 
+				(px<<FRACBITS) + currx, (py<<FRACBITS) + curry, FRACUNIT, 80);
+			prevspeed = speed;
+		}
+	}
+	
 }
 
 static void MD_DrawStatsInfo(menupanelinst_t *pi)
@@ -10090,8 +10144,12 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 		va("Drift Charge:\n%.2f s/lv.", FixedToFloat(conv_speed))
 	);
 
-	// todo? acceleration, the math is weird though as it's scaled by top speed twice
+	// acceleration, the math is weird though as it's scaled by top speed twice
 	// we have line drawing functions so I wanna present as a graph
+	MD_DrawAccelGraph(pi, px, py + 64, 54, 32, 1, 
+		speed, engineclass,
+		"Accel."
+	);
 }
 
 void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
