@@ -9971,6 +9971,18 @@ static uint32_t DriftSparkIntegral(uint8_t kartspeed, uint8_t kartweight)
 	return chargePerLevel/driftadditive;
 }
 
+static fixed_t TurningDegPerSecFromStat(uint8_t kartspeed, uint8_t kartweight, uint8_t engineclass)
+{
+	// original calc uses player's speed during gameplay as a factor to make a ratio
+	// here just assume we goin at top speed
+	fixed_t topspeed = TopSpeedFromStat(kartspeed, engineclass);
+	
+	// 3 * topspeed - topspeed
+	// the fuck?
+	fixed_t adjustangle = FixedDiv((2*topspeed)>>FRACBITS, ((3*topspeed)>>FRACBITS) + kartweight);
+	return AngleFixed(FixedMul(KART_FULLTURN, adjustangle)<<TICCMD_REDUCE) * TICRATE; // """"small""""" effect
+}
+
 static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t width, int32_t height, int32_t pad, fixed_t fill, char *msg)
 {
 	int32_t px = pi->x/FRACUNIT;
@@ -9993,8 +10005,8 @@ static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t wi
 
 static void MD_DrawStatsInfo(menupanelinst_t *pi)
 {
-	int32_t px = pi->x/FRACUNIT;
-    int32_t py = pi->y/FRACUNIT;
+	int32_t px = 0;
+    int32_t py = 0;
 
 	uint8_t speed = (cv_dummystats.value % TUNINGGRIDWIDTH) + 1;
 	uint8_t weight = (cv_dummystats.value / TUNINGGRIDWIDTH) + 1;
@@ -10017,6 +10029,9 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 		else
 			engineclass = (uint8_t)cv_kartspeed.value;
 	}
+
+	px = 146 - 2 - 56;
+	py = 4;
 	
 	// top speed
 	conv_speed = TopSpeedFromStat(speed, engineclass);
@@ -10037,21 +10052,28 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 	}
 	// bar is relative to absolute max speed in expert mode
 	// 1 speed easy shows up at roughly halfway on the bar
-	MD_DrawInfoBar(pi, 146 - 2 - 56, 4, 54, 12, 1, 
+	MD_DrawInfoBar(pi, px, py, 54, 12, 1, 
 		FixedDiv(TopSpeedFromStat(speed, engineclass)*2, TopSpeedFromStat(9, KARTSPEED_EXPERT)*2), 
 		va("Top Speed:\n%.2f %s", FixedToFloat(conv_speed), speed_unit)
 	);
-
-	// todo? acceleration, the math is weird though as it's scaled by top speed twice
-
+	
 	// turn rate aka handling
+	// I don't feel like doing the three-variable optimization problem to get the absolute maximum turn rate rn
+	conv_speed = TurningDegPerSecFromStat(speed, weight, engineclass);
+	MD_DrawInfoBar(pi, px, py + 16, 54, 12, 1, 
+		FixedDiv(conv_speed - (82*FRACUNIT + FRACUNIT/2), 22*FRACUNIT + FRACUNIT/2), 
+		va("Turning Rate:\n%.2f deg/s", FixedToFloat(conv_speed))
+	);
 	
 	// spark rate
 	conv_speed = FixedDiv(DriftSparkIntegral(speed, weight), TICRATE);
-	MD_DrawInfoBar(pi, 146 - 2 - 56, 4 + 16, 54, 12, 1, 
+	MD_DrawInfoBar(pi, px, py + 32, 54, 12, 1, 
 		FRACUNIT - FixedDiv(DriftSparkValueFromStat(speed, weight) - 848, 192), 
 		va("Drift Charge:\n%.2f s/lv.", FixedToFloat(conv_speed))
 	);
+
+	// todo? acceleration, the math is weird though as it's scaled by top speed twice
+	// we have line drawing functions so I wanna present as a graph
 }
 
 void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi)
