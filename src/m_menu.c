@@ -10026,18 +10026,22 @@ static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t wi
 	px += pad;
 	py += pad;
 	// fill
+	V_DrawFill(px, py, width - (pad*2), height - (pad*2), 158);
 	V_DrawFill(px, py, FixedMul((width - (pad*2)), fill), height - (pad*2), 80);
 
 	// text
 	V_DrawSmallString(px, py, V_ALLOWLOWERCASE, msg);
 }
 
-static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, int32_t width, int32_t height, int32_t pad, 
-	uint8_t kartspeed, uint8_t engineclass, char *msg)
+// https://www.desmos.com/calculator/qnxwb88prw
+// and https://www.desmos.com/calculator/iamlt5jwmu
+static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, 
+	int32_t width, int32_t height, int32_t head, int32_t pad, 
+	uint8_t kartspeed, uint8_t engineclass, char *msg , char *unit)
 {
 	const fixed_t p_speed = TopSpeedFromStat(kartspeed, engineclass);
-	const uint32_t MAXTICKS = 350;
-	const uint32_t INTERVAL = 35;
+	const uint32_t MAXTICKS = TICRATE*10;
+	const uint32_t INTERVAL = TICRATE;
 	fixed_t speed = 0;
 	fixed_t prevspeed = 0;
 
@@ -10048,17 +10052,22 @@ static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, int32_t
 	py += y;
 
 	// back of bar
-	V_DrawFill(px, py, width, height, 149);
+	V_DrawFill(px, py, width, height + head, 149);
 	
 	px += pad;
 	py += pad;
+
+	// text
+	V_DrawSmallString(px, py, V_ALLOWLOWERCASE, msg);
+	py += head;
+	
 	width -= 2*pad;
 	height -= 2*pad;
 	// fill
-	V_DrawFill(px, py, width, height, 147);
+	V_DrawFill(px, py, width, height, 158);
 
 	// populate samples
-	for (uint32_t t = 0; t < MAXTICKS; t++)
+	for (uint32_t t = 0; t <= MAXTICKS; t++)
 	{
 		speed = AccelRecursion(kartspeed, engineclass, speed);
 		if ((t > 0) && !(t % INTERVAL))
@@ -10067,12 +10076,14 @@ static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, int32_t
 			fixed_t prevy = FixedMul(FixedDiv(prevspeed, p_speed), height<<FRACBITS);
 			fixed_t currx = FixedMul(FixedDiv(t, MAXTICKS), width<<FRACBITS);
 			fixed_t curry = FixedMul(FixedDiv(speed, p_speed), height<<FRACBITS);
-			V_DrawFixedLine((px<<FRACBITS) + prevx, (py<<FRACBITS) + prevy, 
-				(px<<FRACBITS) + currx, (py<<FRACBITS) + curry, FRACUNIT, 80);
+			V_DrawFixedLine((px<<FRACBITS) + prevx, ((py + height)<<FRACBITS) - prevy, 
+				(px<<FRACBITS) + currx, ((py + height)<<FRACBITS) - curry, FRACUNIT/2, 80);
 			prevspeed = speed;
 		}
 	}
 	
+	// unit
+	V_DrawRightAlignedSmallString(px+width, py+height-4, V_ALLOWLOWERCASE, unit);
 }
 
 static void MD_DrawStatsInfo(menupanelinst_t *pi)
@@ -10103,7 +10114,7 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 	}
 
 	px = 146 - 2 - 56;
-	py = 4;
+	py = 2;
 	
 	// top speed
 	conv_speed = TopSpeedFromStat(speed, engineclass);
@@ -10122,33 +10133,34 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 			strcpy(speed_unit, "FU/T");
 			break;
 	}
+	// top speed
 	// bar is relative to absolute max speed in expert mode
 	// 1 speed easy shows up at roughly halfway on the bar
 	MD_DrawInfoBar(pi, px, py, 54, 12, 1, 
 		FixedDiv(TopSpeedFromStat(speed, engineclass)*2, TopSpeedFromStat(9, KARTSPEED_EXPERT)*2), 
 		va("Top Speed:\n%.2f %s", FixedToFloat(conv_speed), speed_unit)
 	);
+
+	// acceleration: the math is weird though as it's scaled by top speed twice
+	// we have line drawing functions so I wanna present as a graph
+	MD_DrawAccelGraph(pi, px, py + 14, 54, 32, 6, 1, 
+		speed, engineclass,
+		"Acceleration", "0-10s"
+	);
 	
 	// turn rate aka handling
 	// I don't feel like doing the three-variable optimization problem to get the absolute maximum turn rate rn
 	conv_speed = TurningDegPerSecFromStat(speed, weight, engineclass);
-	MD_DrawInfoBar(pi, px, py + 16, 54, 12, 1, 
+	MD_DrawInfoBar(pi, px, py + 54, 54, 12, 1, 
 		FixedDiv(conv_speed - (82*FRACUNIT + FRACUNIT/2), 22*FRACUNIT + FRACUNIT/2), 
 		va("Turning Rate:\n%.2f deg/s", FixedToFloat(conv_speed))
 	);
 	
 	// spark rate
 	conv_speed = FixedDiv(DriftSparkIntegral(speed, weight), TICRATE);
-	MD_DrawInfoBar(pi, px, py + 32, 54, 12, 1, 
+	MD_DrawInfoBar(pi, px, py + 68, 54, 12, 1, 
 		FRACUNIT - FixedDiv(DriftSparkValueFromStat(speed, weight) - 848, 192), 
 		va("Drift Charge:\n%.2f s/lv.", FixedToFloat(conv_speed))
-	);
-
-	// acceleration, the math is weird though as it's scaled by top speed twice
-	// we have line drawing functions so I wanna present as a graph
-	MD_DrawAccelGraph(pi, px, py + 64, 54, 32, 1, 
-		speed, engineclass,
-		"Accel."
 	);
 }
 
