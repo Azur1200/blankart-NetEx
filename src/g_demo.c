@@ -11,8 +11,10 @@
 /// \file  g_demo.c
 /// \brief Demo recording and playback
 
+#include <errno.h>
+
+// for replay dates
 #include <time.h>
-#include <locale.h>
 
 #include "command.h"
 #include "doomdef.h"
@@ -75,6 +77,9 @@ consvar_t cv_netdemosyncquality = CVAR_INIT ("netdemo_syncquality", "1", CV_SAVE
 
 consvar_t cv_netdemosize = CVAR_INIT ("netdemo_size", "6", CV_SAVE, CV_Natural, NULL);
 consvar_t cv_resyncdemo = CVAR_INIT("democonsistency", "On", 0, CV_OnOff, NULL);
+
+static CV_PossibleValue_t demodateformat_cons_t[] = {{0, "Automatic"}, {1, "EU"}, {2, "US"}, {0, NULL}};
+consvar_t cv_demodateformat = CVAR_INIT("netdemo_dateformat", "Automatic", CV_SAVE, demodateformat_cons_t, NULL);
 
 static int32_t ReplaySave(int32_t choice)
 {
@@ -3573,76 +3578,115 @@ uint8_t G_CmpDemoTime(char *oldname, char *newname)
 	return c;
 }
 
-static char *G_GetDemoDate(menudemo_t *pdemo)
+#if defined (_WIN32)
+// return the file creation time
+// useful for demos that were renamed
+// windows only, as file creation times are
+// very unreliable (or non existant depending on fs) on linux
+static time_t G_GetCreationTime(char *filepath)
 {
-	char *datetime;
+	struct stat fileinfo;
+
+	if (stat(filepath, &fileinfo) == 0)
+		return fileinfo.st_ctime;
+
+	return 0;
+}
+#endif
+
+static char *G_GetDemoDate(menudemo_t *pdemo, const char *dateformat)
+{
+	char *endPos = NULL;
+	char *datetime = NULL;
+	size_t datetime_size = 0;
+	time_t file_time = 0;
+	struct tm tm_buf = {0};
+	CLEANUP(pfree) char *filename = NULL;
+
+	// get le filepath
+	filename = strdup(pdemo->filepath);
+
+	if (!filename)
+		return NULL;
+
+	// get the actual filename Zzz...
+	nameonly(filename);
+
+	// the first 10 characters of a replay name is a unix timestamp
+	if (strlen(filename) < 10)
+	{
+#if defined (_WIN32)
+		// try to get file creation time
+		file_time = G_GetCreationTime(pdemo->filepath);
+		goto skipfilenametime;
+#else
+		return NULL;
+#endif
+	}
+
+#ifndef AVOID_ERRNO
+	errno = 0;
+#endif
+	// get the timestamp as actual numbers lul
+	file_time = strtol(filename, &endPos, 10);
+
+	if (endPos == filename // Empty string
+#ifndef AVOID_ERRNO
+		|| errno == ERANGE // Number out-of-range
+#endif
+		|| file_time < 0) // Number is not positive
+	{
+#if defined (_WIN32)
+		// just try and get the creation time then
+		file_time = G_GetCreationTime(pdemo->filepath);
+#else
+		return NULL;
+#endif
+	}
+
+	// then throw it into localtime to get an actual human readable format lmao
+#if defined(_WIN32)
+skipfilenametime:
+	if ((localtime_s(&tm_buf, &file_time) != 0) ||
+		(tm_buf.tm_year <= 110)) // cant believe we ended up in 1970
+	{
+		// uh ohh, we got an invalid time
+		// try one more time getting the creation time
+		file_time = G_GetCreationTime(pdemo->filepath);
+
+		if ((localtime_s(&tm_buf, &file_time) != 0) ||
+			(tm_buf.tm_year <= 110))
+			return NULL;
+	}
+#else
+	if ((localtime_r(&file_time, &tm_buf) == NULL) ||
+		(tm_buf.tm_year <= 110)) // cant believe we ended up in 1970
+		return NULL;
+#endif
+
 	datetime = malloc(sizeof(pdemo->date)); // mallocma balls
+	datetime_size = sizeof(pdemo->date); // mallocma nuts
 
 	// no mallocma balls... :c
 	if (!datetime)
+		return NULL;
+
+	if (strftime(datetime, datetime_size, dateformat, &tm_buf) == 0)
 	{
 		free(datetime);
 		return NULL;
 	}
-
-	// get the actual filename Zzz...
-	const char *filename;
-
-	filename = strrchr(pdemo->filepath, '/');
-	if (!filename)
-		filename = strrchr(pdemo->filepath, '\\');
-
-	if (!filename)
-	{
-		free(datetime);
-		return NULL;
-	}
-
-	filename = filename + 1; // filename, filename, filename, filename.....
-
-	// get only the first 10 characters (time before conversion)
-	char timestr[10];
-	strncpy(timestr , filename, 10);
-
-	// convert it to long Zzz....
-	long longtime = 0;
-	longtime = strtol(timestr, NULL, 10);
-
-	// then throw it into localtime to get an actual human readable format lmao
-	struct tm tm_buf;
-	time_t demo_date = 0;
-
-	demo_date = longtime;
-#if defined(_WIN32)
-	localtime_s(&tm_buf, &demo_date);
-#else
-	localtime_r(&demo_date, &tm_buf);
-#endif
-
-	// cant believe we ended up in 1970
-	if (tm_buf.tm_year == 70)
-	{
-		free(datetime);
-		return NULL;
-	}
-
-	const char *format;
-
-	// US ppl are special (:
-	if (strstr(setlocale(LC_TIME, NULL), "en_US"))
-		format = "%m.%d.%Y";
-	else
-		format = "%d.%m.%Y";
-
-	strftime(datetime, sizeof(pdemo->date), format, &tm_buf);
 
 	return datetime;
 }
 
-void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly)
+
+void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly, const char *dateformat)
 {
 	CLEANUP(Z_Pfree) uint8_t *infobuffer = NULL;
 	const uint8_t *extrainfo_p;
+
+	memset(pdemo->date, 0, sizeof(pdemo->date));
 
 	if (!FIL_ReadFile(pdemo->filepath, &infobuffer))
 	{
@@ -3655,8 +3699,6 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly)
 
 	if (!nameonly)
 		pdemo->type = MD_LOADED;
-
-	memset(pdemo->date, 0, sizeof(pdemo->date));
 
 	CLEANUP(G_FreeDemoHeader) demoheader_t header;
 	switch (G_ReadDemoHeader(infobuffer, &header, nameonly))
@@ -3690,10 +3732,12 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly)
 
 	// demo date
 	char *demodate;
-	demodate = G_GetDemoDate(pdemo);
+	demodate = G_GetDemoDate(pdemo, dateformat);
 	if (demodate)
+	{
 		strlcpy(pdemo->date, demodate, sizeof(pdemo->date));
-	free(demodate);
+		free(demodate);
+	}
 
 	if (nameonly)
 		return;
