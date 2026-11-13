@@ -1534,7 +1534,9 @@ static grazespecials_t K_GetTouchingSectorTerrainFlags(mobj_t *mo, terrain_flags
 			if ( ((s2->flags & MSF_FLIPSPECIAL_FLOOR) && mo->z == cel)	// "floor" check
 				|| ((s2->flags & MSF_FLIPSPECIAL_CEILING) && (mo->z + mo->height) == flr) )	// "ceiling" check.
 			{
-				pic = (mo->eflags & MFE_VERTICALFLIP ? s2->ceilingpic : s2->floorpic);
+				// For FOFs, *ceilings* are floors, *floors* are ceilings
+				// Eeeeevery thing you know is wrong, black is white, up is down, and short is long...
+				pic = (mo->eflags & MFE_VERTICALFLIP ? s2->floorpic : s2->ceilingpic);
 
 				terrain = K_GetTerrainForFlatNum(pic);
 
@@ -1583,9 +1585,19 @@ static grazespecials_t K_GetTouchingSectorTerrainFlags(mobj_t *mo, terrain_flags
 	return totalflag;
 }
 
+panelcollide_t K_GetPanelGrazeType(void)
+{
+	if (G_CompatLevel(0x0017))
+	{
+		return PANELCOL_CENTER;
+	}
+
+	return cv_panelcollide.value;
+}
+
 static void K_UpdatePanelGraze(player_t *player)
 {
-	const panelcollide_t panelcoltype = cv_panelcollide.value;
+	const panelcollide_t panelcoltype = K_GetPanelGrazeType();
 
 	if (player->panelgraze)
 		player->panelgraze--;
