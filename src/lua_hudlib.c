@@ -495,7 +495,7 @@ static int libd_getSpritePatch(lua_State *L)
 	return 2;
 }
 
-// v.getSprite2Patch(skin, sprite, [super?,] [frame, [angle, [vehicle]]])
+// v.getSprite2Patch(skin, sprite, [super? / UNUSED,] [frame, [angle, [vehicle]]])
 static int libd_getSprite2Patch(lua_State *L)
 {
 	int32_t i; // skin number
@@ -552,6 +552,12 @@ static int libd_getSprite2Patch(lua_State *L)
 	}
 	else
 		return 0;
+
+	// maintain this to keep compatibility with the old function signature
+	if (lua_isboolean(L, 2))
+	{
+		lua_remove(L, 2); // remove
+	}
 
 	j = P_GetSkinSprite2(skins[i], j, NULL); // feed skin and current sprite2 through to change sprite2 used if necessary
 
