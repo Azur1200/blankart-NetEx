@@ -554,7 +554,7 @@ static int libd_getSprite2Patch(lua_State *L)
 		return 0;
 
 	// maintain this to keep compatibility with the old function signature
-	if (lua_isboolean(L, 2))
+	if (lua_isdboolean(L, 2))
 	{
 		lua_remove(L, 2); // remove
 	}
