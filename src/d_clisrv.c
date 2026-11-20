@@ -352,7 +352,7 @@ static inline void *G_ScpyTiccmd(ticcmd_t* dest, void* src, const size_t n)
 // Some software don't support largest packet
 // (original sersetup, not exactely, but the probability of sending a packet
 // of 512 bytes is like 0.1)
-uint16_t software_MAXPACKETLENGTH;
+uint16_t software_MAXPACKETLENGTH = 0;
 
 /** Guesses the full value of a tic from its lowest byte, for a specific node
   *
@@ -5519,7 +5519,10 @@ static void PT_Login(int8_t node)
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
 	if (client)
+	{
+		I_OutputMsg("[PT_Login] node isn't server!\n");
 		return;
+	}
 
 	I_Assert((uint8_t)node < sizeof(adminsalt) / sizeof(adminsalt[0]));
 
@@ -5537,10 +5540,16 @@ static void PT_LoginAuth(int8_t node, int32_t netconsole)
 	uint8_t finalsha256[32];/* Well, it's the cool thing to do? */
 	uint32_t i;
 	if (client)
+	{
+		I_OutputMsg("[PT_LoginAuth] node isn't server!\n");
 		return;
+	}
 
 	if ((size_t)doomcom->datalength < sizeof(netbuffer->u.sha256sum))/* ignore partial sends */
+	{
+		I_OutputMsg("[PT_LoginAuth] partial send: doomcon->datalength (%lu) doesn't match sha256sum size (%lu)!\n", (size_t)doomcom->datalength, sizeof(netbuffer->u.sha256sum));
 		return;
+	}
 
 	if (adminsalt[node][0] == 0)
 	{
@@ -5905,13 +5914,22 @@ static void PT_LoginChallenge(int8_t node)
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
 	if (node != servernode)
+	{
+		I_OutputMsg("[PT_LoginChallenge] node isn't server!\n");
 		return;
+	}
 
 	if ((size_t)doomcom->datalength < sizeof(netbuffer->u.salt))/* ignore partial sends */
+	{
+		I_OutputMsg("[PT_LoginChallenge] partial send: doomcon->datalength (%lu) doesn't match salt size (%lu)!\n", (size_t)doomcom->datalength, sizeof(netbuffer->u.salt));
 		return;
+	}
 
 	if (reqpass == NULL)
+	{
+		I_OutputMsg("[PT_LoginChallenge] reqpass is NULL - no login requested?!\n");
 		return; // got PT_LOGINCHALLENGE but we didn't request a login
+	}
 
 	memcpy(salt, netbuffer->u.salt, sizeof(netbuffer->u.salt));
 	D_SHA256PasswordPass((const uint8_t *)reqpass, strlen(reqpass), salt, netbuffer->u.sha256sum);
@@ -6291,47 +6309,6 @@ static void HandlePacketFromPlayer(int8_t node)
 #ifdef PARANOIA
 	if (netconsole >= MAXPLAYERS)
 		I_Error("bad table nodetoplayer: node %d player %d", doomcom->remotenode, netconsole);
-#endif
-
-#ifdef SIGNGAMETRAFFIC
-	if (server)
-	{
-		int splitnodes;
-		if (IsPacketSigned(netbuffer->packettype))
-		{
-			for (splitnodes = 0; splitnodes < MAXSPLITSCREENPLAYERS; splitnodes++)
-			{
-				int targetplayer = NodeToSplitPlayer(node, splitnodes);
-				if (targetplayer == -1)
-					continue;
-
-				const void* message = &netbuffer->u;
-
-				if (demo.playback)
-				{
-					//CONS_Printf("Throwing out a guest signature from node %d player %d\n", node, splitnodes);
-				}
-				else
-				{
-					if (crypto_eddsa_check(netbuffer->signature[splitnodes], players[targetplayer].public_key, message, doomcom->datalength - BASEPACKETSIZE))
-					{
-						CONS_Alert(CONS_ERROR, "SIGFAIL! Packet type %d from node %d player %d\nkey %s size %d netconsole %d\n",
-							netbuffer->packettype, node, splitnodes,
-							GetPrettyRRID(players[targetplayer].public_key, true), doomcom->datalength - BASEPACKETSIZE, netconsole);
-
-						// Something scary can happen when multiple kicks that resolve to the same node are processed in quick succession.
-						// Sometimes, a kick will still be left to process after the player's been disposed, and that causes the kick to resolve on the server instead!
-						// This sucks, so we check for a stale/misfiring kick beforehand.
-						if (netconsole != -1)
-							SendKick(netconsole, KICK_MSG_SIGFAIL);
-						Net_CloseConnection(node);
-						nodeingame[node] = false;
-						return;
-					}
-				}
-			}
-		}
-	}
 #endif
 
 	switch (netbuffer->packettype)
