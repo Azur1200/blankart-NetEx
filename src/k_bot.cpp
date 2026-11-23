@@ -195,8 +195,27 @@ void K_SetBot(uint8_t newplayernum, uint16_t skinnum, uint8_t difficulty, botSty
 	// skin wants a vehicle, set a random vehicle
 	if (skins[skinnum]->flags & SF_COMPOSITE)
 	{
-		uint16_t index = P_RandomKey(PR_BOTS, numvehicles);
-		SetPlayerVehicleByNum(newplayernum, index);
+		uint16_t availablevehicles[MAXVEHICLES] = {};
+		uint32_t numallowedvehicles = 0;
+
+		for (uint32_t i = 0; i < numvehicles; i++)
+		{
+			if (R_VehicleUsable(newplayernum, i, skinnum))
+			{
+				availablevehicles[i] = i;
+				numallowedvehicles++;
+			}
+		}
+
+		if (numallowedvehicles == 0)
+		{
+			SetPlayerVehicleByNum(newplayernum, R_PlayerDefaultVehicle(newplayernum));
+		}
+		else
+		{
+			uint16_t index = P_RandomKey(PR_BOTS, numallowedvehicles);
+			SetPlayerVehicleByNum(newplayernum, availablevehicles[index]);
+		}
 	}
 
 	LUA_HookPlayer(&players[newplayernum], HOOK(BotJoin));
