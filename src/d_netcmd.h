@@ -254,6 +254,7 @@ extern consvar_t cv_kartrank_progressionpoints, cv_kartrank_spbtimepoints,
 extern consvar_t cv_kartrank_partimehelper;
 
 // opinionated stuff for testing
+extern consvar_t cv_kartbubble_health;
 extern consvar_t cv_kartbubble_defense_canidle;
 extern consvar_t cv_kartbubble_defense_damagerate;
 extern consvar_t cv_kartbubble_boost_allow;

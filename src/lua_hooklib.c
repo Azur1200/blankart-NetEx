@@ -1637,6 +1637,19 @@ int LUA_HookPlayerFinish(player_t *player, dboolean dnf, dboolean losing)
 	return hook.status;
 }
 
+int LUA_HookPlayerKillbind(player_t *player)
+{
+	Hook_State hook = {};
+	if (prepare_hook(&hook, true, HOOK(PlayerKillbind)))
+	{
+		LUA_PushUserdata(gL, player, META_PLAYER);
+
+		call_hooks(&hook, 1, res_false);
+	}
+
+	return hook.status;
+}
+
 dboolean LUA_HookPlayerPreRank(player_t *player)
 {
 	Hook_State hook = {};

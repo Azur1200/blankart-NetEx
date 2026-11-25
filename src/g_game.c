@@ -3259,7 +3259,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	totalring = players[player].totalring;
 	xtralife = players[player].xtralife;
 
-	pflags = (players[player].pflags & (PF_WANTSTOJOIN|PF_KICKSTARTACCEL|PF_SHRINKME|PF_SHRINKACTIVE|PF_FLIPCAM));
+	pflags = (players[player].pflags & (PF_WANTSTOJOIN|PF_KICKSTARTACCEL|PF_SHRINKME|PF_SHRINKACTIVE|PF_FLIPCAM|PF_KILLBIND));
 
 	memcpy(&public_key, &players[player].public_key, sizeof(public_key));
 	strncpy(clan, players[player].clan, MAXCLANTAG);

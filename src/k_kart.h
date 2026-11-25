@@ -117,13 +117,17 @@ extern tic_t clusterjustchanged;
 extern vector3_t clusterpoint, clusterdtf;
 
 // Bubble Shield's maximum health (determines how many times it can be fully inflated)
-#define MAXBUBBLEHEALTH (bubbletime * 3)
+#define MAXBUBBLEHEALTH CV_Get(&cv_kartbubble_health)
+
+// Default maximum health of a Bubble Shield. Used only for the damage macros
+// If you change this, CHANGE THE CVAR TOO, STUPID!!
+#define MAXBUBBLEHEALTH_DEFAULT (51)
 
 // Chip damage done to a Bubble Shield upon bumping a player when not inflated (rounded up)
-#define BUBBLEBUMPCHIP ((MAXBUBBLEHEALTH + 1) / 2)
+#define BUBBLEBUMPCHIP ((MAXBUBBLEHEALTH_DEFAULT + 1) / 2)
 
 // Damage done to an inflated Bubble Shield (rounded up)
-#define BUBBLEITMDAMAGE ((MAXBUBBLEHEALTH + 8) / 9)
+#define BUBBLEITMDAMAGE ((MAXBUBBLEHEALTH_DEFAULT + 8) / 9)
 
 // Bump weight for a Bubble Shield
 #define BUBBLEMINWEIGHT (5 * FRACUNIT)

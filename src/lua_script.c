@@ -709,7 +709,8 @@ int LUA_PushGlobals(lua_State *L)
 			lua_pushstring(L, P_MapNamespaceString(mapnamespace));
 			return 1;
 		case global_MAXBUBBLEHEALTH:
-			lua_pushinteger(L, MAXBUBBLEHEALTH); // Literally bubbletime * 3; adjust that to adjust this!
+			lua_pushinteger(L, MAXBUBBLEHEALTH); // This is a cvar now...
+			return 1;
 		default:
 			return 0;
 	}

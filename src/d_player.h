@@ -97,7 +97,10 @@ typedef enum
 {
 	PF_GODMODE			= 1<<0, // Immortal.
 
-	// free: 1<<1 and 1<<2
+	// free: 1<<1
+
+	// Used the 'respawn' command and successfully respawned
+	PF_KILLBIND			= 1<<2,
 
 	// Look back VFX has been spawned
 	// TODO: Is there a better way to track this?

@@ -4320,6 +4320,9 @@ void P_PlayerThink(player_t *player)
 		player->playerstate = PST_DEAD;
 	}
 
+	if (player->spectator)
+		player->pflags &= ~(PF_KILLBIND); // Remove "KILLBIND" if we're spectating!
+
 	player->old_drawangle = player->drawangle;
 
 	if (player->awayviewmobj && P_MobjWasRemoved(player->awayviewmobj))

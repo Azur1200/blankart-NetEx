@@ -643,6 +643,7 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_kartrank_partimehelper);
 
 	// experimental stuff
+	CV_RegisterVar(&cv_kartbubble_health);
 	CV_RegisterVar(&cv_kartbubble_defense_canidle);
 	CV_RegisterVar(&cv_kartbubble_defense_damagerate);
 	CV_RegisterVar(&cv_kartbubble_pierceshield);
@@ -2505,6 +2506,7 @@ static void K_RespawnChecker(player_t *player)
 			player->mo->colorized = false;
 			player->dropdash = 0;
 			player->respawn = 0;
+			player->pflags &= ~(PF_KILLBIND); // Remove the "KILLBIND" flag if the player force-respawned
 		}
 	}
 
