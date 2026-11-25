@@ -280,8 +280,8 @@ void F_BlanTitleBG(int32_t ticker)
 	patch_t *ttblanback;
 	ttblanback = W_CachePatchName("BKBACK00", PU_CACHE);
 
-	int32_t w = (vid.scaledwidth << FRACBITS);
-	int32_t h = (vid.scaledheight << FRACBITS);
+	int32_t w = ((vid.scaledwidth + 1) << FRACBITS);
+	int32_t h = ((vid.scaledheight + 1) << FRACBITS);
 	fixed_t horzscale = FixedDiv(w, LSBF_SHORT(ttblanback->width)<<FRACBITS);
 	fixed_t vertscale = FixedDiv(h, LSBF_SHORT(ttblanback->height)<<FRACBITS);
 	
