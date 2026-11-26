@@ -276,6 +276,10 @@ public:
 
 	// Draw background
 	void draw_background(FeedConfig &c, float width) {
+
+		if (!cv_hudfeed_background.value)
+			return;
+
 		constexpr int backgroundW = 4;
 		const dboolean reverse = (c.position == FEED_POSITION_RIGHT);
 		const float x_offset = reverse ? 4.f : -2.f;

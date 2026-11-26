@@ -410,6 +410,7 @@ void K_RegisterKartHUDStuff(void)
 	CV_RegisterVar(&cv_hudfeed_itemscale);
 	CV_RegisterVar(&cv_hudfeed_xoffset);
 	CV_RegisterVar(&cv_hudfeed_yoffset);
+	CV_RegisterVar(&cv_hudfeed_background);
 	RR_FeedCom();
 }
 
