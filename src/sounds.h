@@ -39,6 +39,7 @@ struct sfxinfo_t
 {
 	// up to 6-character name
 	const char *name;
+	uint32_t namehash;
 
 	// Sfx singularity (only one at a time)
 	dboolean singularity;

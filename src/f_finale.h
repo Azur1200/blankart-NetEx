@@ -81,7 +81,7 @@ void F_StartSecretCredits(void);
 void F_DrawCompositeGameLogo(tic_t time, int32_t yoffset);
 
 void F_TitleBGScroll(int32_t scrollspeed, int32_t ticker);
-void F_BlanTitleBG(int32_t ticker);
+void F_BlanTitleBG(int32_t ticker, skincolornum_t sk);
 
 extern int32_t finalecount;
 extern int32_t menuanimtimer;

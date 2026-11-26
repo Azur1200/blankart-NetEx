@@ -2012,7 +2012,7 @@ void M_Drawer(void)
 			else if (fastcmp(curbgname, "SRB2KTTL") && (!curbghide || !titlemapinaction))
 				F_TitleBGScroll(5, menuanimtimer);
 			else if (fastcmp(curbgname, "BLANKTTL") && (!curbghide || !titlemapinaction))
-				F_BlanTitleBG(menuanimtimer);
+				F_BlanTitleBG(menuanimtimer, SKINCOLOR_NAVY);
 			else if ((!curbghide || !titlemapinaction))
 				F_SkyScroll(curbgxspeed, curbgyspeed, curbgname);
 			if (curfadevalue)

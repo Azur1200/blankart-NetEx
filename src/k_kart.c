@@ -1459,24 +1459,23 @@ grazespecials_t K_GetGrazeSpecialsForSector(sector_t* sec,
 			totalflag |= GRS_TERRAINPOGOSPRING;
 		}
 	}
-	else
+
+	// You know... I forget terraindefs and sector specials can mix...
+	if ((sec->specialflags & specialflagstohunt) & SSF_WATERPANEL)
 	{
-		if ((sec->specialflags & specialflagstohunt) & SSF_WATERPANEL)
-		{
-			totalflag |= GRS_WATERPANEL;
-		}
-		if ((sec->specialflags & specialflagstohunt) & SSF_SNEAKERPANEL)
-		{
-			totalflag |= GRS_SNEAKERPANEL;
-		}
-		if ((sec->specialflags & specialflagstohunt) & SSF_REDPOGOSPRING)
-		{
-			totalflag |= GRS_POGOSRINGRED;
-		}
-		if ((sec->specialflags & specialflagstohunt) & SSF_YELLOWPOGOSPRING)
-		{
-			totalflag |= GRS_POGOSRINGYELLOW;
-		}
+		totalflag |= GRS_WATERPANEL;
+	}
+	if ((sec->specialflags & specialflagstohunt) & SSF_SNEAKERPANEL)
+	{
+		totalflag |= GRS_SNEAKERPANEL;
+	}
+	if ((sec->specialflags & specialflagstohunt) & SSF_REDPOGOSPRING)
+	{
+		totalflag |= GRS_POGOSRINGRED;
+	}
+	if ((sec->specialflags & specialflagstohunt) & SSF_YELLOWPOGOSPRING)
+	{
+		totalflag |= GRS_POGOSRINGYELLOW;
 	}
 
 	return totalflag;
@@ -1559,9 +1558,30 @@ grazespecials_t K_GetTouchingSectorTerrainFlags(mobj_t* mo,
 			// we will do essentially the same checks as above instead of bothering with
 			// top/bottom height of the FOF. Reminder that an FOF's floor is its bottom,
 			// silly!
-			if (((s2->flags & MSF_FLIPSPECIAL_FLOOR) && mo->z == cel)  // "floor" check
-			    || ((s2->flags & MSF_FLIPSPECIAL_CEILING) &&
-				(mo->z + mo->height) == flr))  // "ceiling" check.
+
+			// We need to check for "intersections" for FOFs; many a SRB2Kart map sets
+			// up intagible panels you're meant to phase through. So, all the
+			// flipspecials do here is swap the check order!
+			dboolean touching_fof = false;
+
+			if ((s2->flags & MSF_FLIPSPECIAL_FLOOR) && (mo->z <= cel))  // "floor" check
+			{
+				if ((mo->z + mo->height) >= flr)
+				{
+					touching_fof = true;
+				}
+			}
+
+			if ((s2->flags & MSF_FLIPSPECIAL_CEILING) &&
+			    ((mo->z + mo->height) >= flr))  // "ceiling" check.
+			{
+				if (mo->z <= cel)
+				{
+					touching_fof = true;
+				}
+			}
+
+			if (touching_fof)
 			{
 				// For FOFs, *ceilings* are floors, *floors* are ceilings
 				// Eeeeevery thing you know is wrong, black is white, up is down,

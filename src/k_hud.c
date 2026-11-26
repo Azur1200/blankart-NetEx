@@ -399,6 +399,17 @@ void K_RegisterKartHUDStuff(void)
 	CV_RegisterVar(&cv_hudfeed_enabled);
 	CV_RegisterVar(&cv_hudfeed_show_grades);
 	CV_RegisterVar(&cv_hudfeed_position);
+	CV_RegisterVar(&cv_hudfeed_displaytime);
+	CV_RegisterVar(&cv_hudfeed_fadetime);
+	CV_RegisterVar(&cv_hudfeed_shifttime);
+	CV_RegisterVar(&cv_hudfeed_fadeinstart);
+	CV_RegisterVar(&cv_hudfeed_fadeoutstart);
+	CV_RegisterVar(&cv_hudfeed_spacingy);
+	CV_RegisterVar(&cv_hudfeed_maxupdates);
+	CV_RegisterVar(&cv_hudfeed_scale);
+	CV_RegisterVar(&cv_hudfeed_itemscale);
+	CV_RegisterVar(&cv_hudfeed_xoffset);
+	CV_RegisterVar(&cv_hudfeed_yoffset);
 	RR_FeedCom();
 }
 

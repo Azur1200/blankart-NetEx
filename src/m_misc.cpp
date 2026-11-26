@@ -1690,6 +1690,7 @@ void M_StartupLocale(void)
 
 	// Do not set numeric locale as that affects atof
 	setlocale(LC_NUMERIC, "C");
+	setlocale(LC_CTYPE, "C");
 
 #ifdef GETTEXT
 	// FIXME: global name define anywhere?

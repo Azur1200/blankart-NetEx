@@ -80,6 +80,7 @@ void S_InitRuntimeSounds (void)
 		}
 
 		S_sfx[i].name = soundnames[i];
+		S_sfx[i].namehash = HASH32(soundnames[i], 6);
 		S_sfx[i].singularity = false;
 		S_sfx[i].priority = 0;
 		S_sfx[i].flags = 0;
@@ -124,6 +125,7 @@ sfxenum_t S_AddSoundFx(const char *name, dboolean skinsound)
 	}
 
 	strncpy(soundnames[i], name, 6);
+	S_sfx[i].namehash = HASH32(soundnames[i], 6);
 	S_sfx[i].singularity = false;
 	S_sfx[i].priority = 60;
 	S_sfx[i].flags = 0;

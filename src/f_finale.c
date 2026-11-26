@@ -275,7 +275,7 @@ void F_TitleBGScroll(int32_t scrollspeed, int32_t ticker)
 	W_UnlockCachedPatch(pat2);
 }
 
-void F_BlanTitleBG(int32_t ticker)
+void F_BlanTitleBG(int32_t ticker, skincolornum_t sk)
 {
 	patch_t *ttblanback;
 	ttblanback = W_CachePatchName("BKBACK00", PU_CACHE);
@@ -286,7 +286,7 @@ void F_BlanTitleBG(int32_t ticker)
 	fixed_t vertscale = FixedDiv(h, LSBF_SHORT(ttblanback->height)<<FRACBITS);
 	
 	V_DrawFixedPatch(0, 0, max(horzscale, vertscale), V_SNAPTOTOP|V_SNAPTOLEFT, ttblanback, 
-		R_GetTranslationColormap(TC_RAINBOW, SKINCOLOR_NAVY, GTC_MENUCACHE));
+		R_GetTranslationColormap(TC_RAINBOW, sk, GTC_MENUCACHE));
 	
 	W_UnlockCachedPatch(ttblanback);
 }
@@ -1828,7 +1828,7 @@ void F_DrawCompositeGameLogo(tic_t time, int32_t yoffset)
 	};
 	patch_t *ttblanpieces[8];
 	
-	fixed_t fractime = ((time)<<FRACBITS) + R_GetTimeFrac(RTF_MENU);
+	fixed_t fractime = R_GetTimeFrac(RTF_MENU);
 	fixed_t x, y, scale;
 
 	for (size_t m = 0; m < 8; ++m)
@@ -1836,67 +1836,67 @@ void F_DrawCompositeGameLogo(tic_t time, int32_t yoffset)
 		ttblanpieces[m] = W_CachePatchName(ttblanLogoPatchNames[m], PU_CACHE);
 	}
 
-	if (fractime > 2<<FRACBITS)
+	if (time >= 2)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_5_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_5_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_5_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_5_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_5_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_5_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[5], NULL);
 	}
 
-	if (fractime > 0)
+	if (time >= 0)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_4_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_4_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_4_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_4_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_4_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_4_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[4], NULL);
 	}
 
-	if (fractime > 12<<FRACBITS)
+	if (time >= 12)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_7_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_7_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_7_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_7_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_7_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_7_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[7], NULL);
 	}
 
-	if (fractime > 10<<FRACBITS)
+	if (time >= 10)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_6_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_6_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_6_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_6_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_6_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_6_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[6], NULL);
 	}
 
-	if (fractime > 0)
+	if (time >= 0)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_0_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_0_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_0_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_0_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_0_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_0_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[0], NULL);
 	}
 
-	if (fractime > 2<<FRACBITS)
+	if (time >= 2)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_1_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_1_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_1_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_1_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_1_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_1_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[1], NULL);
 	}
 
-	if (fractime > 10<<FRACBITS)
+	if (time >= 10)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_2_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_2_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_2_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_2_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_2_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_2_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[2], NULL);
 	}
 	
-	if (fractime > 12<<FRACBITS)
+	if (time >= 12)
 	{
-		x = M_GetAnimatedKeyFrameValue(logokeyframes_3_x, 2, fractime);
-		y = M_GetAnimatedKeyFrameValue(logokeyframes_3_y, 3, fractime);
-		scale = M_GetAnimatedKeyFrameValue(logokeyframes_3_scale, 2, fractime);
+		x = M_GetAnimatedKeyFrameValue(logokeyframes_3_x, 2, time, fractime);
+		y = M_GetAnimatedKeyFrameValue(logokeyframes_3_y, 3, time, fractime);
+		scale = M_GetAnimatedKeyFrameValue(logokeyframes_3_scale, 2, time, fractime);
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[3], NULL);
 	}
 
@@ -1987,7 +1987,7 @@ void F_TitleScreenDrawer(void)
 
 		case TTMODE_BLAN:
 		{
-			fixed_t fractime = ((finalecount)<<FRACBITS) + R_GetTimeFrac(RTF_MENU);
+			fixed_t fractime = R_GetTimeFrac(RTF_MENU);
 			int32_t transval = CLAMP((finalecount - 40)>>1, 0, 10);
 			int32_t alphaflags = (transval<<V_ALPHASHIFT);
 			if (finalecount < 40)
@@ -1997,25 +1997,32 @@ void F_TitleScreenDrawer(void)
 			else
 			{
 				fixed_t chxA, chxB, chrot;
-				fixed_t chsuby = 2 * FSIN(FixedAngle(FixedMul((fractime / TICRATE) % (M_TAU_FIXED), M_RADTODEG_FIXED)));
+				fixed_t chsuby = 2 * FSIN(FixedAngle(FixedMul(((((finalecount)<<FRACBITS) + fractime) / TICRATE) % (M_TAU_FIXED), M_RADTODEG_FIXED)));
 
 				if (titlemapinaction == false)
-					F_BlanTitleBG(finalecount);
+					F_BlanTitleBG(finalecount, SKINCOLOR_NAVY);
 				
 				if (alphaflags)
 				{
 					V_DrawFadeScreen(0, 10 - transval);
 				}
 
-				chxA = M_GetAnimatedKeyFrameValue(charakeyframes_0_x, 2, fractime);
-				chxB = M_GetAnimatedKeyFrameValue(charakeyframes_1_x, 2, fractime);
-				chrot = M_GetAnimatedKeyFrameValue(charakeyframes_1_rot, 3, fractime);
+				chxA = M_GetAnimatedKeyFrameValue(charakeyframes_0_x, 2, finalecount, fractime);
+				chxB = M_GetAnimatedKeyFrameValue(charakeyframes_1_x, 2, finalecount, fractime);
+				chrot = M_GetAnimatedKeyFrameValue(charakeyframes_1_rot, 3, finalecount, fractime);
 				V_DrawFixedPatch(chxA, (44<<FRACBITS) - chsuby, FRACUNIT/3, V_SNAPTOBOTTOM, ttblanchara[0], NULL);
 				V_DrawRotatedFixedPatch(chxB, (73<<FRACBITS) - chsuby, FixedAngle(chrot), FRACUNIT/3, V_SNAPTOBOTTOM, ttblanchara[2], NULL);
 				V_DrawFixedPatch(chxA, (44<<FRACBITS) - chsuby, FRACUNIT/3, V_SNAPTOBOTTOM, ttblanchara[1], NULL);
+
+				V_DrawRightAlignedThinString(BASEVIDWIDTH, BASEVIDHEIGHT - 30, V_TRANSLUCENT|V_SNAPTORIGHT|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE, "BlanKart 2024-2026 Team Blankart");
+				V_DrawRightAlignedThinString(BASEVIDWIDTH, BASEVIDHEIGHT - 20, V_TRANSLUCENT|V_SNAPTORIGHT|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE, "SRB2Kart 2018-2022 KartKrew Dev");
 			}
 
-			F_DrawCompositeGameLogo(finalecount - 15, 0);
+			if (finalecount >= 15)
+			{
+				F_DrawCompositeGameLogo(finalecount - 15, 0);
+			}
+
 			if (alphaflags)
 			{
 				V_DrawFixedPatch(30<<FRACBITS, 16<<FRACBITS, FRACUNIT, V_SNAPTOTOP|V_ADD|alphaflags, ttblanoverlay, NULL);
@@ -2167,7 +2174,8 @@ void F_TitleScreenTicker(dboolean run)
 	// no demos to play? or, are they disabled?
 	if (!cv_rollingdemos.value)
 		return;
-
+	
+#ifdef USETITLEDEMOS
 	// Wait for a while (for the music to finish, preferably)
 	// before starting demos
 	if (demoDelayLeft)
@@ -2255,6 +2263,7 @@ loadreplay:
 		demo.loadfiles = false;
 		G_DoPlayDemo(dname);
 	}
+#endif
 }
 
 void F_TitleDemoTicker(void)

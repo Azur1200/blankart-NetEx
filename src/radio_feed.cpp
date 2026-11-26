@@ -53,6 +53,87 @@ consvar_t cv_hudfeed_enabled = CVAR_INIT ("hudfeed", "Yes", CV_SAVE|CV_NOINIT|CV
 consvar_t cv_hudfeed_show_grades = CVAR_INIT ("hudfeed_show_grades", "No", CV_SAVE, CV_YesNo, RR_Hudfeed_OnChange);
 static CV_PossibleValue_t hudfeed_position_cons_t[] = { {0, "Default"}, {1, "Top-Middle"}, {2, "Top-Right"}, {3, "Bottom-Middle"},{0, NULL}};
 consvar_t cv_hudfeed_position = CVAR_INIT ("hudfeedposition", "Default", CV_SAVE|CV_NOINIT|CV_CALL, hudfeed_position_cons_t, RR_UpdateHudFeedConfig);
+consvar_t cv_hudfeed_displaytime = CVAR_INIT ("hudfeed_displaytime", "105", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_fadetime = CVAR_INIT ("hudfeed_fadetime", "35", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_shifttime = CVAR_INIT ("hudfeed_shifttime", "23", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_fadeinstart = CVAR_INIT ("hudfeed_fadeinstart", "6", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_fadeoutstart = CVAR_INIT ("hudfeed_fadeoutstart", "1", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_spacingy = CVAR_INIT ("hudfeed_fadeoutstart", "11", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_maxupdates = CVAR_INIT ("hudfeed_maxupdates", "4", CV_SAVE, CV_Natural, NULL);
+consvar_t cv_hudfeed_scale = CVAR_INIT ("hudfeed_scale", "0.7", CV_SAVE|CV_FLOAT, CV_Natural, NULL);
+consvar_t cv_hudfeed_itemscale = CVAR_INIT ("hudfeed_itemscale", "0.4", CV_SAVE|CV_FLOAT, CV_Natural, NULL);
+
+// these were moved out of the header since c++ or something.
+FeedConfig TopMiddleConfig
+{
+	160,
+	6,
+	FEED_UPDATE_SPACING_Y,
+	FEED_POSITION_MIDDLE,
+	FEED_DIRECTION_DOWN,
+	V_SNAPTOTOP,
+	3
+};
+
+FeedConfig BottomMiddleConfig
+{
+	160,
+	210,
+	FEED_UPDATE_SPACING_Y,
+	FEED_POSITION_MIDDLE,
+	FEED_DIRECTION_UP,
+	V_SNAPTOBOTTOM,
+	3
+};
+
+FeedConfig NoItemBoxConfig
+{
+	5,
+	6,
+	FEED_UPDATE_SPACING_Y,
+	FEED_POSITION_LEFT,
+	FEED_DIRECTION_DOWN,
+	V_SNAPTOLEFT|V_SNAPTOTOP
+};
+
+FeedConfig ItemBoxConfig
+{
+	65,
+	6,
+	FEED_UPDATE_SPACING_Y,
+	FEED_POSITION_LEFT,
+	FEED_DIRECTION_DOWN,
+	V_SNAPTOLEFT|V_SNAPTOTOP
+};
+
+FeedConfig TimestampConfig
+{
+	BASEVIDWIDTH - 5,
+	65,
+	FEED_UPDATE_SPACING_Y,
+	FEED_POSITION_RIGHT,
+	FEED_DIRECTION_UP,
+	V_SNAPTORIGHT|V_SNAPTOTOP
+};
+
+void UpdateHudFeedOffset(void)
+{
+	TopMiddleConfig.start_x = 160 + cv_hudfeed_xoffset.value;
+	TopMiddleConfig.start_y = 6 + cv_hudfeed_yoffset.value;
+	BottomMiddleConfig.start_x = 160 + cv_hudfeed_xoffset.value;
+	BottomMiddleConfig.start_y = 210 + cv_hudfeed_yoffset.value;
+	NoItemBoxConfig.start_x = 5 + cv_hudfeed_xoffset.value;
+	NoItemBoxConfig.start_y = 6 + cv_hudfeed_yoffset.value;
+	ItemBoxConfig.start_x = 65 + cv_hudfeed_xoffset.value;
+	ItemBoxConfig.start_y = 6 + cv_hudfeed_yoffset.value;
+	TimestampConfig.start_x = BASEVIDWIDTH - 5 + cv_hudfeed_xoffset.value;
+	TimestampConfig.start_y = 65 + cv_hudfeed_yoffset.value;
+
+	RR_UpdateHudFeedConfig();
+}
+
+consvar_t cv_hudfeed_xoffset = CVAR_INIT ("hud_hudfeed_xoffset", "0", CV_SAVE|CV_CALL, CV_Signed, UpdateHudFeedOffset);
+consvar_t cv_hudfeed_yoffset = CVAR_INIT ("hud_hudfeed_yoffset", "0", CV_SAVE|CV_CALL, CV_Signed, UpdateHudFeedOffset);
 
 // === CLASSES ===
 
@@ -512,6 +593,7 @@ static ItemConfigForFeedUpdate getItemConfigForFeedDamageUpdate(mobj_t *mo) {
 		case MT_ORBINAUT_SHIELD:
 			return {"K_TIORBN", 22, 22};
 		case MT_JAWZ:
+		case MT_JAWZ_DUD:
 		case MT_JAWZ_SHIELD:
 			return {"K_TIJAWZ", 27, 18};
 		case MT_BANANA:
@@ -638,15 +720,20 @@ static dboolean arePlayersValid(mobj_t *m1, mobj_t *m2) {
 	return isPlayerMoValid(m1) && isPlayerMoValid(m2);
 }
 
-static dboolean isFeedUpdateAboutMainPlayer(player_t *p1, player_t* p2) {
+static dboolean isFeedUpdateAboutMainPlayer(player_t *p1, player_t* p2)
+{
+	if (dedicated || stplyr == nullptr) return false;
 	return stplyr->spectator == false && ((p1 == stplyr) || (p2 == stplyr));
 }
 
-static dboolean isDisplayPlayerAttacker(player_t* p) {
+static dboolean isDisplayPlayerAttacker(player_t* p)
+{
+	if (dedicated || stplyr == nullptr) return false;
 	return stplyr->spectator == false && ((p == stplyr));
 }
 
 static dboolean canUseHudfeed(void) {
+	if (dedicated) return false;
 	return cv_hudfeed_enabled.value;
 }
 

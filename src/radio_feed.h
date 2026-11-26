@@ -82,6 +82,17 @@ void RR_FeedCom(void);
 extern consvar_t cv_hudfeed_enabled;
 extern consvar_t cv_hudfeed_show_grades;
 extern consvar_t cv_hudfeed_position;
+extern consvar_t cv_hudfeed_displaytime;
+extern consvar_t cv_hudfeed_fadetime;
+extern consvar_t cv_hudfeed_shifttime;
+extern consvar_t cv_hudfeed_fadeinstart;
+extern consvar_t cv_hudfeed_fadeoutstart;
+extern consvar_t cv_hudfeed_spacingy;
+extern consvar_t cv_hudfeed_maxupdates;
+extern consvar_t cv_hudfeed_scale;
+extern consvar_t cv_hudfeed_itemscale;
+extern consvar_t cv_hudfeed_xoffset;
+extern consvar_t cv_hudfeed_yoffset;
 
 #ifdef __cplusplus
 } // extern "C"

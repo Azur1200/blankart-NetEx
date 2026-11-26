@@ -2348,6 +2348,8 @@ static dboolean CL_ServerConnectionTicker(const char *tmpsave, tic_t *oldtic, ti
 
 				if (!menustack[0] && fastcmp(curbgname, "SRB2KTTL"))
 					F_TitleBGScroll(5, menuanimtimer);
+				else if (!menustack[0] && fastcmp(curbgname, "BLANKTTL"))
+					F_BlanTitleBG(menuanimtimer, SKINCOLOR_ABYSS);
 				else if (!menustack[0])
 					F_SkyScroll(curbgxspeed, curbgyspeed, curbgname); // title sky
 			}
@@ -7067,8 +7069,6 @@ static void SV_Maketic(void)
 
 dboolean TryRunTics(tic_t realtics)
 {
-	dboolean ticking;
-
 	// the machine has lagged but it is not so bad
 	if (realtics > TICRATE/7) // FIXME: consistency failure!!
 	{
@@ -7123,91 +7123,75 @@ dboolean TryRunTics(tic_t realtics)
 	}
 #endif
 
-	ticking = neededtic > gametic;
-
-	if (ticking)
+	if (neededtic > gametic)
 	{
 		if (realtics)
 			hu_stopped = false;
-	}
 
-	if (player_joining)
-	{
-		if (realtics)
-			hu_stopped = true;
-		return false;
-	}
-
-	if (ticking)
-	{
+		// run the count * tics
+		while (neededtic > gametic)
 		{
+			dboolean dontRun = false;
+			dboolean update_stats = !(paused || P_AutoPause());
 
-			// run the count * tics
-			while (neededtic > gametic)
+			DEBFILE(va("============ Running tic %d (local %d)\n", gametic, localgametic));
+
+			if (update_stats)
 			{
-				dboolean dontRun = false;
+				ps_prevtictime.value.p = ps_tictime.value.p;
+				PS_START_TIMING(ps_tictime);
+			}
 
-				dboolean update_stats = !(paused || P_AutoPause());
+			dontRun = ExtraDataTicker();
 
-				DEBFILE(va("============ Running tic %d (local %d)\n", gametic, localgametic));
+			if (levelloading == false
+				|| gametic > levelstarttic + 5) // Don't lock-up if a malicious client is sending tons of netxcmds
+			{
+				// During level load, we want to pause
+				// execution until we've finished loading
+				// all of the netxcmds in our buffer.
+				dontRun = false;
+			}
 
-				if (update_stats)
+			if (dontRun == false)
+			{
+				if (levelloading == true)
 				{
-					ps_prevtictime.value.p = ps_tictime.value.p;
-					PS_START_TIMING(ps_tictime);
+					P_PostLoadLevel();
 				}
 
+				G_Ticker((gametic % NEWTICRATERATIO) == 0);
+			}
+			if (Playing() && netgame && (gametic % TICRATE == 0))
+			{
+				Schedule_Run();
+			}
 
-				dontRun = ExtraDataTicker();
+			gametic++;
+			Consistancy(&consistancy[gametic%BACKUPTICS], gametic%BACKUPTICS);
 
-				if (levelloading == false
-					|| gametic > levelstarttic + 5) // Don't lock-up if a malicious client is sending tons of netxcmds
-				{
-					// During level load, we want to pause
-					// execution until we've finished loading
-					// all of the netxcmds in our buffer.
-					dontRun = false;
-				}
+			if (update_stats)
+			{
+				PS_STOP_TIMING(ps_tictime);
+				PS_UpdateTickStats();
+			}
 
-				if (dontRun == false)
-				{
-					if (levelloading == true)
-					{
-						P_PostLoadLevel();
-					}
-
-					G_Ticker((gametic % NEWTICRATERATIO) == 0);
-				}
-				if (Playing() && netgame && (gametic % TICRATE == 0))
-				{
-					Schedule_Run();
-				}
-
-				gametic++;
-				Consistancy(&consistancy[gametic%BACKUPTICS], gametic%BACKUPTICS);
-
-				if (update_stats)
-				{
-					PS_STOP_TIMING(ps_tictime);
-					PS_UpdateTickStats();
-				}
-
-				// Leave a certain amount of tics present in the net buffer as long as we've ran at least one tic this frame.
-				if (client && gamestate == GS_LEVEL && leveltime > 1 && neededtic <= gametic + cv_netticbuffer.value)
-				{
-					break;
-				}
+			// Leave a certain amount of tics present in the net buffer as long as we've ran at least one tic this frame.
+			if (client && gamestate == GS_LEVEL && leveltime > 1 && neededtic <= gametic + cv_netticbuffer.value)
+			{
+				break;
 			}
 		}
+
+		return true;
 	}
 	else
 	{
 		if (realtics)
 			hu_stopped = true;
+
+		return false;
 	}
-
-
-	return ticking;
 }
 
 

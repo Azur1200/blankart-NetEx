@@ -1218,7 +1218,11 @@ static void F_FakeTitleScreen(tic_t count)
         V_DrawFadeScreen(0, 10 - transval);
     }
     
-    F_DrawCompositeGameLogo(count - 25, 48);
+    if (count >= 25)
+    {
+        F_DrawCompositeGameLogo(count - 25, 48);
+    }
+
     if (alphaflags)
     {
         V_DrawFixedPatch(30<<FRACBITS, 64<<FRACBITS, FRACUNIT, V_SNAPTOTOP|V_ADD|alphaflags, ttblanoverlay, NULL);

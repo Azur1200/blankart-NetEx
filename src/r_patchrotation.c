@@ -62,7 +62,23 @@ angle_t R_GetPitchRollAngle(mobj_t *mobj, player_t *viewPlayer, interpmobjstate_
 
 static angle_t R_PlayerSpriteRotation(player_t *player, player_t *viewPlayer, dboolean fliptilt)
 {
-	angle_t viewingAngle = R_PointToAnglePlayer(viewPlayer, player->mo->x, player->mo->y);
+	angle_t viewingAngle = 0;
+
+	// Hmmm yes today I will SIGSEGV for no reason yes indeed
+	if (viewPlayer && player)
+	{
+		viewingAngle = R_PointToAnglePlayer(viewPlayer, player->mo->x, player->mo->y);
+	}
+	else if (player)
+	{
+		viewingAngle = R_PointToAngleFloat(player->mo->x, player->mo->y);
+	}
+	else
+	{
+		// I GIVE UP
+		return 0;
+	}
+
 	angle_t angleDelta = (viewingAngle - player->mo->angle);
 
 	int32_t nulltilt = (K_NullDriftTiltEnabled()) ? FixedAngle(player->karttilt) : 0;

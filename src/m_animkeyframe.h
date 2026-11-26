@@ -23,14 +23,14 @@ extern "C" {
 struct animkeyframe_t
 {
 	fixed_t value;
-	int32_t time;
+	tic_t time;
 	easing_t keyeasing;
 };
 
-int32_t M_GetPrevKeyFrameIndexForTime(animkeyframe_t keyframelist[], int32_t listcount, fixed_t fractime);
+int32_t M_GetPrevKeyFrameIndexForTime(animkeyframe_t keyframelist[], int32_t listcount, tic_t frame);
 int32_t M_GetNextKeyFrameIndexForTime(int32_t listcount, int32_t prev);
-fixed_t M_GetKeyFrameValue(animkeyframe_t *prevkeyframe, animkeyframe_t *nextkeyframe, fixed_t fractime);
-fixed_t M_GetAnimatedKeyFrameValue(animkeyframe_t keyframelist[], int32_t listcount, fixed_t fractime);
+fixed_t M_GetKeyFrameValue(animkeyframe_t *prevkeyframe, animkeyframe_t *nextkeyframe, tic_t frame, fixed_t fracframe);
+fixed_t M_GetAnimatedKeyFrameValue(animkeyframe_t keyframelist[], int32_t listcount, tic_t frame, fixed_t fracframe);
 
 #ifdef __cplusplus
 } // extern "C"

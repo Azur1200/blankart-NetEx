@@ -9,6 +9,8 @@ extern "C" {
 // returns true if s == c
 FUNCINLINE static ATTRINLINE dboolean fasticmp(const char *s, const char *c)
 {
+	if (toupper(*s) != toupper(*c)) return false;
+
 	for (; *s && toupper(*s) == toupper(*c); s++, c++) ;
 	return (*s == *c); // make sure both strings ended
 }
@@ -16,6 +18,8 @@ FUNCINLINE static ATTRINLINE dboolean fasticmp(const char *s, const char *c)
 // case-sensitive of the above
 FUNCINLINE static ATTRINLINE PUREFUNC dboolean fastcmp(const char *s, const char *c)
 {
+	if ((*s) != (*c)) return false;
+
 	for (; *s && *s == *c; s++, c++) ;
 	return (*s == *c); // make sure both strings ended
 }
@@ -24,6 +28,8 @@ FUNCINLINE static ATTRINLINE PUREFUNC dboolean fastcmp(const char *s, const char
 // only true if both strings are at least l characters long AND match, case-sensitively!
 FUNCINLINE static ATTRINLINE PUREFUNC dboolean fastncmp(const char *s, const char *c, uint16_t l)
 {
+	if ((*s) != (*c)) return false;
+
 	for (; *s && *s == *c && --l; s++, c++) ;
 	return !l; // make sure you reached the end
 }

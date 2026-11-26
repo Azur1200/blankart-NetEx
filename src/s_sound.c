@@ -1319,11 +1319,17 @@ static sfxenum_t newsounds[MAXNEWSOUNDS] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 void S_StartSoundName(void *mo, const char *soundname)
 {
 	int32_t i, soundnum = 0;
+	//todo: does this work properly with mixed-case file names?
+	uint32_t namehash = HASH32(soundname, 6);
 	// Search existing sounds...
 	for (i = sfx_None + 1; i < NUMSFX; i++)
 	{
 		if (!S_sfx[i].name)
 			continue;
+
+		if (S_sfx[i].namehash != namehash)
+			continue;
+
 		if (fasticmp(S_sfx[i].name, soundname))
 		{
 			soundnum = i;
