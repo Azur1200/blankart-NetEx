@@ -7707,11 +7707,10 @@ void K_DrawDriftGauge(void)
 	// Actually have it enabled?
 	if (!cv_driftgauge.value)
 		return;
-	// Not in RA
-	if (modeattacking != ATTACKING_NONE)
-		return;
 	// Make sure we actually have one, lmao
 	if (stplyr->mo == NULL || P_MobjWasRemoved(stplyr->mo))
+		return;
+	if (camera[R_GetViewNumber()].freecam)
 		return;
 	// Check for chasecam
 	// TODO: Check for this better ffs

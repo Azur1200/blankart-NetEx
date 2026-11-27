@@ -3397,7 +3397,7 @@ dboolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, dboolean resetca
 
 	if (P_IsMachineLocalPlayer(player) || (demo.playback && cv_lookbackinreplays.value))
 		lookback = (!menustack[0] && !chat_on && G_PlayerInputDown(num, gc_lookback, false, DEADZONE_BUTTON));
-	else
+	else if (!thiscam->freecam)
 		lookback = player->cmd.buttons & BT_LOOKBACK;
 
 	camspeed = cv_cam_speed[num].value;

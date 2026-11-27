@@ -1524,7 +1524,7 @@ static void G_DoCameraTurn(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer, pl
 {
 	uint8_t viewnum = G_PartyPosition(g_localplayers[ssplayer-1]);
 
-	if (player->mo)
+	if (player->mo && !(camera[viewnum].freecam))
 		cmd->angle = K_GetKartTurnValue(player, cmd->angle);
 
 	cmd->angle *= realtics;
