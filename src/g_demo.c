@@ -918,13 +918,13 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header, dboole
 			arrayshuffle = false;
 			/* FALLTHRU */
 		case 0x0015:
-			hasvehicles = false;
 			/* FALLTHRU */
 		case 0x0016:
 			/* FALLTHRU */
 		case 0x0017:
 			/* FALLTHRU */
 		case 0x0018:
+			hasvehicles = false;
 			break;
 
 		default: // too old, cannot support.
