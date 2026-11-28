@@ -1692,11 +1692,16 @@ dboolean P_PlayerHitFloor(player_t *player, dboolean fromAir)
 		{
 			player->mo->momx = player->mo->momx/2;
 			player->mo->momy = player->mo->momy/2;
-							
+
+			S_StartSound(player->mo, sfx_s269);
+
+			// Can you even trigger this since braking gives forwardmove lmao
 			if (player->cmd.buttons & BT_BRAKE && !(player->cmd.forwardmove)) // FURTHER slowdown if you're braking.
 			{
 				player->mo->momx = player->mo->momx/2;
 				player->mo->momy = player->mo->momy/2;
+
+				S_StartSound(player->mo, sfx_s1a7);
 			}
 		}
 

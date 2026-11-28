@@ -953,7 +953,7 @@ static void DEH_LoadDehackedFile(MYFILE *f, dboolean mainfile)
 	if (gamedataadded)
 		G_LoadGameData();
 
-	if (gamestate == GS_MENU || gamestate == GS_TITLESCREEN)
+	if ((gamestate == GS_MENU || gamestate == GS_TITLESCREEN) && !netgame && !Playing())
 	{
 		if (introchanged)
 		{

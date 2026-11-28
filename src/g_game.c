@@ -1529,7 +1529,7 @@ static void G_DoCameraTurn(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer, pl
 
 	cmd->angle *= realtics;
 
-	if (P_CanPlayerTurn(player, cmd))
+	if (camera[viewnum].freecam || P_CanPlayerTurn(player, cmd))
 		localangle[viewnum] += (cmd->angle<<TICCMD_REDUCE);
 
 	cmd->angle = (int16_t)(localangle[viewnum] >> TICCMD_REDUCE);
