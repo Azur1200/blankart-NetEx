@@ -63,13 +63,14 @@ angle_t R_GetPitchRollAngle(mobj_t *mobj, player_t *viewPlayer, interpmobjstate_
 static angle_t R_PlayerSpriteRotation(player_t *player, player_t *viewPlayer, dboolean fliptilt)
 {
 	angle_t viewingAngle = 0;
+	const dboolean playervalid = (player && !P_MobjWasRemoved(player->mo));
 
 	// Hmmm yes today I will SIGSEGV for no reason yes indeed
-	if (viewPlayer && player)
+	if (viewPlayer && playervalid)
 	{
 		viewingAngle = R_PointToAnglePlayer(viewPlayer, player->mo->x, player->mo->y);
 	}
-	else if (player)
+	else if (playervalid)
 	{
 		viewingAngle = R_PointToAngleFloat(player->mo->x, player->mo->y);
 	}

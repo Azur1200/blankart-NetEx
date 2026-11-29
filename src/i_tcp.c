@@ -1778,7 +1778,7 @@ dboolean I_InitTcpNetwork(void)
 		// ??? and now ?
 		// server on a big modem ??? 4*isdn
 		net_bandwidth = 16000;
-		hardware_MAXPACKETLENGTH = INETPACKETLENGTH;
+		hardware_maxpacketlength = INETPACKETLENGTH;
 
 		ret = true;
 	}
@@ -1799,7 +1799,7 @@ dboolean I_InitTcpNetwork(void)
 			COM_BufAddText("\"\n");
 
 			// probably modem
-			hardware_MAXPACKETLENGTH = INETPACKETLENGTH;
+			hardware_maxpacketlength = INETPACKETLENGTH;
 		}
 		else
 		{
@@ -1807,7 +1807,7 @@ dboolean I_InitTcpNetwork(void)
 			COM_BufAddText("connect any\n");
 
 			net_bandwidth = 800000;
-			hardware_MAXPACKETLENGTH = MAXPACKETLENGTH;
+			hardware_maxpacketlength = MAXPACKETLENGTH;
 		}
 	}
 

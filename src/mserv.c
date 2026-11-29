@@ -521,7 +521,7 @@ Update_parameters (void)
 		CopyCaretColors(connectedservername, cv_servername.string, MAXSERVERNAME);
 		CopyCaretColors(connectedservercontact, cv_server_contact.string, MAXSERVERCONTACT);
 
-		ServerInfoUpdateSend();
+		ServerInfoUpdateAll();
 	}
 }
 

@@ -67,7 +67,7 @@ static int32_t rebound_head = 0, rebound_tail = 0;
 int32_t net_bandwidth = 0;
 
 /// \brief max length per packet
-int16_t hardware_MAXPACKETLENGTH = 0;
+int16_t hardware_maxpacketlength = 0;
 
 dboolean (*I_NetGet)(void) = NULL;
 void (*I_NetSend)(void) = NULL;
@@ -850,6 +850,7 @@ static const char *packettypename[NUMPACKETTYPE] =
 	"PING",
 
 	"SERVERINFOUPDATE",
+	"ADMINSERVERINFOUPDATE",
 
 	"SAY",
 
@@ -929,9 +930,12 @@ static void DebugPrintpacket(const char *header)
 				size = READUINT16(p);
 			}
 
-			fprintf(debugfile, "    length %d\n", size);
+			// First two bytes: reported total size of payload (does not include the first two bytes)
+			// Next byte (effectively 3rd byte): id for the netcmd
+			// Variable length: payload of netcmd, then more netcmds (id, payload) in sequence
+			fprintf(debugfile, "    length %d, actual length %d\n", size, doomcom->datalength);
 			fprintf(debugfile, "[%s]", netxcmdnames[netbuffer->u.textcmd[2] - 1]);
-			fprintfstringnewline((char *)netbuffer->u.textcmd + 3, size - 2);
+			fprintfstringnewline((char *)netbuffer->u.textcmd, doomcom->datalength);
 			break;
 		}
 		case PT_SERVERCFG:
@@ -1344,7 +1348,7 @@ dboolean D_CheckNetGame(void)
 	I_NetFreeNodenum = Internal_FreeNodenum;
 	I_NetMakeNodewPort = NULL;
 
-	hardware_MAXPACKETLENGTH = MAXPACKETLENGTH;
+	hardware_maxpacketlength = MAXPACKETLENGTH;
 	net_bandwidth = 30000;
 	// I_InitNetwork sets doomcom and netgame
 	// check and initialize the network driver
@@ -1384,19 +1388,19 @@ dboolean D_CheckNetGame(void)
 			if (net_bandwidth < 1000)
 				net_bandwidth = 1000;
 			if (net_bandwidth > 100000)
-				hardware_MAXPACKETLENGTH = MAXPACKETLENGTH;
+				hardware_maxpacketlength = MAXPACKETLENGTH;
 			CONS_Printf(M_GetText("Network bandwidth set to %d\n"), net_bandwidth);
 		}
 		else
 			I_Error("usage: -bandwidth <byte_per_sec>");
 	}
 
-#if 0
-	software_MAXPACKETLENGTH = hardware_MAXPACKETLENGTH;
+#if 1
+	software_maxpacketlength = hardware_maxpacketlength;
 #else
 	// MTU, IPV4, UDP header.
 	// 1500 - 20 - 8;
-	software_MAXPACKETLENGTH = 1000;
+	software_maxpacketlength = 1000;
 #endif
 	if (M_CheckParm("-packetsize"))
 	{
@@ -1405,9 +1409,9 @@ dboolean D_CheckNetGame(void)
 			int32_t p = atoi(M_GetNextParm());
 			if (p < 75)
 				p = 75;
-			if (p > hardware_MAXPACKETLENGTH)
-				p = hardware_MAXPACKETLENGTH;
-			software_MAXPACKETLENGTH = (uint16_t)p;
+			if (p > hardware_maxpacketlength)
+				p = hardware_maxpacketlength;
+			software_maxpacketlength = (uint16_t)p;
 		}
 		else
 			I_Error("usage: -packetsize <bytes_per_packet>");

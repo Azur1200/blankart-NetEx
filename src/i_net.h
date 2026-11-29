@@ -35,7 +35,7 @@
 extern "C" {
 #endif
 
-extern int16_t hardware_MAXPACKETLENGTH;
+extern int16_t hardware_maxpacketlength;
 extern int32_t net_bandwidth; // in byte/s
 
 struct doomcom_t

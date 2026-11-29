@@ -352,7 +352,7 @@ static inline void *G_ScpyTiccmd(ticcmd_t* dest, void* src, const size_t n)
 // Some software don't support largest packet
 // (original sersetup, not exactely, but the probability of sending a packet
 // of 512 bytes is like 0.1)
-uint16_t software_MAXPACKETLENGTH = 0;
+uint16_t software_maxpacketlength = 0;
 
 /** Guesses the full value of a tic from its lowest byte, for a specific node
   *
@@ -4810,7 +4810,6 @@ static void HandleConnect(int8_t node)
 				return; // restart the while
 			}
 
-			ServerInfoUpdateSend();
 			//if (gamestate != GS_LEVEL) // GS_INTERMISSION, etc?
 			//	SV_SendPlayerConfigs(node); // send bare minimum player info
 			G_SetGamestate(backupstate);
@@ -4827,6 +4826,9 @@ static void HandleConnect(int8_t node)
 				names[2], lastReceivedKey[node][2], names[3], lastReceivedKey[node][3]);
 			joindelay += cv_joindelay.value * TICRATE;
 			player_joining = true;
+
+			// Send node server info.
+			ServerInfoUpdateNode(node);
 		}
 	}
 }
@@ -4846,30 +4848,70 @@ static void HandleShutdown(int8_t node)
 	M_StartMessage2("Server Shutdown", M_GetText("Server has shutdown\n"), MB_NONE, MM_NOTHING, "Press any key", NULL);
 }
 
-void ServerInfoUpdateSend(void)
+void ServerInfoUpdateAll(void)
 {
 	uint32_t n;
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
-	for (n = 1; n < MAXNETNODES; n++)
+	// Allow server admins and servers to update server info.
+	if (consoleplayer != serverplayer && !IsPlayerAdmin(consoleplayer))
+		return;
+
+	if (consoleplayer != serverplayer && IsPlayerAdmin(consoleplayer))
 	{
-		if (!nodeingame[n])
-			continue;
+		strncpy(netbuffer->u.adminserverinfoupdate.servermotd, connectedservermotd, MAXSERVERMOTD);
+		strncpy(netbuffer->u.adminserverinfoupdate.serverdescription, connectedserverdescription, MAXSERVERDESCRIPTION);
 
-		strncpy(netbuffer->u.serverinfoupdate.servermotd, connectedservermotd, MAXSERVERMOTD);
-		CopyCaretColors(netbuffer->u.serverinfoupdate.servername, cv_servername.string, MAXSERVERNAME);
-		CopyCaretColors(netbuffer->u.serverinfoupdate.servercontact, cv_server_contact.string, MAXSERVERCONTACT);
-		strncpy(netbuffer->u.serverinfoupdate.serverdescription, connectedserverdescription, MAXSERVERDESCRIPTION);
+		netbuffer->packettype = PT_ADMINSERVERINFOUPDATE;
+		HSendPacket(servernode, true, 0, sizeof(netbuffer->u.adminserverinfoupdate));
+	}
+	else
+	{
+		for (n = 1; n < MAXNETNODES; n++)
+		{
+			if (!nodeingame[n])
+				continue;
 
-		netbuffer->packettype = PT_SERVERINFOUPDATE;
-		HSendPacket(n, true, 0, sizeof(netbuffer->u.serverinfoupdate));
+			strncpy(netbuffer->u.serverinfoupdate.servermotd, connectedservermotd, MAXSERVERMOTD);
+			CopyCaretColors(netbuffer->u.serverinfoupdate.servername, cv_servername.string, MAXSERVERNAME);
+			CopyCaretColors(netbuffer->u.serverinfoupdate.servercontact, cv_server_contact.string, MAXSERVERCONTACT);
+			strncpy(netbuffer->u.serverinfoupdate.serverdescription, connectedserverdescription, MAXSERVERDESCRIPTION);
+
+			netbuffer->packettype = PT_SERVERINFOUPDATE;
+			HSendPacket(n, true, 0, sizeof(netbuffer->u.serverinfoupdate));
+		}
 	}
 }
 
-static void PT_ServerInfoUpdate(int8_t node)
+// Admins never call this so don't use it in that context.
+void ServerInfoUpdateNode(int8_t node)
 {
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
+	// Allow server admins and servers to update server info.
+	if (consoleplayer != serverplayer)
+		return;
+
+	if (!nodeingame[node])
+		return;
+
+	strncpy(netbuffer->u.serverinfoupdate.servermotd, connectedservermotd, MAXSERVERMOTD);
+	CopyCaretColors(netbuffer->u.serverinfoupdate.servername, cv_servername.string, MAXSERVERNAME);
+	CopyCaretColors(netbuffer->u.serverinfoupdate.servercontact, cv_server_contact.string, MAXSERVERCONTACT);
+	strncpy(netbuffer->u.serverinfoupdate.serverdescription, connectedserverdescription, MAXSERVERDESCRIPTION);
+
+	netbuffer->packettype = PT_SERVERINFOUPDATE;
+	HSendPacket(node, true, 0, sizeof(netbuffer->u.serverinfoupdate));
+}
+
+static void PT_ServerInfoUpdate(int8_t node, int32_t netconsole)
+{
+	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
+
+	if (node != servernode)
+		return;
+
+	// Allow server admins and servers to update server info.
 	if (node != servernode)
 		return;
 
@@ -4880,6 +4922,28 @@ static void PT_ServerInfoUpdate(int8_t node)
 	CopyCaretColors(connectedservername, netbuffer->u.serverinfoupdate.servername, MAXSERVERNAME);
 	CopyCaretColors(connectedservercontact, netbuffer->u.serverinfoupdate.servercontact, MAXSERVERCONTACT);
 	strncpy(connectedserverdescription, netbuffer->u.serverinfoupdate.serverdescription, MAXSERVERDESCRIPTION);
+}
+
+static void PT_AdminServerInfoUpdate(int32_t netconsole)
+{
+	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
+
+	if (client)
+		return;
+
+	if (netconsole == -1)
+		return;
+
+	if (!IsPlayerAdmin(netconsole))
+		return;
+
+	if ((size_t)doomcom->datalength < sizeof(netbuffer->u.adminserverinfoupdate))/* ignore partial sends */
+		return;
+
+	strncpy(connectedservermotd, netbuffer->u.adminserverinfoupdate.servermotd, MAXSERVERMOTD);
+	strncpy(connectedserverdescription, netbuffer->u.adminserverinfoupdate.serverdescription, MAXSERVERDESCRIPTION);
+
+	ServerInfoUpdateAll();
 }
 
 /** Called when a PT_NODETIMEOUT packet is received
@@ -5486,7 +5550,7 @@ static void PT_TextCmd(int8_t node, int32_t netconsole)
 
 		// check if tic that we are making isn't too large else we cannot send it :(
 		// doomcom->numslots+1 "+1" since doomcom->numslots can change within this time and sent time
-		j = software_MAXPACKETLENGTH
+		j = software_maxpacketlength
 		- (incoming_size + 3 + BASESERVERTICSSIZE
 		+ (doomcom->numslots+1)*sizeof(ticcmd_t));
 
@@ -5520,6 +5584,8 @@ static void PT_Login(int8_t node)
 {
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
+	I_OutputMsg("got PT_Login packet\n");
+
 	if (client)
 	{
 		I_OutputMsg("[PT_Login] node isn't server!\n");
@@ -5533,6 +5599,9 @@ static void PT_Login(int8_t node)
 	adminsalt[node][8] = '\0'; // convenience
 	netbuffer->packettype = PT_LOGINCHALLENGE;
 	memcpy(netbuffer->u.salt, adminsalt[node], sizeof(adminsalt[node]));
+
+	I_OutputMsg("sending PT_LoginChallenge packet to node %d\n", node);
+
 	HSendPacket(node, true, 0, sizeof(adminsalt[node]));
 }
 
@@ -5541,6 +5610,9 @@ static void PT_LoginAuth(int8_t node, int32_t netconsole)
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 	uint8_t finalsha256[32];/* Well, it's the cool thing to do? */
 	uint32_t i;
+
+	I_OutputMsg("got PT_LoginAuth packet\n");
+
 	if (client)
 	{
 		I_OutputMsg("[PT_LoginAuth] node isn't server!\n");
@@ -5915,6 +5987,8 @@ static void PT_LoginChallenge(int8_t node)
 	char salt[9];
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
+	I_OutputMsg("got PT_LoginChallenge packet\n");
+
 	if (node != servernode)
 	{
 		I_OutputMsg("[PT_LoginChallenge] node isn't server!\n");
@@ -5937,6 +6011,8 @@ static void PT_LoginChallenge(int8_t node)
 	D_SHA256PasswordPass((const uint8_t *)reqpass, strlen(reqpass), salt, netbuffer->u.sha256sum);
 	Z_Free(reqpass);
 	reqpass = NULL;
+
+	I_OutputMsg("sending PT_LoginAuth packet to server\n");
 
 	netbuffer->packettype = PT_LOGINAUTH;
 	HSendPacket(servernode, true, 0, sizeof(netbuffer->u.sha256sum));
@@ -6349,7 +6425,8 @@ static void HandlePacketFromPlayer(int8_t node)
 		case PT_FILEACK            : PT_FileAck            (node            ); break;
 		case PT_FILERECEIVED       : PT_FileReceived       (node            ); break;
 		case PT_LOGINCHALLENGE     : PT_LoginChallenge     (node            ); break;
-		case PT_SERVERINFOUPDATE   : PT_ServerInfoUpdate   (node            ); break;
+		case PT_SERVERINFOUPDATE   : PT_ServerInfoUpdate   (node, netconsole); break;
+		case PT_ADMINSERVERINFOUPDATE   : PT_AdminServerInfoUpdate   (netconsole); break;
 		case PT_WILLRESENDGAMESTATE: PT_WillResendGamestate(node            ); break;
 		case PT_WILLDIAGNOSERNG    : PT_WillDiagnoseRNG    (node, netconsole); break;
 		case PT_SENDINGLUAFILE     : PT_SendingLuaFile     (node            ); break;
@@ -6932,7 +7009,7 @@ static void SV_SendTics(void)
 			packsize += sizeof (ticcmd_t) * doomcom->numslots;
 			packsize += TotalTextCmdPerTic(i);
 
-			if (packsize > software_MAXPACKETLENGTH)
+			if (packsize > software_maxpacketlength)
 			{
 				DEBFILE(va("packet too large (%s) at tic %d (should be from %d to %d)\n",
 						   sizeu1(packsize), i, realfirsttic, lasttictosend));

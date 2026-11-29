@@ -1436,6 +1436,9 @@ grazespecials_t K_GetGrazeSpecialsForSector(sector_t* sec,
 	grazespecials_t totalflag = 0;
 	int32_t pic = 0;
 
+	if (!sec)
+		return 0;
+
 	pic = (ceiling ? sec->ceilingpic : sec->floorpic);
 
 	terrain = K_GetTerrainForFlatNum(pic);
@@ -1476,6 +1479,50 @@ grazespecials_t K_GetGrazeSpecialsForSector(sector_t* sec,
 	if ((sec->specialflags & specialflagstohunt) & SSF_YELLOWPOGOSPRING)
 	{
 		totalflag |= GRS_POGOSRINGYELLOW;
+	}
+
+	// People use special shifting to remap some effects on the fly, we need to support more then on race start.
+	if (mapnamespace == MNS_SRB2KART)
+	{
+		switch (GETSECSPECIAL(sec->special, 3))
+		{
+			case 1: // SRB2kart: Spring Panel
+			{
+				if (!((sec->specialflags & specialflagstohunt) & SSF_REDPOGOSPRING))
+				{
+					totalflag |= GRS_POGOSRINGRED;
+				}
+				break;
+			}
+			case 3: // SRB2kart: Spring Panel (capped speed)
+			{
+				if (!((sec->specialflags & specialflagstohunt) & SSF_YELLOWPOGOSPRING))
+				{
+					totalflag |= GRS_POGOSRINGYELLOW;
+				}
+				break;
+			}
+			default:
+			{
+				break;
+			}
+		}
+
+		switch (GETSECSPECIAL(sec->special, 4))
+		{
+			case 6: // SRB2kart 190117 - Sneaker Panel
+			{
+				if (!((sec->specialflags & specialflagstohunt) & SSF_SNEAKERPANEL))
+				{
+					totalflag |= GRS_SNEAKERPANEL;
+				}
+				break;
+			}
+			default:
+			{
+				break;
+			}
+		}
 	}
 
 	return totalflag;

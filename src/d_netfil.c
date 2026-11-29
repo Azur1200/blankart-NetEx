@@ -1104,7 +1104,7 @@ static void SV_EndFileSend(int32_t node)
 	filestosend--;
 }
 
-#define FILEFRAGMENTSIZE (software_MAXPACKETLENGTH - (FILETXHEADER + BASEPACKETSIZE))
+#define FILEFRAGMENTSIZE (software_maxpacketlength - (FILETXHEADER + BASEPACKETSIZE))
 
 /** Handles file transmission
   *

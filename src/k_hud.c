@@ -4838,7 +4838,7 @@ position_t K_GetKartObjectPosToMinimapPos(fixed_t objx, fixed_t objy)
 	return (position_t){amnumxpos, amnumypos};
 }
 
-static inline void K_drawKartMinimapIcon(fixed_t objx, fixed_t objy, int32_t hudx, int32_t hudy, int32_t flags, angle_t ang, patch_t *icon, uint8_t *colormap, vector2_t *origin)
+static inline void K_drawKartMinimapIcon(fixed_t objx, fixed_t objy, int32_t hudx, int32_t hudy, int32_t flags, angle_t ang, patch_t *icon, uint8_t *colormap, vector2_t *origin, dboolean isplayerdot)
 {
 	// amnum xpos & ypos are the icon's speed around the HUD.
 	// The number being divided by is for how fast it moves.
@@ -4865,7 +4865,7 @@ static inline void K_drawKartMinimapIcon(fixed_t objx, fixed_t objy, int32_t hud
 	}
 
 
-	if (!cv_showminimapangle.value && (icon == kp_minimapdot))
+	if (((!cv_showminimapangle.value) && (!isplayerdot)) && (icon == kp_minimapdot))
 		return;
 
 	if (cv_minihead.value)
@@ -5244,7 +5244,7 @@ static void K_drawKartMinimap(void)
 			iconoffsets.x = widthhalf;
 			iconoffsets.y = heighthalf;
 
-			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, ghostPic, colormap, &iconoffsets);
+			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, ghostPic, colormap, &iconoffsets, true);
 			g = g->next;
 		}
 
@@ -5385,7 +5385,7 @@ static void K_drawKartMinimap(void)
 				interpx = R_InterpolateFixed(mobj->old_x, mobj->x);
 				interpy = R_InterpolateFixed(mobj->old_y, mobj->y);
 
-				K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, &iconoffsets);
+				K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, &iconoffsets, true);
 
 #ifdef ROTSPRITE
 				if ((players[i].smonitortimer) && (smntrgradient))
@@ -5440,7 +5440,8 @@ static void K_drawKartMinimap(void)
 										  rollangle,
 									      rotsparkle,
 									      colormap,
-									      &iconoffsets);
+									      &iconoffsets,
+									      false);
 						}
 					}
 				}
@@ -5463,7 +5464,7 @@ static void K_drawKartMinimap(void)
 					iconoffsets.x = widthhalf;
 					iconoffsets.y = heighthalf;
 
-					K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, kp_wantedreticle, NULL, &iconoffsets);
+					K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, kp_wantedreticle, NULL, &iconoffsets, false);
 				}
 			}
 		}
@@ -5522,7 +5523,7 @@ static void K_drawKartMinimap(void)
 		interpx = R_InterpolateFixed(mobj->old_x, mobj->x);
 		interpy = R_InterpolateFixed(mobj->old_y, mobj->y);
 
-		K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, NULL);
+		K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, NULL, false);
 	}
 
 	for (mobj = misccap; mobj; mobj = next)
@@ -5559,7 +5560,7 @@ static void K_drawKartMinimap(void)
 		interpx = R_InterpolateFixed(mobj->old_x, mobj->x);
 		interpy = R_InterpolateFixed(mobj->old_y, mobj->y);
 
-		K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, NULL);
+		K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, NULL, false);
 	}
 
 	// ...but first, any boss targets.
@@ -5588,7 +5589,7 @@ static void K_drawKartMinimap(void)
 			interpy = R_InterpolateFixed(bossinfo.weakspots[i].spot->old_y, bossinfo.weakspots[i].spot->y);
 
 			// temporary graphic?
-			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, kp_wantedreticle, colormap, NULL);
+			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, kp_wantedreticle, colormap, NULL, false);
 		}
 	}
 
@@ -5735,7 +5736,8 @@ static void K_drawKartMinimap(void)
 							0,
 							kp_minimapdot,
 							misccolormap,
-							NULL
+							NULL,
+							false
 					);
 				}
 				else if (cv_showminimapangle.value == 2)
@@ -5752,7 +5754,7 @@ static void K_drawKartMinimap(void)
 				}
 			}
 
-			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, &iconoffsets);
+			K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, rollangle, workingPic, colormap, &iconoffsets, true);
 
 #ifdef ROTSPRITE
 			if ((!nocontest) && (players[localplayers[i]].smonitortimer) && (smntrgradient))
@@ -5804,7 +5806,8 @@ static void K_drawKartMinimap(void)
 									rollangle,
 									rotsparkle,
 									colormap,
-									&iconoffsets);
+									&iconoffsets,
+									false);
 					}
 				}
 			}
@@ -5821,7 +5824,7 @@ static void K_drawKartMinimap(void)
 				iconoffsets.x = widthhalf;
 				iconoffsets.y = heighthalf;
 
-				K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, 0, kp_wantedreticle, NULL, &iconoffsets);
+				K_drawKartMinimapIcon(interpx, interpy, x, y, splitflags, 0, kp_wantedreticle, NULL, &iconoffsets, false);
 			}
 
 			K_drawKartMinimapNametag(interpx, interpy, x, y, splitflags, mobj->player);
