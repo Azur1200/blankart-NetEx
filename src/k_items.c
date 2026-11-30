@@ -119,7 +119,7 @@ itemusefunc_f *KI_ItemUseFunctions[][2] =
 	[KITEM_SUPERRING] =		 	{K_UseItem_SuperRing, NULL},
 	[KITEM_KITCHENSINK] =	 	{K_UseItem_KitchenSink, NULL},
 	[KITEM_EGGBRICK] =		 	{K_UseItem_EggBrick, NULL},
-	[MAXKARTITEMS] = 			{K_UseItem_Sad, NULL}
+	[MAXKARTITEMS] = 			{K_UseItem_Sad, K_UseItem_Sad}
 };
 itemusefunc_f *KI_ItemHoldUseFunctions[][2] =
 {
@@ -2318,6 +2318,7 @@ void K_PlayerItemThink(player_t *player, dboolean onground)
 	{
 		itemthinkfunc_f *itemthinker = KI_ItemThinkFunctions[itemtype][altitem];
 		itemusefunc_f *itemuse = NULL;
+		dboolean luaoverride = false;
 		
 		if (!LUA_HookPlayerItemThink(player, itemtype))
 		{
@@ -2331,7 +2332,11 @@ void K_PlayerItemThink(player_t *player, dboolean onground)
 		{
 			if (ATTACK_JUST_DOWN)
 			{
-				if (!LUA_HookPlayerItemUse(player, itemtype, ATTACK_JUST_DOWN, onground, force, NO_HYUDORO))
+				if (LUA_HookPlayerItemUse(player, itemtype, ATTACK_JUST_DOWN, onground, force, NO_HYUDORO))
+				{
+					luaoverride = true;
+				}
+				else
 				{
 					itemuse = KI_ItemUseFunctions[itemtype][altitem];
 				}
@@ -2357,6 +2362,10 @@ void K_PlayerItemThink(player_t *player, dboolean onground)
 		if (itemuse != NULL)
 		{
 			itemuse(player, ATTACK_JUST_DOWN, onground, force, NO_HYUDORO);
+		}
+		else if (!luaoverride)
+		{
+			K_UseItem_Sad(player, ATTACK_JUST_DOWN, onground, force, NO_HYUDORO);
 		}
 	}
 

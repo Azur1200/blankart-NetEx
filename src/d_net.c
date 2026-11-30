@@ -1395,7 +1395,7 @@ dboolean D_CheckNetGame(void)
 			I_Error("usage: -bandwidth <byte_per_sec>");
 	}
 
-#if 1
+#if 0
 	software_maxpacketlength = hardware_maxpacketlength;
 #else
 	// MTU, IPV4, UDP header.
