@@ -5606,19 +5606,14 @@ static void P_EvaluateSpecialFlags(player_t *player, sector_t *sector, sector_t 
 		*/
 	}
 
-	const panelcollide_t panelcoltype = K_GetPanelGrazeType();
-
-	if ((panelcoltype == PANELCOL_CENTER) || (panelcoltype == PANELCOL_GRAZE))
-	{
-		if (sector->specialflags & SSF_SNEAKERPANEL)
-			P_ProcessBoostPanel(player, isTouching, SBPT_SNEAKER);
-		if (sector->specialflags & SSF_WATERPANEL)
-			P_ProcessBoostPanel(player, isTouching, SBPT_WATER);
-		if (sector->specialflags & SSF_REDPOGOSPRING)
-			P_ProcessPogoSpring(player, isTouching, SSPT_RED);
-		if (sector->specialflags & SSF_YELLOWPOGOSPRING)
-			P_ProcessPogoSpring(player, isTouching, SSPT_YELLOW);
-	}
+	if (sector->specialflags & SSF_SNEAKERPANEL)
+		P_ProcessBoostPanel(player, isTouching, SBPT_SNEAKER);
+	if (sector->specialflags & SSF_WATERPANEL)
+		P_ProcessBoostPanel(player, isTouching, SBPT_WATER);
+	if (sector->specialflags & SSF_REDPOGOSPRING)
+		P_ProcessPogoSpring(player, isTouching, SSPT_RED);
+	if (sector->specialflags & SSF_YELLOWPOGOSPRING)
+		P_ProcessPogoSpring(player, isTouching, SSPT_YELLOW);
 
 	if (sector->specialflags & SSF_ZOOMTUBESTART)
 		P_ProcessZoomTube(player, sectag, false);
