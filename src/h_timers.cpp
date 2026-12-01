@@ -275,9 +275,13 @@ static int32_t getLuaTimer(itimer_t *itimer)
 		return 0;
 	}
 
-	// TODO - print error if returned value isn't integer?
 	if (lua_isnumber(gL, -1))
 		itimer->timer = lua_tointeger(gL, -1);
+	else
+	{
+		CONS_Alert(CONS_ERROR, "Value returned from Lua timer function does not return a number.\n");
+		itimer->timer = 0;
+	}
 
 	lua_pop(gL, 3); // Pop function result, timers table and error handler
 
