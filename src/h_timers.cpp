@@ -363,12 +363,6 @@ void K_DisplayItemTimers(void)
 			{qche("K_TISTB")},
 			1,
 		},
-		{ // ring boost
-			"ringboost",
-			stplyr->ringboost,
-			{qche("K_TIRING")},
-			1,
-		},
 		{ // bubbleshield
 			"bubbleshield",
 			stplyr->bubbleboost,
@@ -395,6 +389,16 @@ void K_DisplayItemTimers(void)
 	// Sort them based on time
 	std::sort(timers.begin(), timers.end(), sorttimers);
 
+	// Display ringtimer on the right so it doesn't  keep moving around
+	timers.push_back(
+		{ // ring boost
+			"ringboost",
+			stplyr->ringboost,
+			{qche("K_TIRING")},
+			1,
+			TIMER_YELLOW
+		}
+	);
 	// Spinout and shrink are always last
 	timers.push_back(
 		{ // spinout
@@ -478,6 +482,7 @@ void K_DisplayItemTimers(void)
 	{
 		if (t.timer <= 0) continue;
 		if (stplyr->deadtimer) continue;
+
 		int32_t timer = t.timer;
 		int32_t seconds = timer / TICRATE, _centiseconds = G_TicsToCentiseconds(timer);
 
@@ -490,6 +495,8 @@ void K_DisplayItemTimers(void)
 		int32_t patchnum = (leveltime % (t.anim_frames * animsize) / t.anim_frames);
 		uint8_t *cmap = NULL, *textcmap = NULL;
 		int32_t font = TINY_FONT;
+
+		flags = info.flags;
 
 		if (fastcmp(t.name, "driftsparkboost"))
 		{
@@ -534,7 +541,6 @@ if (t.flags & TIMER_##color) \
 		COLORTIMER(TAN);
 
 		patch_t *item = t.patches[patchnum];
-
 
 		if (cv_itemtimers_mode.value == ITM_HUD)
 		{

@@ -8306,7 +8306,7 @@ static void K_HandleRingDeincrement(player_t *player, dboolean chainnerf)
 			finalringtimer += subring;
 		}
 
-		player->chaintimer = max(player->ringboost, player->chaintimer);
+		player->chaintimer = max(1, player->chaintimer);
 	}
 
 	player->ringboost = max(0, player->ringboost - finalringtimer);
