@@ -196,6 +196,7 @@ extern uint8_t oddstablemax[MAXODDSTABLES];
 typedef void (itemthinkfunc_f)(player_t *player);
 typedef void (itemusefunc_f)(player_t *player, dboolean itemjustdown, dboolean onground, dboolean force, dboolean nohyudoro);
 // item usage functions
+itemusefunc_f K_UseItem_NoOp;
 itemusefunc_f K_UseItem_Sneaker;
 itemusefunc_f K_UseItem_RocketSneaker;
 itemusefunc_f K_UseItem_Invincibility;

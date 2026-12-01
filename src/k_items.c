@@ -113,12 +113,14 @@ itemusefunc_f *KI_ItemUseFunctions[][2] =
 	[KITEM_GROW] =	 			{K_UseItem_Grow, NULL},
 	[KITEM_SHRINK] =	 		{K_UseItem_Shrink, K_UseItem_Mini},
 	[KITEM_THUNDERSHIELD] =	 	{K_UseItem_ThunderShield, K_UseItem_AttractionShield},
+	[KITEM_BUBBLESHIELD] =	 	{K_UseItem_NoOp, NULL},
 	[KITEM_FLAMESHIELD] =	 	{K_UseItem_FlameShield, NULL},
 	[KITEM_HYUDORO] =		 	{K_UseItem_Hyudoro, NULL},
 	[KITEM_POGOSPRING] =	 	{K_UseItem_PogoSpring, NULL},
 	[KITEM_SUPERRING] =		 	{K_UseItem_SuperRing, NULL},
 	[KITEM_KITCHENSINK] =	 	{K_UseItem_KitchenSink, NULL},
 	[KITEM_EGGBRICK] =		 	{K_UseItem_EggBrick, NULL},
+	[KITEM_BONUSITEMROLL] =		{K_UseItem_NoOp, NULL},
 	[MAXKARTITEMS] = 			{K_UseItem_Sad, K_UseItem_Sad}
 };
 itemusefunc_f *KI_ItemHoldUseFunctions[][2] =
@@ -2693,6 +2695,11 @@ void K_DecrementAndCheckCurrentItem(player_t *player)
 	}
 }
 
+void K_UseItem_NoOp(player_t *player, dboolean itemjustdown, dboolean onground, dboolean force, dboolean nohyudoro)
+{
+	return;
+}
+
 void K_UseItem_Sneaker(player_t *player, dboolean itemjustdown, dboolean onground, dboolean force, dboolean nohyudoro)
 {
 	(void)itemjustdown;
@@ -3406,7 +3413,7 @@ void K_UseItem_SuperRing(player_t *player, dboolean itemjustdown, dboolean ongro
 	
 	if (nohyudoro)
 	{
-		dboolean offroad = (player->offroad && K_ApplyOffroad(player));
+		dboolean offroad = K_PlayerInOffroad(player);
 		player->superringdrag = max(K_GetKartSpeed(player, true, false), player->speed);
 		int32_t thrustspeed = 12*player->mo->scale;
 

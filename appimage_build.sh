@@ -116,7 +116,7 @@ for arg in "$@"; do
 done
 
 important "BlanKart AppImage Packager v1.0."
-important "Modified by Team BlanKart."
+important "Modified by BlanKart Team."
 important "Original for SRB2 my mazmazz and Golden."
 
 # Get root directory from the full path of this script.

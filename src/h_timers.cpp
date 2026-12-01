@@ -2,7 +2,7 @@
 //-----------------------------------------------------------------------------
 // Copyright (C) 2025 by haya3218.
 // Copyright (C) 2018-2024 by Kart Krew
-// Copyright (C) 2026 by Team Blankart.
+// Copyright (C) 2026 by BlanKart Team.
 //
 // This program is free software distributed under the
 // terms of the GNU General Public License, version 2.

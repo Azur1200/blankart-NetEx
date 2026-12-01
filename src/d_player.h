@@ -879,6 +879,8 @@ struct player_t
 	int8_t airthrustdir;		// player->drift before airthrust was released
 
 	fixed_t offroad;		// In Super Mario Kart, going offroad has lee-way of about 1 second before you start losing speed
+	dboolean applyoffroad;	// If true, the player will be slowed by offroad
+
 	uint8_t pogospring;		// Pogo spring bounce effect
 	uint8_t brakestop;		// Wait until you've made a complete stop for a few tics before letting brake go in reverse.
 	uint8_t waterskip;		// Water skipping counter
@@ -982,6 +984,7 @@ struct player_t
 	uint16_t realsneakertimer;// Duration of a Sneaker Boosts acutal time that doesn't get chained.(used for chainoffroad and tripwires)
 	uint8_t floorboost;		// (0 to 3) - Prevents Sneaker sounds for a brief duration when triggered by a floor panel
 	uint16_t chaintimer;		// Stores current chain timer length.
+	dboolean dowaterrun;	// Force a water-run?
 
 	uint16_t panelgraze; // Set when a player grazes a Sneaker Panel (only when panel collision is set to "Graze")
 

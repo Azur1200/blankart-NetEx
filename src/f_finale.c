@@ -2014,7 +2014,7 @@ void F_TitleScreenDrawer(void)
 				V_DrawRotatedFixedPatch(chxB, (73<<FRACBITS) - chsuby, FixedAngle(chrot), FRACUNIT/3, V_SNAPTOBOTTOM, ttblanchara[2], NULL);
 				V_DrawFixedPatch(chxA, (44<<FRACBITS) - chsuby, FRACUNIT/3, V_SNAPTOBOTTOM, ttblanchara[1], NULL);
 
-				V_DrawRightAlignedThinString(BASEVIDWIDTH, BASEVIDHEIGHT - 30, V_TRANSLUCENT|V_SNAPTORIGHT|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE, "BlanKart 2024-2026 Team Blankart");
+				V_DrawRightAlignedThinString(BASEVIDWIDTH, BASEVIDHEIGHT - 30, V_TRANSLUCENT|V_SNAPTORIGHT|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE, "BlanKart 2024-2026 BlanKart Team");
 				V_DrawRightAlignedThinString(BASEVIDWIDTH, BASEVIDHEIGHT - 20, V_TRANSLUCENT|V_SNAPTORIGHT|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE, "SRB2Kart 2018-2022 KartKrew Dev");
 			}
 

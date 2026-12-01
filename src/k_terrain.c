@@ -1122,7 +1122,7 @@ offroadhandle:
 
 	// - Being affected by offroad
 	// Using acutal offroad check here to prevent lua boostpower modifications from spawning the offroad particles - Nep
-	if (!(mo->player->bananadrag > TICRATE) && !(K_ApplyOffroad(mo->player) && mo->player->offroad > 0))
+	if (!(mo->player->bananadrag > TICRATE) && !(K_PlayerInOffroad(mo->player)))
 	{
 		return;
 	}

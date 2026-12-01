@@ -1,7 +1,7 @@
 // BLANKART
 //-----------------------------------------------------------------------------
 // Copyright (C) 2024 Kart Krew
-// Copyright (C) 2026 Team BlanKart
+// Copyright (C) 2026 BlanKart Team
 //
 // This program is free software distributed under the
 // terms of the GNU General Public License, version 2.

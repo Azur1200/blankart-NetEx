@@ -1529,7 +1529,7 @@ void D_SRB2Main(void)
 	// Print GPL notice for our console users (Linux)
 	CONS_Printf(
 	"\n\nBlanKart\n"
-	"Copyright (C) 2026 by Team BlanKart\n\n"
+	"Copyright (C) 2026 by BlanKart Team\n\n"
 	"Based and expands on code by:\n"
 	"Copyright (C) 2018-2026 by Kart Krew Dev for SRB2Kart + Ring Racers\n"
 	"Copyright (C) 1998-2026 by Sonic Team Junior\n\n"

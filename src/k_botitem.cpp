@@ -439,7 +439,7 @@ static void K_BotItemSneaker(botdata_t *bd, const player_t *player)
 	dboolean sneakerstack = (stack && (cv_kartstacking_sneaker_maxgrade.value > 1));
 	const int8_t stacktime = K_BotSneakerStackThreshold(player->botvars.difficulty);
 
-	if ((player->offroad && K_ApplyOffroad(player)) // Stuck in offroad, use it NOW
+	if ((K_PlayerInOffroad(player)) // Stuck in offroad, use it NOW
 		|| K_GetWaypointIsShortcut(player->nextwaypoint) == true // Going toward a shortcut!
 		|| player->speed < K_GetKartSpeed(player, false, true) / 2 // Being slowed down too much
 		|| (sneakerstack && player->sneakertimer > 0 && player->sneakertimer < stacktime && (bd->acceldown && !bd->brakedown)) // Stack them sneakers!
@@ -991,7 +991,7 @@ static void K_BotItemFlame(botdata_t *bd, const player_t *player)
 {
 	ZoneScoped;
 
-	dboolean forceoverheat = ((player->offroad && K_ApplyOffroad(player)) || (K_GetWaypointIsShortcut(player->nextwaypoint) == true));
+	dboolean forceoverheat = ((K_PlayerInOffroad(player)) || (K_GetWaypointIsShortcut(player->nextwaypoint) == true));
 
 	// To explain these first two cases:
 	// If I just check like it was before bots would get stuck holding item since bots below first don't tick flametimer

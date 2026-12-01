@@ -415,6 +415,8 @@ extern consvar_t cv_neospringrightx;
 extern consvar_t cv_neospringrighty;
 extern consvar_t cv_neospringrightz;
 
+extern consvar_t cv_randomizeplayerstarts;
+
 extern char timedemo_name[256];
 extern dboolean timedemo_csv;
 extern char timedemo_csv_id[256];

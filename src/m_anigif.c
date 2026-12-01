@@ -37,12 +37,21 @@ CV_PossibleValue_t gif_dynamicdelay_cons_t[] = {
 
 consvar_t cv_gif_optimize = CVAR_INIT ("gif_optimize", "On", CV_SAVE, CV_OnOff, NULL);
 consvar_t cv_gif_downscale =  CVAR_INIT ("gif_downscale", "On", CV_SAVE, CV_OnOff, NULL);
+
+CV_PossibleValue_t gif_downscalediv_cons_t[] = {
+	{1, "320x200"},
+	{2, "640x400"},
+{0, NULL}};
+
+consvar_t cv_gif_downscale_div = CVAR_INIT ("gif_downscale_to", "320x200", CV_SAVE, gif_downscalediv_cons_t, NULL);
+
 consvar_t cv_gif_dynamicdelay = CVAR_INIT ("gif_dynamicdelay", "On", CV_SAVE, gif_dynamicdelay_cons_t, NULL);
 consvar_t cv_gif_localcolortable =  CVAR_INIT ("gif_localcolortable", "On", CV_SAVE, CV_OnOff, NULL);
 
 #ifdef HAVE_ANIGIF
 static dboolean gif_optimize = false; // So nobody can do something dumb
 static dboolean gif_downscale = false; // like changing cvars mid output
+static int32_t gif_downscalediv = 1; // Bigger divisor = bigger GIF
 static uint8_t gif_dynamicdelay = (uint8_t)0; // and messing something up
 
 // Palette handling
@@ -457,7 +466,7 @@ static void GIF_headwrite(void)
 	// Image width/height
 	if (gif_downscale)
 	{
-		scrbuf_downscaleamt = vid.dup/2;
+		scrbuf_downscaleamt = (vid.dup / gif_downscalediv);
 		scrbuf_width = (vid.width / scrbuf_downscaleamt);
 		scrbuf_height = (vid.height / scrbuf_downscaleamt);
 	}
@@ -703,6 +712,16 @@ int32_t GIF_open(const char *filename)
 	gif_dynamicdelay = (uint8_t)cv_gif_dynamicdelay.value;
 	gif_localcolortable = (!!cv_gif_localcolortable.value);
 	gif_colorprofile = (!!cv_screenshot_colorprofile.value);
+
+	if (cv_gif_downscale_div.value)
+	{
+		gif_downscalediv = cv_gif_downscale_div.value;
+	}
+	else
+	{
+		gif_downscalediv = 1; // Default to 320x200
+	}
+
 	gif_headerpalette = GIF_getpalette(0);
 
 	GIF_headwrite();

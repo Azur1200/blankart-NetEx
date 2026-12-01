@@ -31,7 +31,7 @@ void GIF_frame(void);
 int32_t GIF_close(void);
 #endif
 
-extern consvar_t cv_gif_optimize, cv_gif_downscale, cv_gif_dynamicdelay, cv_gif_localcolortable;
+extern consvar_t cv_gif_optimize, cv_gif_downscale, cv_gif_downscale_div, cv_gif_dynamicdelay, cv_gif_localcolortable;
 
 #ifdef __cplusplus
 } // extern "C"

@@ -470,6 +470,7 @@ void K_StripItems(player_t *player);
 void K_StripOther(player_t *player);
 void K_MomentumToFacing(player_t *player);
 dboolean K_ApplyOffroad(const player_t *player);
+dboolean K_PlayerInOffroad(const player_t *player);
 fixed_t K_GetSneakerBoostSpeed(void);
 fixed_t K_PlayerTripwireSpeedThreshold(const player_t *player);
 tripwirepass_t K_TripwirePassConditions(const player_t *player);

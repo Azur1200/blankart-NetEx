@@ -475,7 +475,7 @@ static void I_ShowErrorMessageBox(const char *messagefordevelopers)
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
 			va("BlanKart %s (%.*s) Error", VERSIONSTRING, GIT_SHA_ABBREV * 2, comprevision),
 			finalmessage, NULL);
-#elif
+#else
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
 			"BlanKart " VERSIONSTRING " Error",
 			finalmessage, NULL);
@@ -1751,7 +1751,7 @@ FUNCIERROR void ATTRNORETURN I_Error(const char *error, ...)
 				SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
 					va("BlanKart %s (%.*s) Recursive Error", VERSIONSTRING, GIT_SHA_ABBREV * 2, comprevision),
 					buffer, NULL);
-#elif
+#else
 				SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,
 					"BlanKart " VERSIONSTRING " Recursive Error",
 					buffer, NULL);

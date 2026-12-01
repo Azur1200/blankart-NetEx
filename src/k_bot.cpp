@@ -480,7 +480,7 @@ dboolean K_PlayerUsesBotMovement(const player_t *player)
 dboolean K_BotCanTakeCut(const player_t *player)
 {
 	if (
-		(K_TripwirePassConditions(player) != TRIPWIRE_NONE || K_ApplyOffroad(player) == false)
+		(K_TripwirePassConditions(player) != TRIPWIRE_NONE || (player->applyoffroad == false))
 		|| player->itemtype == KITEM_SNEAKER
 		|| player->itemtype == KITEM_ROCKETSNEAKER
 		|| player->itemtype == KITEM_INVINCIBILITY

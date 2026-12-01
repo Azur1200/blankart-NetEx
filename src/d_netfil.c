@@ -1853,7 +1853,7 @@ filestatus_t findfile(char *filename, uint64_t wantedhash, dboolean completepath
 	}
 
 	// first, check SRB2's "home" directory
-	if (!fastcmp(srb2home, "."))
+	if (nfastcmp(srb2home, "."))
 	{
 		homecheck = filesearch(filename, srb2home, wantedhash, completepath, 10);
 
@@ -1864,7 +1864,7 @@ filestatus_t findfile(char *filename, uint64_t wantedhash, dboolean completepath
 		// if not found at all, just move on without doing anything
 	}
 
-	if (!fastcmp(srb2home, "."))
+	if (nfastcmp(srb2path, "."))
 	{
 		// next, check SRB2's "path" directory
 		homecheck = filesearch(filename, srb2path, wantedhash, completepath, 10);
