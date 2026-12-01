@@ -317,6 +317,12 @@ void K_DisplayItemTimers(void)
 	// I love and hate you C++
 	std::vector<itimer_t> timers =
 	{
+		{ // drift boost
+			"driftsparkboost",
+			stplyr->driftboost,
+			{qche("K_TISRK1"), qche("K_TISRK2")},
+			2,
+		},
 		{ // sneaker
 			"shoe",
 			stplyr->sneakertimer,
@@ -354,12 +360,6 @@ void K_DisplayItemTimers(void)
 			stplyr->hyudorotimer,
 			{qche("K_TIHYUD")},
 			1,
-		},
-		{ // drift boost
-			"driftsparkboost",
-			stplyr->driftboost,
-			{qche("K_TISRK1"), qche("K_TISRK2")},
-			2,
 		},
 		{ // start boost
 			"startboost",
