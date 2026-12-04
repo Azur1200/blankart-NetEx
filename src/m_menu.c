@@ -439,7 +439,7 @@ static dboolean M_ItemSelectable(const menuitem_t *item)
 static uint32_t M_StringCvarLength(consvar_t *cv)
 {
 	if (cv == &cv_dummyip)
-		return 28;
+		return 33;
 	else if (cv == &cv_dummyname || cv == &cv_playername[0] || cv == &cv_playername[1] || cv == &cv_playername[2] || cv == &cv_playername[3])
 		return MAXPLAYERNAME + 1;
 	else if (cv == &cv_dummyreplaysave)
@@ -2596,6 +2596,29 @@ static void handle_dpad(event_t* ev, int32_t device, dboolean keyup)
 	if (pid == -1)
 		return;
 
+	if (keyboardcontrolled)
+	{
+		switch (ev->data1)
+		{
+			case KEY_UPARROW:
+				menucmd[0].ev_dpad_ud =  keyup ? 0 : -1;
+				break;
+			case KEY_DOWNARROW:
+				menucmd[0].ev_dpad_ud = keyup ? 0 : 1;
+				break;;
+			case KEY_LEFTARROW:
+				menucmd[0].ev_dpad_lr = keyup ? 0 : -1;
+				break;
+			case KEY_RIGHTARROW:
+				menucmd[0].ev_dpad_lr = keyup ? 0 : 1;
+				break;
+			default:
+				break;
+		}
+
+		return;
+	}
+
 	switch (ev->data1)
 	{
 		case KEY_HAT1+0:
@@ -2619,7 +2642,7 @@ void M_HandleDpadEvent(event_t* ev)
 {
 	int32_t device = ev->device;
 
-	if (ev->data1 < KEY_JOY1 || ev->data1 >= JOYINPUTEND)
+	if (ev->data1 < 0 || ev->data1 >= JOYINPUTEND)
 		return;
 
 	switch (ev->type)
@@ -2665,23 +2688,16 @@ void M_UpdateMenuCMD(uint8_t i, dboolean bailrequired)
 
 	if (keyboardcontrolled && i == 0 && (menustack[0] || messagebox.active))
 	{
+		if (menucmd[i].ev_dpad_ud < 0) { menucmd[i].dpad_ud--; }
+
+		if (menucmd[i].ev_dpad_ud > 0) { menucmd[i].dpad_ud++; }
+
+		if (menucmd[i].ev_dpad_lr < 0) { menucmd[i].dpad_lr--; }
+
+		if (menucmd[i].ev_dpad_lr > 0) { menucmd[i].dpad_lr++; }
+
 		switch (thisMenuKey)
 		{
-			case KEY_UPARROW:
-				menucmd[i].dpad_ud--;
-				break;
-			case KEY_DOWNARROW:
-				menucmd[i].dpad_ud++;
-				break;
-
-			case KEY_LEFTARROW:
-				menucmd[i].dpad_lr--;
-				break;
-
-			case KEY_RIGHTARROW:
-				menucmd[i].dpad_lr++;
-				break;
-
 			case KEY_ENTER:
 				menucmd[i].buttons |= MBT_CONFIRM;
 				break;
@@ -9534,18 +9550,44 @@ static void M_ConnectMenu(int32_t choice)
 #endif/*defined (MASTERSERVER) && defined (HAVE_THREADS)*/
 }
 
-int32_t MR_ConnectMenuModChecks(int32_t choice)
+static void M_LastServerMenu(int32_t choice)
 {
 	(void)choice;
+	M_MessageboxClose(false);
+	// modified game check: no longer handled
+	// we don't request a restart unless the filelist differs
+
+	M_EnterMenu(MN_MP_LASTSERVER, false, 0);
+}
+
+int32_t MR_ConnectMenuModChecks(int32_t choice)
+{
 	// okay never mind we want to COMMUNICATE to the player pre-emptively instead of letting them try and then get confused when it doesn't work
 
-	if (modifiedgame)
+	if (choice == 0)
 	{
-		M_StartMessage2("Notice", M_GetText("You have addons loaded.\nYou won't be able to join netgames!\n\nTo play online, restart the game\nand don't load any addons.\nBlanKart will automatically add\neverything you need when you join.\n"), MB_ROUTINE(M_ConnectMenu), MM_NOTHING, "Press any key", NULL);
+		if (modifiedgame)
+		{
+			M_StartMessage2("Notice", M_GetText("You have addons loaded.\nYou won't be able to join new netgames!\nIf you left a server rejoining should be fine.\n\nTo play online, restart the game\nand don't load any addons.\nBlanKart will automatically add\neverything you need when you join.\n"), MB_ROUTINE(M_ConnectMenu), MM_NOTHING, "Press any key", NULL);
+			return true;
+		}
+
+		M_ConnectMenu(-1);
+		return true;
+
+	}
+	else if (choice == 1)
+	{
+		if (modifiedgame)
+		{
+			M_StartMessage2("Notice", M_GetText("You have addons loaded.\nYou won't be able to join new netgames!\nIf you left a server rejoining should be fine.\n\nTo play online, restart the game\nand don't load any addons.\nBlanKart will automatically add\neverything you need when you join.\n"), MB_ROUTINE(M_LastServerMenu), MM_NOTHING, "Press any key", NULL);
+			return true;
+		}
+
+		M_LastServerMenu(0);
 		return true;
 	}
 
-	M_ConnectMenu(-1);
 	return true;
 }
 
@@ -9638,20 +9680,75 @@ int32_t MR_ConnectIP(int32_t choice)
 	return true;
 }
 
-//Join Last server
+// Join Last server
 int32_t MR_ConnectLastServer(int32_t choice)
 {
 	(void)choice;
 
-	if (!*cv_lastserver.string)
+	menupanelinst_t *pi = &curpanels[panelOn];
+	menuitem_t *item = &pi->items[pi->itemon];
+
+	if (item->extra)
 	{
-		M_StartMessage2("Connect", "You haven't previosuly joined a server.\n", MB_NONE, MM_NOTHING, "Press any key", NULL);
-		return false;
+		COM_BufAddText(va("connect \"%s\"\n", item->extra));
+		M_ClearMenusEx(true, true);
 	}
 
-	M_ClearMenusEx(true, true);
-	COM_BufAddText(va("connect \"%s\"\n", cv_lastserver.string));
 	return true;
+}
+
+void MP_PrepLastServerList(menupanelinst_t *pi)
+{
+	size_t index, listsize = 0;
+
+	M_ClearPanelItems(pi);
+
+	for (index = 0; index < NUMLOGIP; index++)
+	{
+		if (*joinedIPlist[index][0])
+		{
+			menuitem_t *item = M_AppendMenuItem(pi, 0, 0, IT_INTERACT);
+			item->routine = MR_ConnectLastServer;
+			// Name + date
+			M_SetItemTextRaw(item, va("%s %s", joinedIPlist[0][2], joinedIPlist[0][1]));
+			// ip
+			M_SetItemExtraRaw(item, joinedIPlist[0][0]);
+			M_SetItemTooltipRaw(item, joinedIPlist[0][0]);
+			listsize++;
+		}
+	}
+
+	if (listsize > 0)
+	{
+		M_RawSetItemOn(pi, 0);
+	}
+	else
+	{
+		M_ReturnToConnectMenu();
+		M_StartMessage2("Last Server", "You haven't previously joined a server.\n", MB_NONE, MM_NOTHING, "Press any key", NULL);
+	}
+}
+
+void MP_TickLastServerList(menupanelinst_t *pi)
+{
+	size_t i;
+
+	menuitemstyle_t *style = DEH_FindMenuItemStyle("LASTSERVERSELECT");
+	if (style == NULL)
+		return;
+
+	style->parts[0].xofs = 0;
+	for (i = 0; i < pi->numitems; i++)
+	{
+		if (pi->items[i].style == style)
+			pi->items[i].style = NULL;
+
+		if (i != pi->itemon)
+			continue;
+
+		pi->items[i].style = style;
+		style->parts[0].xofs = -M_ReplayHutScroll(M_ItemWidth(pi, i) - vid.scaledwidth*FRACUNIT + pi->x*2, cursortimer);
+	}
 }
 
 // ========================

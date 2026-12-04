@@ -955,6 +955,7 @@ struct panel_func_s const PANEL_FUNCS[] = {
 	{ "VIEWSERVERPLAYERS", &MP_ViewServerPlayers },
 	{ "VIEWSERVERADDONS", &MP_ViewServerAddons },
 	{ "PREPADDONLIST", &MP_PrepAddonList },
+	{ "PREPLASTSERVERLIST", &MP_PrepLastServerList },
 	{ "STATSRECORDS", &MP_StatsRecords },
 	{ "STATSRECORDSBG", &MP_StatsRecordsBG },
 	{ "STATSPLAYTIME", &MP_StatsPlaytime },
@@ -974,6 +975,7 @@ struct panel_func_s const PANEL_FUNCS[] = {
 	{"TICKREPLAYHUTRANKINGS", &MP_TickReplayHutRankings},
 	{"TICKREPLAYHUTDEMOTITLE", &MP_TickReplayHutDemoTitle},
 	{"TICKOPTIONS", &MP_TickOptions},
+	{"TICKLASTSERVERLIST", &MP_TickLastServerList},
 
 	{ NULL, NULL }
 };

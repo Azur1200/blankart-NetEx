@@ -2476,6 +2476,36 @@ static void CL_ConnectToServer(void)
 	DEBFILE(va("Synchronisation Finished\n"));
 
 	displayplayers[0] = consoleplayer;
+
+	// At this point we've succesfully joined the server, if we joined by IP (ie: a valid joinedIP string), save it!
+
+	// No IP? Try to find it then!
+	if (I_GetNodeAddress && !joinedIP[0])
+	{
+		const char* address = I_GetNodeAddress(servernode);
+		strcpy(joinedIP, address);
+	}
+
+	if (joinedIP[0])	// false if we have "" which is \0
+	{
+		time_t t;
+		struct tm *tmp;
+		time(&t);
+		tmp = localtime(&t);
+
+		char date[256];
+		strftime(date, sizeof(date), "%Y/%m/%d %H:%M:%S", tmp);
+
+		if (*connectedservername)
+		{
+			M_AddToJoinedIPs(joinedIP, date, connectedservername);
+		}
+		else
+		{
+			M_AddToJoinedIPs(joinedIP, date, joinedIP);
+		}
+	}
+	joinedIP[0] = '\0';
 }
 
 static void Command_ShowBan(void) //Print out ban list
@@ -2761,6 +2791,9 @@ static void Command_ReloadBan(void)  //recheck ban.txt
 
 static void Command_connect(void)
 {
+	// By default, clear the saved address that we'd save after succesfully joining just to be sure:
+	joinedIP[0] = '\0';
+
 	if (COM_Argc() < 2 || *COM_Argv(1) == 0)
 	{
 		CONS_Printf(M_GetText(
@@ -2801,6 +2834,14 @@ static void Command_connect(void)
 	connectedtodedicated = false;
 
 	{
+
+		// quickly reconnect to the last joined server
+		if (!stricmp(COM_Argv(1), "last"))
+		{
+			COM_BufAddText(va("connect %s\n", joinedIPlist[0][0]));
+			return;
+		}
+
 		// used in menu to connect to a server in the list
 		if (netgame && fasticmp(COM_Argv(1), "node"))
 		{
@@ -3019,6 +3060,7 @@ void CL_Reset(void)
 	}
 	D_CloseConnection(); // netgame = false
 	multiplayer = false;
+	joinedIP[0] = '\0';	// Make sure to empty this so that we don't save garbage when we start our own game. (because yes we use this for netgames too....)
 	servernode = 0;
 	server = true;
 	connectedtodedicated = false;
@@ -7631,7 +7673,9 @@ static void RenewHolePunch(void)
 
 	if ((now - past) > 20)
 	{
-		I_NetRegisterHolePunch();
+		if (cv_rendezvousserver.string[0])
+			I_NetRegisterHolePunch();
+
 		past = now;
 	}
 }

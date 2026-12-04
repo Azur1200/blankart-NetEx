@@ -46,6 +46,27 @@ void M_StopMovie(void);
 // the file where game vars and settings are saved
 #define CONFIGFILENAME "blanconfig.cfg"
 
+// The file where we'll save the last IPs we joined
+#define IPLOGFILE "blansavedips.txt"
+#define IPLOGFILESEP ";"
+#define NUMLOGIP 128
+#define MAX_LOGIP 255
+
+// Array where we'll store addresses to display for last servers joined
+// {address, servame}
+extern char joinedIPlist[NUMLOGIP][3][MAX_LOGIP];
+
+// Keep the address we're joining in mind until we've finished joining.
+// Since we don't wanna add an IP address we aren't even sure worked out.
+extern char joinedIP[MAX_LOGIP];
+// Attempting to rejoin a server from the rejoin menu
+
+void M_InitJoinedIPArray(void);
+void M_AddToJoinedIPs(char *address, char *date, char *servname);
+dboolean M_RemoveJoinedIP(uint8_t index);
+void M_SaveJoinedIPs(void);
+void M_LoadJoinedIPs(void);
+
 dboolean FIL_WriteFile(char const *name, const void *source, size_t length);
 size_t FIL_ReadFileTag(char const *name, uint8_t **buffer, int32_t tag);
 #define FIL_ReadFile(n, b) FIL_ReadFileTag(n, b, PU_STATIC)

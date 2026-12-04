@@ -1637,6 +1637,7 @@ void I_Quit(void)
 		R_SaveVoicePreferences();
 
 	M_SaveConfig(NULL); //save game config, cvars..
+	M_SaveJoinedIPs(); // Not in dedicated because you shouldnt be able to connect there
 	D_SaveBan(); // save the ban list
 
 	// Make sure you lose points for ALT-F4

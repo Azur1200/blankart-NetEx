@@ -199,7 +199,7 @@ ATTRINLINE static uint32_t FUNCINLINE __internal_prng_bound__(pr_class_t pr_clas
 
 			stuck++;
 
-			if (stuck > 8)
+			if (stuck > 512)
 			{
 				// We got stuck :(
 				CONS_Alert(CONS_ERROR, "__internal_prng_bound__: PRNG class %s infinitely-looped\n", pr_class_name[_class]);
