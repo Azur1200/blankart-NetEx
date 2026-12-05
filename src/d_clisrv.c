@@ -1880,7 +1880,7 @@ static dboolean CL_FinishedFileList(void)
 				"This server is full!\n"
 				"\n"
 				"You may load server addons (if any), and wait for a slot.\n"
-			), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false, keyboardcontrolled), M_MessageCancelText(false, keyboardcontrolled));
+			), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false), M_MessageCancelText(false));
 			cl_mode = CL_CONFIRMCONNECT;
 			ChangeServMusic(SERVMUS_2, true,true);
 		}
@@ -1939,11 +1939,11 @@ static dboolean CL_FinishedFileList(void)
 					"Download of %s additional content is required to join.\n"
 					"\n"
 					"You may download, load server addons, and wait for a slot.\n"
-				), downloadsize), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false, keyboardcontrolled), M_MessageCancelText(false, keyboardcontrolled));
+				), downloadsize), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false), M_MessageCancelText(false));
 			else
 				M_StartMessage2("Downloading Content", va(M_GetText(
 					"Download of %s additional content is required to join.\n"
-				), downloadsize), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false, keyboardcontrolled), M_MessageCancelText(false, keyboardcontrolled));
+				), downloadsize), MB_ROUTINE(M_ConfirmConnect), MM_YESNO, M_MessageConfirmText(false), M_MessageCancelText(false));
 
 			Z_Free(downloadsize);
 			cl_mode = CL_CONFIRMCONNECT;

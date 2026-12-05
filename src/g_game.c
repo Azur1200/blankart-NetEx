@@ -6400,7 +6400,7 @@ void G_LoadGame(uint32_t slot, mapnum_t mapoverride)
 	{
 #ifdef SAVEGAME_OTHERVERSIONS
 		M_StartMessage2("Save Version Mismatch", M_GetText("Save game from different version.\nYou can load this savegame, but\nsaving afterwards will be disabled.\n\nDo you want to continue anyway?\n"),
-		               M_ForceLoadGameResponse, MM_YESNO, M_MessageConfirmText(false, false), M_MessageCancelText(false, false));
+		               M_ForceLoadGameResponse, MM_YESNO, M_MessageConfirmText(false), M_MessageCancelText(false));
 		//Freeing done by the callback function of the above message
 #else
 		M_ClearMenus(true); // so ESC backs out to title
