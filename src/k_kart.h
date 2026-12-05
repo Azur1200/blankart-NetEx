@@ -23,6 +23,10 @@ extern consvar_t cv_kartchainingsound;
 extern consvar_t cv_kartdriftsounds;
 extern consvar_t cv_kartdriftefx;
 
+extern consvar_t cv_coloredsneakertrail;
+extern consvar_t cv_bananajitter;
+extern consvar_t cv_bananthrowroll;
+
 #define KART_FULLTURN 800
 
 /*

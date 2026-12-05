@@ -85,6 +85,12 @@ static CV_PossibleValue_t driftsparkpulse_cons_t[] = {{0, "MIN"}, {FRACUNIT*3, "
 consvar_t cv_driftsparkpulse = CVAR_INIT ("driftsparkpulse", "1.4", CV_SAVE|CV_FLOAT, driftsparkpulse_cons_t, NULL);
 consvar_t cv_karthitemdialog = CVAR_INIT ("karthitemdialog", "On", CV_SAVE, CV_OnOff, NULL);
 
+consvar_t cv_coloredsneakertrail =  CVAR_INIT ("sneakertrailcolor", "Off", CV_SAVE, CV_OnOff, NULL);
+
+consvar_t cv_bananajitter = CVAR_INIT ("bananadragjitter", "Off", CV_SAVE, CV_OnOff, NULL);
+static CV_PossibleValue_t bananthrowroll_cons_t[] = {{0, "Off"}, {1, "Throw"}, {2, "+Onground"}, {0, NULL}};
+consvar_t cv_bananthrowroll = CVAR_INIT ("bananthrowroll", "0", CV_SAVE, bananthrowroll_cons_t, NULL);
+
 // funn-E streeetch
 static CV_PossibleValue_t stretchfactor_t[] = {{0, "MIN"}, {FRACUNIT, "MAX"}, {0, NULL}};
 consvar_t cv_gravstretch = CVAR_INIT ("gravstretch", "MIN", CV_SAVE|CV_FLOAT, stretchfactor_t, NULL);
@@ -383,7 +389,6 @@ angle_t K_ReflectAngle(angle_t yourangle, angle_t theirangle, fixed_t yourspeed,
 }
 
 //{ SRB2kart Net Variables
-
 void K_RegisterKartStuff(void)
 {
 	CV_RegisterVar(&cv_kartminimap);
@@ -716,6 +721,11 @@ void K_RegisterKartStuff(void)
 	CV_RegisterVar(&cv_rockshove);
 
 	CV_RegisterVar(&cv_panelcollide);
+
+	CV_RegisterVar(&cv_coloredsneakertrail);
+
+	CV_RegisterVar(&cv_bananajitter);
+	CV_RegisterVar(&cv_bananthrowroll);
 }
 
 //}
@@ -5725,6 +5735,13 @@ void K_SpawnBoostTrail(player_t *player)
 		flame->angle = travelangle;
 		flame->fuse = TICRATE*2;
 		flame->destscale = player->mo->scale;
+
+		if (cv_coloredsneakertrail.value)
+		{
+			flame->colorized = true;
+			flame->color = player->skincolor;
+		}
+
 		P_SetScale(flame, player->mo->scale);
 		// not K_MatchGenericExtraFlags so that a stolen sneaker can be seen
 		K_FlipFromObject(flame, player->mo);
@@ -6072,6 +6089,13 @@ mobj_t *K_ThrowKartItem(player_t *player, dboolean missile, mobjtype_t mapthing,
 
 				if (mo->eflags & MFE_UNDERWATER)
 					mo->momz = (117 * mo->momz) / 200;
+
+				if (cv_bananthrowroll.value && (mapthing == MT_BANANA))
+				{
+					const angle_t speen = (angle_t)FixedAngle(M_RandomRange(-180, 180) << FRACBITS);
+					//mo->angle = speen;
+					mo->rollangle = speen;
+				}
 			}
 
 			// this is the small graphic effect that plops in you when you throw an item:
@@ -7501,6 +7525,21 @@ static void K_MoveHeldObjects(player_t *player)
 							targz -= 8*(2*FRACUNIT)/7;
 					}
 					*/
+
+					// "jitter" dragged bananas around
+					if (cv_bananajitter.value &&
+						player->speed > 0 && P_IsObjectOnGround(player->mo) && player->kartstuff[k_bananadrag] > TICRATE)
+					{
+						const fixed_t halfpspeed = FixedDiv(player->speed, K_GetKartSpeed(player, false, false))/2;
+
+						if (M_RandomChance(min(FRACUNIT/2, halfpspeed)))
+						{
+							if (leveltime & 1)
+								cur->spriteyoffset += 8*(2*FRACUNIT)/7;
+							else
+								cur->spriteyoffset -= 8*(2*FRACUNIT)/7;
+						}
+					}
 
 					if (speed > dist)
 					{
