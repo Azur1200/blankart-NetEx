@@ -4943,14 +4943,10 @@ void ServerInfoUpdateNode(int8_t node)
 	HSendPacket(node, true, 0, sizeof(netbuffer->u.serverinfoupdate));
 }
 
-static void PT_ServerInfoUpdate(int8_t node, int32_t netconsole)
+static void PT_ServerInfoUpdate(int8_t node)
 {
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 
-	if (node != servernode)
-		return;
-
-	// Allow server admins and servers to update server info.
 	if (node != servernode)
 		return;
 
@@ -6464,7 +6460,7 @@ static void HandlePacketFromPlayer(int8_t node)
 		case PT_FILEACK            : PT_FileAck            (node            ); break;
 		case PT_FILERECEIVED       : PT_FileReceived       (node            ); break;
 		case PT_LOGINCHALLENGE     : PT_LoginChallenge     (node            ); break;
-		case PT_SERVERINFOUPDATE   : PT_ServerInfoUpdate   (node, netconsole); break;
+		case PT_SERVERINFOUPDATE   : PT_ServerInfoUpdate   (node); break;
 		case PT_ADMINSERVERINFOUPDATE   : PT_AdminServerInfoUpdate   (netconsole); break;
 		case PT_WILLRESENDGAMESTATE: PT_WillResendGamestate(node            ); break;
 		case PT_WILLDIAGNOSERNG    : PT_WillDiagnoseRNG    (node, netconsole); break;

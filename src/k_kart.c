@@ -12806,7 +12806,7 @@ static uint32_t K_UpdateDistanceFromCluster(player_t* player)
 
 #undef FARTHESTCLUSDIS
 
-uint32_t K_GetClusterDistanceForPlayer(player_t * player)
+uint32_t K_GetClusterDistanceForPlayer(const player_t * player)
 {
 	if (clusterjustchanged)
 	{

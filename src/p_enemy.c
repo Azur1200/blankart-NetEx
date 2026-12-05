@@ -5918,7 +5918,7 @@ void A_BuzzFly(void *thing)
 	// chase towards player
 	{
 		int32_t dist, realspeed;
-		const fixed_t mf = 5*(FRACUNIT/4);
+		//const fixed_t mf = 5*(FRACUNIT/4);
 
 		realspeed = FixedMul(actor->info->speed, actor->scale);
 

@@ -462,7 +462,7 @@ fixed_t K_GetPositionMultiplier(int32_t position);
 void K_KartUpdatePosition(player_t *player);
 void K_KartLegacyUpdatePosition(player_t *player);
 void K_UpdateClusterPoints(void);
-uint32_t K_GetClusterDistanceForPlayer(player_t * player);
+uint32_t K_GetClusterDistanceForPlayer(const player_t * player);
 dboolean K_SMonitorNoDecay(uint16_t pingame, uint8_t pos, uint32_t usedist);
 void K_UpdateAllPlayerPositions(void);
 void K_GetPlayerNumber(void);

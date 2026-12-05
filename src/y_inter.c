@@ -1571,7 +1571,7 @@ skiptallydrawer:
 			int32_t flags = V_USETEXTTAG;
 			const char *button = M_ButtonName(0, gc_lookback, keyboardcontrolled);
 
-			snprintf(replaytext, 100, "%s: Save Replay", "button");
+			snprintf(replaytext, 100, "%s: Save Replay", button);
 
 			V_DrawRightAlignedThinString(BASEVIDWIDTH - 2, 2, V_SNAPTOTOP|V_SNAPTORIGHT|V_ALLOWLOWERCASE|hilicol|flags, replaytext);
 			break;

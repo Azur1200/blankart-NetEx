@@ -277,6 +277,7 @@ void F_TitleBGScroll(int32_t scrollspeed, int32_t ticker)
 
 void F_BlanTitleBG(int32_t ticker, skincolornum_t sk)
 {
+	(void)ticker;
 	patch_t *ttblanback;
 	ttblanback = W_CachePatchName("BKBACK00", PU_CACHE);
 

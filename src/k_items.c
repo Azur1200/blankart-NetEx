@@ -2697,6 +2697,11 @@ void K_DecrementAndCheckCurrentItem(player_t *player)
 
 void K_UseItem_NoOp(player_t *player, dboolean itemjustdown, dboolean onground, dboolean force, dboolean nohyudoro)
 {
+	(void)player;
+	(void)itemjustdown;
+	(void)onground;
+	(void)force;
+	(void)nohyudoro;
 	return;
 }
 
