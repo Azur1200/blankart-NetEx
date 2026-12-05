@@ -2531,7 +2531,11 @@ void V_DrawVhsEffect(dboolean rewind)
 {
 	fixed_t uby, dby;
 	// upbary is the bar going from top to bottom for some reason
-	static fixed_t upbary = 100*FRACUNIT, downbary = 150*FRACUNIT;
+	static fixed_t upbary_normal = 100*FRACUNIT, downbary_normal = 150*FRACUNIT;
+	static fixed_t upbary_rewind = 100*FRACUNIT, downbary_rewind = 150*FRACUNIT;
+
+	fixed_t *upbary = rewind ? &upbary_rewind : &upbary_normal;
+	fixed_t *downbary = rewind ? &downbary_rewind : &downbary_normal;
 
 	uint8_t barsize, updistort, downdistort;
 
@@ -2555,20 +2559,20 @@ void V_DrawVhsEffect(dboolean rewind)
 	if (rewind)
 		V_DrawVhsEffect(false); // experimentation
 
-	upbary -= renderdeltatics * (fixed_t)(vid.udup * (rewind ? 3 : 1.8f));
-	downbary += renderdeltatics * (vid.udup * (rewind ? 2 : 1));
+	*upbary -= renderdeltatics * (fixed_t)(vid.udup * (rewind ? 3 : 1.8f));
+	*downbary += renderdeltatics * (vid.udup * (rewind ? 2 : 1));
 
-	if (upbary < -barsize*FRACUNIT)
-		upbary = vid.height << FRACBITS;
-	if (upbary > vid.height << FRACBITS)
-		upbary = -barsize*FRACUNIT;
-	if (downbary > vid.height << FRACBITS)
-		downbary = -barsize*FRACUNIT;
-	if (downbary < -barsize*FRACUNIT)
-		downbary = vid.height << FRACBITS;
+	if (*upbary < -barsize*FRACUNIT)
+	*upbary = vid.height << FRACBITS;
+	if (*upbary > vid.height << FRACBITS)
+		*upbary = -barsize*FRACUNIT;
+	if (*downbary > vid.height << FRACBITS)
+		*downbary = -barsize*FRACUNIT;
+	if (*downbary < -barsize*FRACUNIT)
+		*downbary = vid.height << FRACBITS;
 
-	uby = upbary >> FRACBITS;
-	dby = downbary >> FRACBITS;
+	uby = *upbary >> FRACBITS;
+	dby = *downbary >> FRACBITS;
 
 #ifdef HWRENDER
 	if (rendermode == render_opengl)
