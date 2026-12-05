@@ -18,7 +18,7 @@
 #include "../r_local.h"
 #include "../z_zone.h"
 
-static FUINT HWR_CalcSlopeLight(FUINT lightnum, pslope_t *slope, const sector_t *sector, const dboolean fof)
+static FUINT HWR_CalcSlopeLight(FUINT lightnum, pslope_t *slope, const sector_t *sector, const dboolean reverseLight)
 {
 	int16_t finallight = lightnum;
 
@@ -26,7 +26,7 @@ static FUINT HWR_CalcSlopeLight(FUINT lightnum, pslope_t *slope, const sector_t 
 	{
 		const int16_t offset = (HWR_ShouldUsePaletteRendering()) ? ((int16_t)slope->lightOffset * 8) : slope->hwLightOffset;
 
-		finallight += (fof ? -offset : offset);
+		finallight += ((reverseLight && maplighting.directional) ? -offset : offset);
 		finallight = CLAMP(finallight, 0, 255);
 	}
 
@@ -143,7 +143,7 @@ void HWR_RenderPlane(subsector_t *subsector, extrasubsector_t *xsub, dboolean is
 	for (i = 0, v3d = planeVerts; i < nrPlaneVerts; i++, v3d++, pv++)
 		SETUP3DVERT(v3d, pv->x, pv->y);
 
-	lightlevel = HWR_CalcSlopeLight(lightlevel, slope, gl_frontsector, (FOFsector != NULL));
+	lightlevel = HWR_CalcSlopeLight(lightlevel, slope, gl_frontsector, (FOFsector && !isceiling) || (!FOFsector && isceiling));
 	HWR_Lighting(&Surf, lightlevel, planecolormap, P_SectorUsesDirectionalLighting(gl_frontsector));
 
 	if (PolyFlags & PF_EnvironmentTrans)
