@@ -409,6 +409,18 @@ visplane_t *R_FindPlane(fixed_t height, int32_t picnum, int32_t lightlevel,
 		lightlevel = 0;
 	}
 
+	if (slope != NULL && P_ApplyLightOffset(lightlevel >> LIGHTSEGSHIFT, lighting_sector))
+	{
+		if (reverseLight && maplighting.directional == true)
+		{
+			lightlevel -= slope->lightOffset * 8;
+		}
+		else
+		{
+			lightlevel += slope->lightOffset * 8;
+		}
+	}
+
 	if (!pfloor)
 	{
 		hash = visplane_hash(picnum, lightlevel, height);
