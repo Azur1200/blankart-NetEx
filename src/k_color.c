@@ -65,6 +65,9 @@ uint8_t K_ColorRelativeLuminance(uint8_t r, uint8_t g, uint8_t b)
 
 uint16_t K_RainbowColor(tic_t time)
 {
+	if (cv_reducevfx.value)
+		time = (time >> 3);
+
 	return (uint16_t)(FIRSTRAINBOWCOLOR + (time % (FIRSTSUPERCOLOR - FIRSTRAINBOWCOLOR)));
 }
 

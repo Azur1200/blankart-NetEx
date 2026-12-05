@@ -91,6 +91,8 @@ consvar_t cv_bananajitter = CVAR_INIT ("bananadragjitter", "Off", CV_SAVE, CV_On
 static CV_PossibleValue_t bananthrowroll_cons_t[] = {{0, "Off"}, {1, "Throw"}, {2, "+Onground"}, {0, NULL}};
 consvar_t cv_bananthrowroll = CVAR_INIT ("bananthrowroll", "0", CV_SAVE, bananthrowroll_cons_t, NULL);
 
+consvar_t cv_reducevfx = CVAR_INIT ("reducevfx", "Off", CV_SAVE, CV_OnOff, NULL);
+
 // funn-E streeetch
 static CV_PossibleValue_t stretchfactor_t[] = {{0, "MIN"}, {FRACUNIT, "MAX"}, {0, NULL}};
 consvar_t cv_gravstretch = CVAR_INIT ("gravstretch", "MIN", CV_SAVE|CV_FLOAT, stretchfactor_t, NULL);
@@ -726,6 +728,8 @@ void K_RegisterKartStuff(void)
 
 	CV_RegisterVar(&cv_bananajitter);
 	CV_RegisterVar(&cv_bananthrowroll);
+
+	CV_RegisterVar(&cv_reducevfx);
 }
 
 //}
@@ -14153,7 +14157,21 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 	if (player->growshrinktimer <= 0)
 		player->growcancel = -1;
 
-	if (player->hyudorotimer > 0)
+	if (cv_reducevfx.value && player->hyudorotimer > 0)
+	{
+		int32_t hyu = hyudorotime;
+
+		player->mo->renderflags |= RF_DONTDRAW | RF_MODULATE;
+		player->mo->renderflags &= ~K_GetPlayerDontDrawFlag(player);
+
+		if (!(leveltime & 1) && (player->hyudorotimer < (TICRATE/2) || player->hyudorotimer > hyu-(TICRATE/2)))
+		{
+			player->mo->renderflags &= ~(RF_DONTDRAW | RF_BLENDMASK);
+		}
+
+		player->flashing = player->hyudorotimer; // We'll do this for now, let's people know about the invisible people through subtle hints
+	}
+	else if (player->hyudorotimer > 0)
 	{
 		int32_t hyu = hyudorotime;
 
@@ -14174,6 +14192,7 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 	else if (player->hyudorotimer == 0)
 	{
 		player->mo->renderflags &= ~RF_DONTDRAW;
+		player->mo->renderflags &= ~RF_BLENDMASK;
 	}
 
 	if ((gametypes[gametype]->rules & GTR_BUMPERS) && player->bumper <= 0) // dead in match? you da bomb

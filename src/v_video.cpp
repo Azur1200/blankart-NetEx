@@ -2545,6 +2545,9 @@ void V_DrawVhsEffect(dboolean rewind)
 #endif
 	int8_t offs;
 
+	if (cv_reducevfx.value)
+		return;
+
 	barsize = vid.udup << 5;
 	updistort = vid.udup << (rewind ? 5 : 3);
 	downdistort = updistort >> 1;
@@ -4556,122 +4559,125 @@ void V_DoPostProcessor(int32_t view, int32_t param)
 	uint8_t *tmpscr = vid.screens[4];
 	uint8_t *srcscr = vid.screens[0];
 
-	if (thiscam->postimgflags & POSTIMG_WATER)
+	if (!cv_reducevfx.value)
 	{
-		int32_t y;
-		// Set disStart to a range from 0 to FINEANGLE, incrementing by 128 per tic
-		angle_t disStart = (((leveltime-1)*128) + (R_GetTimeFrac(RTF_LEVEL) / (FRACUNIT/128))) & FINEMASK;
-		int32_t newpix;
-		int32_t sine;
-		//uint8_t *transme = R_GetTranslucencyTable(tr_trans50);
-
-		for (y = yoffset; y < yoffset+viewheight; y++)
+		if (thiscam->postimgflags & POSTIMG_WATER)
 		{
-			sine = (FINESINE(disStart)*5)>>FRACBITS;
-			newpix = abs(sine);
+			int32_t y;
+			// Set disStart to a range from 0 to FINEANGLE, incrementing by 128 per tic
+			angle_t disStart = (((leveltime-1)*128) + (R_GetTimeFrac(RTF_LEVEL) / (FRACUNIT/128))) & FINEMASK;
+			int32_t newpix;
+			int32_t sine;
+			//uint8_t *transme = R_GetTranslucencyTable(tr_trans50);
 
-			if (sine < 0)
+			for (y = yoffset; y < yoffset+viewheight; y++)
 			{
-				memcpy(&tmpscr[(y*vid.width)+xoffset+newpix], &srcscr[(y*vid.width)+xoffset], viewwidth-newpix);
+				sine = (FINESINE(disStart)*5)>>FRACBITS;
+				newpix = abs(sine);
 
-				// Cleanup edge
-				while (newpix)
+				if (sine < 0)
 				{
-					tmpscr[(y*vid.width)+xoffset+newpix] = srcscr[(y*vid.width)+xoffset];
-					newpix--;
+					memcpy(&tmpscr[(y*vid.width)+xoffset+newpix], &srcscr[(y*vid.width)+xoffset], viewwidth-newpix);
+
+					// Cleanup edge
+					while (newpix)
+					{
+						tmpscr[(y*vid.width)+xoffset+newpix] = srcscr[(y*vid.width)+xoffset];
+						newpix--;
+					}
 				}
+				else
+				{
+					memcpy(&tmpscr[(y*vid.width)+xoffset+0], &srcscr[(y*vid.width)+xoffset+sine], viewwidth-newpix);
+
+					// Cleanup edge
+					while (newpix)
+					{
+						tmpscr[(y*vid.width)+xoffset+viewwidth-newpix] = srcscr[(y*vid.width)+xoffset+(viewwidth-1)];
+						newpix--;
+					}
+				}
+
+				/*
+				 *			Unoptimized version
+				 *			for (x = 0; x < vid.width; x++)
+				 *			{
+				 *				newpix = (x + sine);
+				 *
+				 *				if (newpix < 0)
+				 *					newpix = 0;
+				 *				else if (newpix >= vid.width)
+				 *					newpix = vid.width-1;
+				 *
+				 *				tmpscrwater[y*vid.width + x] = srcscr[y*vid.width+newpix]; // *(transme + (srcscr[y*vid.width+x]<<8) + srcscr[y*vid.width+newpix]);
+			}*/
+				disStart += 22;//the offset into the displacement map, increment each game loop
+				disStart &= FINEMASK; //clip it to FINEMASK
 			}
-			else
+
+			uint8_t *tmp = tmpscr;
+			tmpscr = srcscr;
+			srcscr = tmp;
+		}
+		else if (thiscam->postimgflags & POSTIMG_HEAT) // Heat wave
+		{
+			int32_t y;
+
+			// Make sure table is built
+			if (heatshifter == NULL || lastheight != viewheight)
 			{
-				memcpy(&tmpscr[(y*vid.width)+xoffset+0], &srcscr[(y*vid.width)+xoffset+sine], viewwidth-newpix);
+				Z_Free(heatshifter);
+				heatshifter = static_cast<dboolean *>(Z_Calloc(viewheight * sizeof(dboolean), PU_STATIC, NULL));
 
-				// Cleanup edge
-				while (newpix)
+				for (y = 0; y < viewheight; y++)
 				{
-					tmpscr[(y*vid.width)+xoffset+viewwidth-newpix] = srcscr[(y*vid.width)+xoffset+(viewwidth-1)];
-					newpix--;
+					if (M_RandomChance(FRACUNIT/8)) // 12.5%
+						heatshifter[y] = true;
 				}
+
+				heatindex[0] = heatindex[1] = heatindex[2] = heatindex[3] = 0;
+				lastheight = viewheight;
 			}
 
-			/*
-			 *			Unoptimized version
-			 *			for (x = 0; x < vid.width; x++)
-			 *			{
-			 *				newpix = (x + sine);
-			 *
-			 *				if (newpix < 0)
-			 *					newpix = 0;
-			 *				else if (newpix >= vid.width)
-			 *					newpix = vid.width-1;
-			 *
-			 *				tmpscrwater[y*vid.width + x] = srcscr[y*vid.width+newpix]; // *(transme + (srcscr[y*vid.width+x]<<8) + srcscr[y*vid.width+newpix]);
+			for (y = yoffset; y < yoffset+viewheight; y++)
+			{
+				if (heatshifter[heatindex[view]++])
+				{
+					// Shift this row of pixels to the right by 2
+					tmpscr[(y*vid.width)+xoffset] = srcscr[(y*vid.width)+xoffset];
+					memcpy(&tmpscr[(y*vid.width)+xoffset], &srcscr[(y*vid.width)+xoffset+vid.dup], viewwidth-vid.dup);
+				}
+				else
+					memcpy(&tmpscr[(y*vid.width)+xoffset], &srcscr[(y*vid.width)+xoffset], viewwidth);
+
+				heatindex[view] %= viewheight;
+			}
+
+			if (renderisnewtic) // This isn't interpolated... but how do you interpolate a one-pixel shift?
+			{
+				heatindex[view]++;
+				heatindex[view] %= vid.height;
+			}
+
+			uint8_t *tmp = tmpscr;
+			tmpscr = srcscr;
+			srcscr = tmp;
+		}
+
+		/*if (thiscam->postimg & POSTIMG_MOTION) // Motion Blur!
+		 {  *
+			int32_t x, y;
+
+			// TODO: Add a postimg_param so that we can pick the translucency level...
+			uint8_t *transme = transtables + ((param-1)<<FF_TRANSSHIFT);
+
+			for (y = yoffset; y < yoffset+viewheight; y++)
+			{
+				for (x = xoffset; x < xoffset+viewwidth; x++)
+					tmpscr[y*vid.width + x] =     colormaps[*(transme     + (srcscr   [(y*vid.width)+x ] <<8) + (tmpscr[(y*vid.width)+x]))];
+			}
 		}*/
-			disStart += 22;//the offset into the displacement map, increment each game loop
-			disStart &= FINEMASK; //clip it to FINEMASK
-		}
-
-		uint8_t *tmp = tmpscr;
-		tmpscr = srcscr;
-		srcscr = tmp;
 	}
-	else if (thiscam->postimgflags & POSTIMG_HEAT) // Heat wave
-	{
-		int32_t y;
-
-		// Make sure table is built
-		if (heatshifter == NULL || lastheight != viewheight)
-		{
-			Z_Free(heatshifter);
-			heatshifter = static_cast<dboolean *>(Z_Calloc(viewheight * sizeof(dboolean), PU_STATIC, NULL));
-
-			for (y = 0; y < viewheight; y++)
-			{
-				if (M_RandomChance(FRACUNIT/8)) // 12.5%
-					heatshifter[y] = true;
-			}
-
-			heatindex[0] = heatindex[1] = heatindex[2] = heatindex[3] = 0;
-			lastheight = viewheight;
-		}
-
-		for (y = yoffset; y < yoffset+viewheight; y++)
-		{
-			if (heatshifter[heatindex[view]++])
-			{
-				// Shift this row of pixels to the right by 2
-				tmpscr[(y*vid.width)+xoffset] = srcscr[(y*vid.width)+xoffset];
-				memcpy(&tmpscr[(y*vid.width)+xoffset], &srcscr[(y*vid.width)+xoffset+vid.dup], viewwidth-vid.dup);
-			}
-			else
-				memcpy(&tmpscr[(y*vid.width)+xoffset], &srcscr[(y*vid.width)+xoffset], viewwidth);
-
-			heatindex[view] %= viewheight;
-		}
-
-		if (renderisnewtic) // This isn't interpolated... but how do you interpolate a one-pixel shift?
-		{
-			heatindex[view]++;
-			heatindex[view] %= vid.height;
-		}
-
-		uint8_t *tmp = tmpscr;
-		tmpscr = srcscr;
-		srcscr = tmp;
-	}
-
-	/*if (thiscam->postimg & POSTIMG_MOTION) // Motion Blur!
-	{
-		int32_t x, y;
-
-		// TODO: Add a postimg_param so that we can pick the translucency level...
-		uint8_t *transme = transtables + ((param-1)<<FF_TRANSSHIFT);
-
-		for (y = yoffset; y < yoffset+viewheight; y++)
-		{
-			for (x = xoffset; x < xoffset+viewwidth; x++)
-				tmpscr[y*vid.width + x] =     colormaps[*(transme     + (srcscr   [(y*vid.width)+x ] <<8) + (tmpscr[(y*vid.width)+x]))];
-		}
-	}*/
 
 	if ((thiscam->postimgflags & POSTIMG_FLIP) && !(thiscam->postimgflags & POSTIMG_MIRROR)) // Flip the screen upside-down
 	{

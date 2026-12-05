@@ -998,7 +998,7 @@ static void ST_overlayDrawer(void)
 static void ST_MayonakaStatic(void)
 {
 	int32_t flag;
-	if (cv_lessflicker.value)
+	if (cv_lessflicker.value || cv_reducevfx.value)
 		flag = V_70TRANS;
 	else
 		flag = (leveltime%2) ? V_90TRANS : V_70TRANS;
