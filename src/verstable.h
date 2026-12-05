@@ -2102,9 +2102,6 @@ C99 prefixed function API to circumvent this restriction.
 #endif
 #endif
 #endif
-
-#pragma GCC diagnostic pop
-
 #endif
 
 #undef NAME
