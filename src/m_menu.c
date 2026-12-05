@@ -1430,13 +1430,13 @@ static void M_ChangeCvar(menuitem_t *item, int8_t direction)
 {
 	consvar_t *cv = item->cvar;
 	int32_t amount = item->argument ? item->argument : cv->flags & CV_FLOAT ? FRACUNIT/16 : 1;
-	amount *= direction;
+	amount *= direction > 0 ? 1 : -1;
 
 	if (cv->flags & CV_FLOAT)
 	{
 		char s[20];
-		float n = FIXED_TO_FLOAT(cv->value + amount);
-		snprintf(s, sizeof(s), "%ld%s", (long)n, M_Ftrim(n));
+		float n = FIXED_TO_FLOAT(CLAMP(cv->value + amount, cv->PossibleValue[0].value, cv->PossibleValue[1].value));
+		snprintf(s, sizeof(s), "%.4f", n);
 		CV_Set(cv, s);
 	}
 	else
