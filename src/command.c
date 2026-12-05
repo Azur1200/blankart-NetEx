@@ -2564,6 +2564,26 @@ static dboolean CV_FilterVarByVersion(consvar_t *v, const char *valstr)
 	return true;
 }
 
+static dboolean CV_UpgradeRemovedVar(void)
+{
+	if (COM_Argc() == 1)
+	{
+		return false;
+	}
+
+	const char *cvarname = COM_Argv(0);
+
+	if (fasticmp("lastserver", cvarname))
+	{
+		char ip[MAX_LOGIP] = {};
+		snprintf(ip, MAX_LOGIP, "%s", COM_Argv(1));
+		M_AddToJoinedIPs(ip, "Unknown", ip);
+		return true;
+	}
+
+	return false;
+}
+
 /** Displays or changes a variable from the console.
   * Since the user is presumed to have been directly responsible
   * for this change, the variable is marked as changed this game.
@@ -2579,7 +2599,14 @@ static dboolean CV_Command(void)
 	// check variables
 	v = CV_FindVar(COM_Argv(0));
 	if (!v)
+	{
+		if (con_startup)
+		{
+			return CV_UpgradeRemovedVar();
+		}
+
 		return false;
+	}
 
 	if (( com_flags & COM_SAFE ) && ( v->flags & CV_NOLUA ))
 		return false;

@@ -9210,8 +9210,6 @@ int32_t MR_Connect(int32_t arg)
 	// do not call menuexitfunc
 	M_ClearMenusEx(false, true);
 
-	CV_Set(&cv_lastserver, I_GetNodeAddress(serverlist[arg + cv_dummyserverpage.value * M_ServersPerPage()].node));
-
 	COM_BufAddText(va("connect node %d\n", serverlist[arg + cv_dummyserverpage.value * M_ServersPerPage()].node));
 	return true;
 }
@@ -9667,7 +9665,6 @@ int32_t MR_ConnectIP(int32_t choice)
 
 	M_ClearMenusEx(true, true);
 
-	CV_Set(&cv_lastserver,cv_dummyip.string);
 	COM_BufAddText(va("connect \"%s\"\n", cv_dummyip.string));
 
 	// A little "please wait" message.
@@ -9710,10 +9707,10 @@ void MP_PrepLastServerList(menupanelinst_t *pi)
 			menuitem_t *item = M_AppendMenuItem(pi, 0, 0, IT_INTERACT);
 			item->routine = MR_ConnectLastServer;
 			// Name + date
-			M_SetItemTextRaw(item, va("%s %s", joinedIPlist[0][2], joinedIPlist[0][1]));
+			M_SetItemTextRaw(item, va("%s %s", joinedIPlist[index][2], joinedIPlist[index][1]));
 			// ip
-			M_SetItemExtraRaw(item, joinedIPlist[0][0]);
-			M_SetItemTooltipRaw(item, joinedIPlist[0][0]);
+			M_SetItemExtraRaw(item, joinedIPlist[index][0]);
+			M_SetItemTooltipRaw(item, joinedIPlist[index][0]);
 			listsize++;
 		}
 	}
