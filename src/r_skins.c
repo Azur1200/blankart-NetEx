@@ -310,7 +310,7 @@ static size_t R_ParseVoiceSoundKey(kartvoice_t *voice, const char *name, sfxenum
 static uint32_t R_ParseVehicleSoundKey(const char *name)
 {
 	uint32_t i = 0;
-	#define S(str) if (fasticmp(name, #str)) return i; else i++;
+#define S(str) if (fasticmp(name, #str)) return i; else i++;
 	S(ENGINE00);
 	S(ENGINE01);
 	S(ENGINE02);
@@ -326,6 +326,8 @@ static uint32_t R_ParseVehicleSoundKey(const char *name)
 	S(ENGINE12);
 	// NUMENGINESOUNDS
 	S(SELECT);
+#undef S
+
 	return i;
 }
 
@@ -849,7 +851,6 @@ dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum, int32_t skinnum)
 {
 	if (playernum < 0 || skinnum < 0)
 		return true;
-	player_t *player = &players[playernum];
 	skin_t *skin = skins[skinnum];
 	vehicle_t *vehicle = &vehicles[vehiclenum];
 

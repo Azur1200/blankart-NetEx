@@ -12102,7 +12102,6 @@ void A_SpawnSneakerPanel(void *thing)
 void A_KartGibs(void *thing)
 {
 	mobj_t *actor = thing;
-	angle_t tireangle = actor->angle + ANGLE_90 - ANGLE_22h;
 	int32_t i, j;
 
 	if (LUA_CallAction(A_KARTGIBS, actor))

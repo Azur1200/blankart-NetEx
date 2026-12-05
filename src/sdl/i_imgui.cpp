@@ -366,7 +366,7 @@ static void PlayerDisplay(player_t *player, int32_t recursive_mobj, int32_t recu
 
 	if (player->vehicle < numvehicles)
 	{
-		ImGui::Text("Vehicle: %s (%s)", &vehicles[player->vehicle].name, &vehicles[player->vehicle].realname);
+		ImGui::Text("Vehicle: %s (%s)", vehicles[player->vehicle].name, vehicles[player->vehicle].realname);
 	}
 
 	generic_mobj(player->mo, "Mobj", recursive_mobj, recursive_player);

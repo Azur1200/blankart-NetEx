@@ -460,7 +460,7 @@ void RotatedPatch_Free(rotsprite_t *rotsprite)
 
 	if (rotsprite->patches != NULL)
 	{
-		size_t i = 0;
+		int32_t i = 0;
 		for (i = 0; i < (rotsprite->angles * 2); i++)
 		{
 			if (rotsprite->patches[i])

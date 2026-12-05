@@ -11141,6 +11141,8 @@ static dboolean HandlePlayerSetupFollowerSelect(int32_t choice)
 
 static dboolean HandlePlayerSetupTuningSelect(int32_t choice)
 {
+	(void)choice;
+
 	if (M_MenuButtonPressed(0, MBT_INFO2))
 	{
 		skin_t *skin = skins[cv_chooseskin.value];
@@ -11682,6 +11684,8 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 
 void MP_TickMultiPlayerMenu(menupanelinst_t *pi)
 {
+	(void)pi;
+
 	int32_t pnum = setupplayer;
 
 	menupanelinst_t *pmain = M_GetPanel("MAIN");

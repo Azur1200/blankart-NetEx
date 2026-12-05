@@ -171,7 +171,7 @@ dboolean Patch_Export(patch_t *patch, const char *name, const char *subdirectory
 	size_t offs = SOFTWAREPATCH_HEADER_SIZE + patch->coloffs_size;
 
 	// Write column offsets
-	for (i = 0; i < patch->width; i++)
+	for (i = 0; i < (size_t)patch->width; i++)
 	{
 		// Need to realign the offset data... again
 		WRITEUINT32(export_write, LSBF_LONG(patch->columnofs[i] + offs));
