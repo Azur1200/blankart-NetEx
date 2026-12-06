@@ -2285,6 +2285,8 @@ static dboolean CL_ServerConnectionTicker(const char *tmpsave, tic_t *oldtic, ti
 			{
 				ev = &events[eventtail];
 
+				M_HandleDpadEvent(ev);
+
 				G_MapEventsToControls(ev);
 
 				if (ev->type == ev_keydown && ev->data1 > 0 && ev->data1 < NUMKEYS)
