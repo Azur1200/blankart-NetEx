@@ -84,6 +84,7 @@ static void P_NukeAllPlayers(player_t *player);
 // Some people like the more limited camerea from V1 so why not.
 consvar_t cv_naturalcamera = CVAR_INIT ("naturalcamera", "Off", CV_SAVE, CV_OnOff, NULL);
 consvar_t cv_lookbackinreplays = CVAR_INIT ("lookbackinreplays", "Off", CV_SAVE, CV_OnOff, NULL);
+consvar_t cv_cameraslopetilt = CVAR_INIT ("cameraslopetilt", "1.5", CV_SAVE|CV_FLOAT, CV_Natural, NULL);
 
 //
 // Jingle stuff.
@@ -3609,7 +3610,8 @@ dboolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, dboolean resetca
 
 	if (mo->standingslope)
 	{
-		pitch = (angle_t)FixedMul(P_ReturnThrustX(mo, thiscam->angle - mo->standingslope->xydirection, FRACUNIT), (fixed_t)mo->standingslope->zangle);
+		pitch = (angle_t)FixedMul(P_ReturnThrustX(mo, thiscam->angle - mo->standingslope->xydirection, cv_cameraslopetilt.value), (fixed_t)mo->standingslope->zangle);
+
 		if (mo->eflags & MFE_VERTICALFLIP)
 		{
 			if (pitch >= ANGLE_180)
@@ -3621,6 +3623,7 @@ dboolean P_MoveChaseCamera(player_t *player, camera_t *thiscam, dboolean resetca
 				pitch = 0;
 		}
 	}
+
 	pitch = thiscam->pitch + (angle_t)FixedMul(pitch - thiscam->pitch, camspeed/4);
 
 #ifdef HWRENDER

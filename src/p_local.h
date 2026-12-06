@@ -30,6 +30,7 @@ extern "C" {
 
 extern consvar_t cv_naturalcamera;
 extern consvar_t cv_lookbackinreplays;
+extern consvar_t cv_cameraslopetilt;
 
 #define FLOATSPEED (FRACUNIT*4)
 
