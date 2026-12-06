@@ -6377,7 +6377,7 @@ static void K_drawInput(void)
 		patch_t *shadowPic = kp_inputwheel_shadow;
 
 		int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
-		angle_t rotate = 0;
+		angle_t rotate = FixedAngle(60 * FixedDiv(abs(turning), 1024) * intsign(turning));
 
 		if (!K_GetHudColor())
 		{
@@ -6396,8 +6396,6 @@ static void K_drawInput(void)
 		{
 			if (P_IsMachineLocalPlayer(stplyr) && !demo.playback)
 				rotate = FixedAngle(120 * abs(tilt));
-			else
-				rotate = FixedAngle(60 * FixedDiv(abs(turning), 1024) * intsign(turning));
 
 			x += 17*FSIN(rotate) * intsign(tilt);
 			y -= 17*FCOS(rotate);
