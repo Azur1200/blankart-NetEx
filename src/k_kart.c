@@ -87,7 +87,7 @@ consvar_t cv_karthitemdialog = CVAR_INIT ("karthitemdialog", "On", CV_SAVE, CV_O
 
 consvar_t cv_coloredsneakertrail =  CVAR_INIT ("sneakertrailcolor", "Off", CV_SAVE, CV_OnOff, NULL);
 
-consvar_t cv_bananajitter = CVAR_INIT ("bananadragjitter", "Off", CV_SAVE, CV_OnOff, NULL);
+consvar_t cv_bananajitter = CVAR_INIT ("bananadragjitter", "On", CV_SAVE, CV_OnOff, NULL);
 static CV_PossibleValue_t bananthrowroll_cons_t[] = {{0, "Off"}, {1, "Throw"}, {2, "+Onground"}, {0, NULL}};
 consvar_t cv_bananthrowroll = CVAR_INIT ("bananthrowroll", "0", CV_SAVE, bananthrowroll_cons_t, NULL);
 
@@ -7532,7 +7532,7 @@ static void K_MoveHeldObjects(player_t *player)
 
 					// "jitter" dragged bananas around
 					if (cv_bananajitter.value &&
-						player->speed > 0 && P_IsObjectOnGround(player->mo) && player->kartstuff[k_bananadrag] > TICRATE)
+						player->speed > 0 && P_IsObjectOnGround(player->mo) && player->bananadrag > TICRATE)
 					{
 						const fixed_t halfpspeed = FixedDiv(player->speed, K_GetKartSpeed(player, false, false))/2;
 
