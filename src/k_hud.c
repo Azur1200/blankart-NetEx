@@ -6260,8 +6260,21 @@ static void K_drawInput(void)
 	const int32_t accent2 = splitflags | skincolors[hudcolor].ramp[9];
 	const uint8_t *hudcolormap = R_GetTranslationColormap(0, hudcolor, GTC_CACHE);
 
+	dboolean usingtilt = (stplyr->cmd.flags & TICCMD_USINGTILT);
+	dboolean excesstilt = (stplyr->cmd.flags & TICCMD_EXCESSTILT);
+	fixed_t tilt;
+	uint8_t *colormap;
+
 	if (r_splitscreen)
 		return;
+	
+	if (usingtilt)
+	{
+		if (demo.playback || !P_IsMachineLocalPlayer(stplyr))
+			tilt = -1;
+		else
+			tilt = G_GetGamepadGravity(stplyrnum).x;
+	}
 
 #define BUTTW 8
 #define BUTTH 11
@@ -6295,6 +6308,7 @@ static void K_drawInput(void)
 
 	if (cv_showinput.value > 1)
 	{
+		int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
 		int32_t joyx, joyxoffs, joyy, joyyoffs;
 		joyxoffs = -8, joyyoffs = -24;
 		joyx = x>>FRACBITS, joyy = y>>FRACBITS;
@@ -6311,40 +6325,49 @@ static void K_drawInput(void)
 			V_DrawFill(joyx+joyxoffs, joyy+joyyoffs+15, 16, 1, splitflags|31);
 		}
 
-		if (stplyr->cmd.turning || stplyr->cmd.throwdir)
+		if (cv_showinput.value == 2)
 		{
-			int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
-			if (cv_showinput.value == 2)
-			{
-				V_DrawFixedPatch((joyx+joyxoffs+3-turning/80)<<FRACBITS, (joyy+joyyoffs+2-stplyr->cmd.throwdir/80)<<FRACBITS, FRACUNIT, splitflags, joyknob, shadowcolormap);
-				V_DrawFixedPatch((joyx+joyxoffs+3-turning/64)<<FRACBITS, (joyy+joyyoffs+1-stplyr->cmd.throwdir/64)<<FRACBITS, FRACUNIT, splitflags, joyknob, hudcolormap);
-			}
-			else
-			{
-				// joystick hole
-				V_DrawFill(joyx+joyxoffs+5, joyy+joyyoffs+4, 6, 6, splitflags|accent1);
-				// joystick top and back
-				V_DrawFill(joyx+joyxoffs+3-turning/80,
-					joyy+joyyoffs+2-stplyr->cmd.throwdir/80,
-					10, 10, splitflags|31);
-				V_DrawFill(joyx+joyxoffs+3-turning/64,
-					joyy+joyyoffs+1-stplyr->cmd.throwdir/64,
-					10, 10, splitflags|accent1);
-			}
+			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/80), ((joyy+joyyoffs+2)<<FRACBITS)-((stplyr->cmd.throwdir<<FRACBITS)/80), FRACUNIT, splitflags, joyknob, shadowcolormap);
+			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/64), ((joyy+joyyoffs+1)<<FRACBITS)-((stplyr->cmd.throwdir<<FRACBITS)/64), FRACUNIT, splitflags, joyknob, hudcolormap);
 		}
 		else
 		{
-			if (cv_showinput.value == 2)
+			// joystick hole
+			if (stplyr->cmd.turning || stplyr->cmd.throwdir)
 			{
-				V_DrawFixedPatch((joyx+joyxoffs+3)<<FRACBITS, (joyy+joyyoffs+8)<<FRACBITS, FRACUNIT, splitflags, joyshadow, shadowcolormap);
-				V_DrawFixedPatch((joyx+joyxoffs+3)<<FRACBITS, (joyy+joyyoffs+1)<<FRACBITS, FRACUNIT, splitflags, joyknob, hudcolormap);
+				V_DrawFill(joyx+joyxoffs+5, joyy+joyyoffs+4, 6, 6, splitflags|accent1);
+			}
+			// joystick top and back
+			V_DrawFill(joyx+joyxoffs+3-turning/80,
+				joyy+joyyoffs+2-stplyr->cmd.throwdir/80,
+				10, 10, splitflags|31);
+			V_DrawFill(joyx+joyxoffs+3-turning/64,
+				joyy+joyyoffs+1-stplyr->cmd.throwdir/64,
+				10, 10, splitflags|accent1);
+		}
+
+		if (usingtilt)
+		{
+			angle_t rotate = 0;
+			fixed_t localx = 0, localy = 0;
+			
+			if (P_IsMachineLocalPlayer(stplyr) && !demo.playback)
+				rotate = FixedAngle(150 * abs(tilt));
+			else
+				rotate = FixedAngle(110 * FixedDiv(abs(turning), 1024) * intsign(turning));
+
+			localx = 12*FSIN(rotate) * intsign(tilt);
+			localy = ((cv_showinput.value == 2) ? 10 : 8)*FCOS(rotate);
+			splitflags |= (((leveltime % 3 == 0) && excesstilt) ? V_ADD|V_20TRANS : 0);
+
+			if (!K_GetHudColor())
+			{
+				V_DrawFixedPatch(((joyx+joyxoffs+5)<<FRACBITS) + localx, ((joyy+joyyoffs+4)<<FRACBITS) - localy, FRACUNIT, splitflags, kp_minimapdot, NULL);
 			}
 			else
 			{
-				V_DrawFill(joyx+joyxoffs+3, joyy+joyyoffs+11, 10, 1, splitflags|accent2);
-				V_DrawFill(joyx+joyxoffs+3,
-					joyy+joyyoffs+1,
-					10, 10,splitflags|accent1);
+				colormap = R_GetTranslationColormap(0, K_GetHudColor(), GTC_CACHE);
+				V_DrawFixedPatch(((joyx+joyxoffs+5)<<FRACBITS) + localx, ((joyy+joyyoffs+4)<<FRACBITS) - localy, FRACUNIT, splitflags, kp_minimapdot, colormap);
 			}
 		}
 	}
@@ -6354,8 +6377,7 @@ static void K_drawInput(void)
 		patch_t *shadowPic = kp_inputwheel_shadow;
 
 		int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
-		angle_t rotate = FixedAngle(60 * FixedDiv(abs(turning), 1024) * intsign(turning));
-		uint8_t *colormap;
+		angle_t rotate = 0;
 
 		if (!K_GetHudColor())
 		{
@@ -6370,16 +6392,16 @@ static void K_drawInput(void)
 		}
 
 		// a la GT7
-		if (stplyr->cmd.flags & TICCMD_USINGTILT)
+		if (usingtilt)
 		{
-			fixed_t tilt = G_GetGamepadGravity(stplyrnum).x;
-			if (demo.playback || !P_IsMachineLocalPlayer(stplyr))
-				tilt = -1;
-			else
+			if (P_IsMachineLocalPlayer(stplyr) && !demo.playback)
 				rotate = FixedAngle(120 * abs(tilt));
+			else
+				rotate = FixedAngle(60 * FixedDiv(abs(turning), 1024) * intsign(turning));
+
 			x += 17*FSIN(rotate) * intsign(tilt);
 			y -= 17*FCOS(rotate);
-			splitflags |= (((leveltime % 3 == 0) && (stplyr->cmd.flags & TICCMD_EXCESSTILT)) ? V_ADD|V_20TRANS : 0);
+			splitflags |= (((leveltime % 3 == 0) && excesstilt) ? V_ADD|V_20TRANS : 0);
 
 			if (!K_GetHudColor())
 			{
