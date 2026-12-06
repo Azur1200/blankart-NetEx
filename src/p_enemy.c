@@ -3203,8 +3203,9 @@ void A_AttractChase(void *thing)
 
 		int32_t ringpower = K_GetKartBaseRingPower(actor->target->player, true);
 		dboolean ringburnt = K_IsPlayerRingBurnt(actor->target->player, ringpower);
+		dboolean pain = P_PlayerInPain(actor->target->player);
 
-		if (ringburnt)
+		if (!pain && ringburnt)
 		{
 			actor->colorized = true;
 			actor->color = SKINCOLOR_ABYSS;
@@ -3215,6 +3216,45 @@ void A_AttractChase(void *thing)
 		{
 			// Always fullbright
 			actor->frame |= FF_FULLBRIGHT;
+
+			if (pain)
+			{
+				// Regular ring -> fling ring
+				// Borrowed from thundershield stuff lol
+				if (actor->info->reactiontime && actor->type != (mobjtype_t)actor->info->reactiontime)
+				{
+					actor->type = actor->info->reactiontime;
+					actor->info = &mobjinfo[actor->type];
+					actor->flags = actor->info->flags;
+
+					actor->fuse = 120*TICRATE;
+
+					actor->extravalue1 = 0;
+					actor->extravalue2 = 0;
+					actor->cusval = 0; // Reset attraction flag
+
+					actor->colorized = false;
+					actor->color = SKINCOLOR_YELLOW;
+					actor->renderflags &= ~(RF_TRANSMASK|RF_BLENDMASK);
+					actor->renderflags |= RF_FULLBRIGHT;
+
+					// Now its time for the duped code taken and modified from P_FlingBurst...
+					angle_t fa = actor->target->player->mo->angle + ((P_RandomByte(PR_ITEM_RINGS) & 1) ? -ANGLE_90 : ANGLE_90);
+					angle_t offset = ANGLE_90 / (RING_LAYER_SIDE_SIZE + 2);
+					const fixed_t thrust = (13 * actor->scale) + (7 * actor->scale);
+					angle_t fp = offset + ((((P_RandomByte(PR_ITEM_RINGS) & 6)/ 2) % RING_LAYER_SIDE_SIZE) * (offset * 3 >> 1));
+
+					if (P_RandomByte(PR_ITEM_RINGS) & 1)
+					{
+						fa += ANGLE_180;
+					}
+
+					actor->momx = (actor->target->player->mo->momx / 2) + FixedMul(FixedMul(thrust, FINECOSINE(fp >> ANGLETOFINESHIFT)), FINECOSINE(fa >> ANGLETOFINESHIFT));
+					actor->momy = (actor->target->player->mo->momy / 2) + FixedMul(FixedMul(thrust, FINECOSINE(fp >> ANGLETOFINESHIFT)), FINESINE(fa >> ANGLETOFINESHIFT));
+					actor->momz = (actor->target->player->mo->momz / 2) + (FixedMul(thrust, FINESINE(fp >> ANGLETOFINESHIFT)) * P_MobjFlip(actor));
+				}
+				return;
+			}
 
 			if (actor->extravalue1 >= 21)
 			{
