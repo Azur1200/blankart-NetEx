@@ -50,6 +50,7 @@ cmake_dependent_option(
 	OFF "NOT SRB2_CONFIG_SYSTEM_LIBRARIES"
 	OFF
 )
+option(SRB2_CONFIG_ENABLE_WEBM_MOVIES "Enable WebM recording support" ON)
 option(SRB2_CONFIG_ENABLE_DISCORDRPC "Enable Discord RPC features" ON)
 option(SRB2_CONFIG_STATIC_STDLIB "Link static version of standard library. All dependencies must also be static" ON)
 option(SRB2_CONFIG_HWRENDER "Enable hardware render (OpenGL) support" ON)
@@ -80,6 +81,7 @@ option(SRB2_CONFIG_DEDICATED "Build a dedicated server that requires less resour
 
 if (SRB2_CONFIG_DEDICATED)
 	set(SRB2_CONFIG_HWRENDER "OFF")
+	set(SRB2_CONFIG_ENABLE_WEBM_MOVIES "OFF")
 endif()
 
 
@@ -127,26 +129,38 @@ endif()
 # Dependencies
 add_subdirectory(thirdparty)
 
-if("${SRB2_CONFIG_SYSTEM_LIBRARIES}")
+if(SRB2_CONFIG_SYSTEM_LIBRARIES)
 	find_package(ZLIB REQUIRED)
 	find_package(PNG REQUIRED)
 	find_package(CURL REQUIRED)
 
 	if (NOT SRB2_CONFIG_DEDICATED)
 		find_package(OPENMPT REQUIRED)
-		if("${SRB2_CONFIG_USE_GME}")
+		if(SRB2_CONFIG_USE_GME)
 			find_package(libgme QUIET)
 		endif()
 		find_package(SDL3 REQUIRED)
+
+		find_package(VPX REQUIRED)
+		find_package(Vorbis REQUIRED)
+		find_package(VorbisEnc REQUIRED)
 	endif()
 
-	if("${SRB2_CONFIG_UPNP}")
+	if(SRB2_CONFIG_UPNP)
 		find_package(miniupnpc REQUIRED)
 	endif()
 endif()
 
 if (NOT SRB2_CONFIG_DEDICATED)
 	find_package(sndfile REQUIRED)
+endif()
+
+if (SRB2_CONFIG_ENABLE_WEBM_MOVIES AND SRB2_CONFIG_SYSTEM_LIBRARIES)
+	find_package(YUV REQUIRED)
+	find_package(VPX REQUIRED)
+	find_package(Ogg REQUIRED)
+	find_package(Vorbis REQUIRED)
+	find_package(VorbisEnc REQUIRED)
 endif()
 
 if(${SRB2_CONFIG_LIBBACKTRACE})

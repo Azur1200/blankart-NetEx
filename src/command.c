@@ -2585,6 +2585,11 @@ static dboolean CV_UpgradeRemovedVar(void)
 		CV_Set(&cv_hudscale, COM_Argv(1));
 		return true;
 	}
+	else if (fasticmp("moviemode_mode", cvarname))
+	{
+		CV_Set(&cv_lossless_recorder, COM_Argv(1));
+		return true;
+	}
 
 	return false;
 }

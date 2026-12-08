@@ -995,7 +995,7 @@ void Screenshot_option_Onchange(void)
 	Reinitialize();
 }
 
-void Moviemode_mode_Onchange(void)
+void Lossless_Recorder_mode_Onchange(void)
 {
 	Reinitialize();
 }
@@ -1003,11 +1003,6 @@ void Moviemode_mode_Onchange(void)
 void Addons_option_Onchange(void)
 {
 	Reinitialize();
-}
-
-void Moviemode_option_Onchange(void)
-{
-	;
 }
 
 #define SKINGRIDWIDTH 8
@@ -12030,12 +12025,12 @@ int32_t MR_EraseData(int32_t arg)
 void MP_ScreenshotOptions(menupanelinst_t *pi)
 {
 	M_SetItemVisible(pi, "FOLDER", cv_screenshot_option.value == 3);
-	M_SetItemVisible(pi, "GIFOPTIMIZE", cv_moviemode.value == MM_GIF);
-	M_SetItemVisible(pi, "GIFDOWNSCALE", cv_moviemode.value == MM_GIF);
-	M_SetItemVisible(pi, "APNGMEMORY", cv_moviemode.value == MM_APNG);
-	M_SetItemVisible(pi, "APNGCOMPRESSION", cv_moviemode.value == MM_APNG);
-	M_SetItemVisible(pi, "APNGSTRATEGY", cv_moviemode.value == MM_APNG);
-	M_SetItemVisible(pi, "APNGWINDOW", cv_moviemode.value == MM_APNG);
+	M_SetItemVisible(pi, "GIFOPTIMIZE", cv_lossless_recorder.value == MM_GIF);
+	M_SetItemVisible(pi, "GIFDOWNSCALE", cv_lossless_recorder.value == MM_GIF);
+	M_SetItemVisible(pi, "APNGMEMORY", cv_lossless_recorder.value == MM_APNG);
+	M_SetItemVisible(pi, "APNGCOMPRESSION", cv_lossless_recorder.value == MM_APNG);
+	M_SetItemVisible(pi, "APNGSTRATEGY", cv_lossless_recorder.value == MM_APNG);
+	M_SetItemVisible(pi, "APNGWINDOW", cv_lossless_recorder.value == MM_APNG);
 }
 
 // =============
@@ -12185,7 +12180,8 @@ void MP_SetupControls(menupanelinst_t *pi)
 	//M_SetItemVisible(pi, "VIEWPOINT", player1); // Viewpoint
 	// 19 is Reset Camera, 20 is Toggle Chasecam
 	M_SetItemVisible(pi, "SCREENSHOT", player1); // Screenshot
-	M_SetItemVisible(pi, "RECORDGIF", player1); // GIF
+	M_SetItemVisible(pi, "STARTMOVIE", player1); // Movie
+	M_SetItemVisible(pi, "STARTLOSSLESS", player1); // Lossless
 	M_SetItemVisible(pi, "SYSTEMMENU", player1); // System Menu
 	M_SetItemVisible(pi, "CONSOLE", player1); // Console
 	/*

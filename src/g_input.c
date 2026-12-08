@@ -166,7 +166,8 @@ int32_t gamecontroldefault[num_gamecontrols][MAXINPUTMAPPING] = {
 	[gc_systemmenu        ] = {                KEY_JOY1+6 }, // Start
 	[gc_console           ] = {KEY_CONSOLE                },
 	[gc_screenshot        ] = {KEY_F8                     },
-	[gc_recordgif         ] = {KEY_F9                     },
+	[gc_startmovie         ] = {KEY_F9                     },
+	[gc_startlossless         ] = {KEY_F10                     },
 	[gc_viewpoint         ] = {KEY_F12,        KEY_JOY1+3 }, // West
 	[gc_talkkey           ] = {'t',            KEY_HAT1+1 }, // D-Pad Down
 	//[gc_teamkey    ] = {'y'                        },
@@ -558,7 +559,8 @@ static const char *gamecontrolname[num_gamecontrols] =
 	"pause",
 	"systemmenu",
 	"screenshot",
-	"recordgif",
+	"startmovie",
+	"startmovielossless",
 	"viewpoint",
 	"custom1",
 	"custom2",

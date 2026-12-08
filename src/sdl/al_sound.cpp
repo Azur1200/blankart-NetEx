@@ -40,12 +40,17 @@
 #include "AL/efx-presets.h"
 
 #include <sndfile.h>
+#include "../doomdef.h"
+#include "../m_avrecorder.hpp"
+#include <algorithm>
 
 #ifdef HAVE_GME
 #include <gme/gme.h>
 #define GME_TREBLE 5.0f
 #define GME_BASS 1.0f
 #endif // HAVE_GME
+
+using audio_sample_t = srb2::media::Sample<2>;
 
 #define INVALID_HANDLE 0
 #define SAMPLERATE 44100
@@ -80,6 +85,8 @@ typedef enum
 #include "../r_defs.h"
 #include "../p_local.h"
 #include "../g_game.h"
+
+#include <tcb/span.hpp>
 
 #include <SDL3/SDL.h>
 
@@ -133,6 +140,11 @@ static LPALGETAUXILIARYEFFECTSLOTIV alGetAuxiliaryEffectSlotiv;
 static LPALGETAUXILIARYEFFECTSLOTF alGetAuxiliaryEffectSlotf;
 static LPALGETAUXILIARYEFFECTSLOTFV alGetAuxiliaryEffectSlotfv;
 
+// Loopback
+static LPALCLOOPBACKOPENDEVICESOFT alcLoopbackOpenDeviceSOFT;
+static LPALCISRENDERFORMATSUPPORTEDSOFT alcIsRenderFormatSupportedSOFT;
+static LPALCRENDERSAMPLESSOFT alcRenderSamplesSOFT;
+
 // fading
 static dboolean is_fading;
 static float fading_source;
@@ -182,6 +194,16 @@ typedef struct audiostate_s
 {
 	I_mutex mutex;
 
+	// https://github.com/kcat/openal-soft/blob/master/examples/alloopback.c#L51
+	struct
+	{
+		SDL_AudioStream *stream;
+		SDL_AudioSpec obtained;
+
+		ALCsizei FrameSize;
+		audio_sample_t *Buffer;
+		int BufferSize;
+	} sdl;
 	viofile_t musicfile;
 	SNDFILE *musicstream;
 	SF_INFO musicinfo;
@@ -192,6 +214,7 @@ typedef struct audiostate_s
 	ALuint music;
 	float loop_point;
 	dboolean looping;
+	std::shared_ptr<srb2::media::AVRecorder> av_recorder;
 
 	struct
 	{
@@ -352,6 +375,33 @@ static void var_cleanup(void)
 	internal_volume = 1.0f;
 }
 
+// https://github.com/kcat/openal-soft/blob/master/examples/alloopback.c#L65
+void SDLCALL RenderSDLSamples(void *userdata, SDL_AudioStream *stream, int additional_amount, int total_amount)
+{
+	LOCKAUDIO;
+
+	if(additional_amount < 0)
+		additional_amount = total_amount;
+	if(additional_amount <= 0)
+		return;
+
+	if(additional_amount > audio.sdl.BufferSize)
+	{
+		free(audio.sdl.Buffer);
+		audio.sdl.Buffer = (audio_sample_t *)malloc((unsigned int)additional_amount);
+		audio.sdl.BufferSize = additional_amount;
+	}
+	alcRenderSamplesSOFT(audio.device, audio.sdl.Buffer, additional_amount/audio.sdl.FrameSize);
+
+	if (audio.av_recorder)
+	{
+		size_t float_len = (size_t)additional_amount / sizeof(audio_sample_t);
+		audio.av_recorder->push_audio_samples(tcb::span {audio.sdl.Buffer, float_len});
+	}
+
+	SDL_PutAudioStreamData(stream, audio.sdl.Buffer, additional_amount);
+}
+
 void I_StartupSound(void)
 {
 	if (sound_started)
@@ -360,21 +410,106 @@ void I_StartupSound(void)
 	//LOCKAUDIO; don't need this on startup
 
 	CONS_Printf("I_StartupSound()...\n");
-	audio.device = alcOpenDevice(NULL);
-	if (audio.device == NULL)
+
+#define LOAD_PROC(T, x)  ((x) = FUNCTION_CAST(T, alGetProcAddress(#x)))
+	LOAD_PROC(LPALGENEFFECTS, alGenEffects);
+	LOAD_PROC(LPALDELETEEFFECTS, alDeleteEffects);
+	LOAD_PROC(LPALISEFFECT, alIsEffect);
+	LOAD_PROC(LPALEFFECTI, alEffecti);
+	LOAD_PROC(LPALEFFECTIV, alEffectiv);
+	LOAD_PROC(LPALEFFECTF, alEffectf);
+	LOAD_PROC(LPALEFFECTFV, alEffectfv);
+	LOAD_PROC(LPALGETEFFECTI, alGetEffecti);
+	LOAD_PROC(LPALGETEFFECTIV, alGetEffectiv);
+	LOAD_PROC(LPALGETEFFECTF, alGetEffectf);
+	LOAD_PROC(LPALGETEFFECTFV, alGetEffectfv);
+
+	LOAD_PROC(LPALGENAUXILIARYEFFECTSLOTS, alGenAuxiliaryEffectSlots);
+	LOAD_PROC(LPALDELETEAUXILIARYEFFECTSLOTS, alDeleteAuxiliaryEffectSlots);
+	LOAD_PROC(LPALISAUXILIARYEFFECTSLOT, alIsAuxiliaryEffectSlot);
+	LOAD_PROC(LPALAUXILIARYEFFECTSLOTI, alAuxiliaryEffectSloti);
+	LOAD_PROC(LPALAUXILIARYEFFECTSLOTIV, alAuxiliaryEffectSlotiv);
+	LOAD_PROC(LPALAUXILIARYEFFECTSLOTF, alAuxiliaryEffectSlotf);
+	LOAD_PROC(LPALAUXILIARYEFFECTSLOTFV, alAuxiliaryEffectSlotfv);
+	LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTI, alGetAuxiliaryEffectSloti);
+	LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTIV, alGetAuxiliaryEffectSlotiv);
+	LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTF, alGetAuxiliaryEffectSlotf);
+	LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTFV, alGetAuxiliaryEffectSlotfv);
+
+	LOAD_PROC(LPALCLOOPBACKOPENDEVICESOFT, alcLoopbackOpenDeviceSOFT);
+	LOAD_PROC(LPALCISRENDERFORMATSUPPORTEDSOFT, alcIsRenderFormatSupportedSOFT);
+	LOAD_PROC(LPALCRENDERSAMPLESSOFT, alcRenderSamplesSOFT);
+#undef LOAD_PROC
+
+	if(!SDL_Init(SDL_INIT_AUDIO))
 	{
-		CONS_Alert(CONS_ERROR, "OpenAL: Can't open audio device");
+		I_Error("OpenAL: Failed to init SDL audio:\n");
 		return;
 	}
 
-	// enable the limiter and disable hrtf
-	// idk if either is necessary tbh but fuckit
-	ALCint attrs[] = {
-		ALC_OUTPUT_LIMITER_SOFT, ALC_FALSE, // G: too noticeable
-		ALC_HRTF_SOFT, ALC_FALSE,
-		ALC_FREQUENCY, SAMPLERATE, // G: resampling to 48 kHz muffles the audio on My Machine
-		0
-	};
+	SDL_AudioSpec spec;
+
+	spec.format = SDL_AUDIO_F32,
+	spec.channels = 2,
+	spec.freq = SAMPLERATE;
+
+	audio.sdl.stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, RenderSDLSamples, NULL);
+	if(!audio.sdl.stream)
+	{
+		I_Error("OpenAL: Failed to init SDL audio:%s\n", SDL_GetError());
+		return;
+	}
+
+	if(!SDL_GetAudioStreamFormat(audio.sdl.stream, &audio.sdl.obtained, NULL))
+	{
+		I_Error("OpenAL: Failed to query SDL audio format: %s\n", SDL_GetError());
+		return;
+	}
+
+	ALCint attrs[16];
+
+	/* Set up our OpenAL attributes based on what we got from SDL. */
+	attrs[0] = ALC_FORMAT_CHANNELS_SOFT;
+	if(audio.sdl.obtained.channels == 2)
+		attrs[1] = ALC_STEREO_SOFT;
+	else
+	{
+		I_Error("OpenAL: Unhandled SDL channel count: %d\n", audio.sdl.obtained.channels);
+		return;
+	}
+
+	attrs[2] = ALC_FORMAT_TYPE_SOFT;
+	if(audio.sdl.obtained.format == SDL_AUDIO_F32)
+		attrs[3] = ALC_FLOAT_SOFT;
+	else
+	{
+		I_Error("OpenAL: Unhandled SDL format: 0x%04x\n", audio.sdl.obtained.format);
+		return;
+	}
+
+	attrs[4] = ALC_FREQUENCY;
+	attrs[5] = audio.sdl.obtained.freq;
+	attrs[6] = ALC_HRTF_SOFT;
+	attrs[7] = ALC_FALSE;
+	attrs[8] = ALC_OUTPUT_LIMITER_SOFT;
+	attrs[9] = ALC_FALSE;
+
+	attrs[10] = 0;
+
+	audio.sdl.FrameSize = audio.sdl.obtained.channels * (int)SDL_AUDIO_BITSIZE(audio.sdl.obtained.format) / 8;
+
+	audio.device = alcLoopbackOpenDeviceSOFT(NULL);
+	if (audio.device == NULL)
+	{
+		CONS_Alert(CONS_ERROR, "OpenAL: Can't open loopback device");
+		return;
+	}
+
+	if(alcIsRenderFormatSupportedSOFT(audio.device, attrs[5], attrs[1], attrs[3]) == ALC_FALSE)
+	{
+		I_Error("OpenAL: Render format not supported");
+		return;
+	}
 
 	audio.context = alcCreateContext(audio.device, attrs);
 	if (audio.context == NULL)
@@ -385,6 +520,8 @@ void I_StartupSound(void)
 	}
 
 	alcMakeContextCurrent(audio.context);
+
+	SDL_ResumeAudioStreamDevice(audio.sdl.stream);
 
 	const char *vendor = alGetString(AL_VENDOR);
 	const char *renderer = alGetString(AL_RENDERER);
@@ -401,34 +538,14 @@ void I_StartupSound(void)
 	if(!alcIsExtensionPresent(alcGetContextsDevice(alcGetCurrentContext()), "ALC_EXT_EFX"))
 	{
 		I_ShutdownSound();
-		I_Error("OpenAL: Your OpenAL version does not seem to support EFX .\n");
+		I_Error("OpenAL: Your OpenAL version does not seem to support EFX.\n");
 	}
 
-#define LOAD_PROC(T, x)  ((x) = FUNCTION_CAST(T, alGetProcAddress(#x)))
-    LOAD_PROC(LPALGENEFFECTS, alGenEffects);
-    LOAD_PROC(LPALDELETEEFFECTS, alDeleteEffects);
-    LOAD_PROC(LPALISEFFECT, alIsEffect);
-    LOAD_PROC(LPALEFFECTI, alEffecti);
-    LOAD_PROC(LPALEFFECTIV, alEffectiv);
-    LOAD_PROC(LPALEFFECTF, alEffectf);
-    LOAD_PROC(LPALEFFECTFV, alEffectfv);
-    LOAD_PROC(LPALGETEFFECTI, alGetEffecti);
-    LOAD_PROC(LPALGETEFFECTIV, alGetEffectiv);
-    LOAD_PROC(LPALGETEFFECTF, alGetEffectf);
-    LOAD_PROC(LPALGETEFFECTFV, alGetEffectfv);
-
-    LOAD_PROC(LPALGENAUXILIARYEFFECTSLOTS, alGenAuxiliaryEffectSlots);
-    LOAD_PROC(LPALDELETEAUXILIARYEFFECTSLOTS, alDeleteAuxiliaryEffectSlots);
-    LOAD_PROC(LPALISAUXILIARYEFFECTSLOT, alIsAuxiliaryEffectSlot);
-    LOAD_PROC(LPALAUXILIARYEFFECTSLOTI, alAuxiliaryEffectSloti);
-    LOAD_PROC(LPALAUXILIARYEFFECTSLOTIV, alAuxiliaryEffectSlotiv);
-    LOAD_PROC(LPALAUXILIARYEFFECTSLOTF, alAuxiliaryEffectSlotf);
-    LOAD_PROC(LPALAUXILIARYEFFECTSLOTFV, alAuxiliaryEffectSlotfv);
-    LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTI, alGetAuxiliaryEffectSloti);
-    LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTIV, alGetAuxiliaryEffectSlotiv);
-    LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTF, alGetAuxiliaryEffectSlotf);
-    LOAD_PROC(LPALGETAUXILIARYEFFECTSLOTFV, alGetAuxiliaryEffectSlotfv);
-#undef LOAD_PROC
+	if(!alcIsExtensionPresent(NULL, "ALC_SOFT_loopback"))
+	{
+		I_ShutdownSound();
+		I_Error("OpenAL: Your OpenAL version does not seem to loopback.\n");
+	}
 
 	audio.globalefx.enabled = false;
 	audio.music = INVALID_HANDLE;
@@ -481,9 +598,16 @@ void I_ShutdownSound(void)
 	}
 
 	// yay, the audio thread is dead! we can shut down now
+	SDL_PauseAudioStreamDevice(audio.sdl.stream);
+
+	if(audio.sdl.stream)
+		SDL_DestroyAudioStream(audio.sdl.stream);
+
 	alcMakeContextCurrent(NULL);
 	alcDestroyContext(audio.context);
 	alcCloseDevice(audio.device);
+
+	SDL_QuitSubSystem(SDL_INIT_AUDIO);
 
 #ifdef HAVE_GME
 	if (gme)
@@ -515,7 +639,6 @@ static dboolean I_UpdateMusicVolume(void)
 
 // Thank you random stack overflow user (second post)!
 // https://stackoverflow.com/questions/10160401/openal-get-the-current-playing-position-of-a-source
-
 static float SamplesToSeconds(sf_count_t samples, int sampleRate) {
 	return (float)samples / sampleRate;
 }
@@ -804,9 +927,9 @@ static char *ds2chunk(const void *stream, size_t *len, size_t *samplerate)
 
 	samples = READUINT32(stream);
 
-	sound = Z_Malloc(samples<<2, PU_SOUND, NULL); // samples * frequency shift * bytes per sample * channels
+	sound = (uint8_t *)Z_Malloc(samples<<2, PU_SOUND, NULL); // samples * frequency shift * bytes per sample * channels
 
-	const int8_t *s = stream;
+	const int8_t *s = (int8_t *)stream;
 	uint8_t *d = sound;
 
 	i = 0;
@@ -825,13 +948,13 @@ static char *ds2chunk(const void *stream, size_t *len, size_t *samplerate)
 
 static sf_count_t GetVIOFileLen(void *userdata)
 {
-	viofile_t *file = userdata;
+	viofile_t *file = (viofile_t *)userdata;
 	return (size_t)(file->end - file->data);
 }
 
 static sf_count_t ReadVIOFile(void *ptr, sf_count_t count, void *userdata)
 {
-	viofile_t *file = userdata;
+	viofile_t *file = (viofile_t *)userdata;
 	if (count > file->end - file->cur)
 		count = file->end - file->cur;
 
@@ -850,7 +973,7 @@ static sf_count_t WriteVIOFile(const void *ptr, sf_count_t count, void *userdata
 
 static sf_count_t SeekVIOFile(sf_count_t offset, int whence, void *userdata)
 {
-	viofile_t *file = userdata;
+	viofile_t *file = (viofile_t *)userdata;
 	if (whence == SEEK_SET)
 		file->cur = file->data + offset;
 	else if (whence == SEEK_CUR)
@@ -866,7 +989,7 @@ static sf_count_t SeekVIOFile(sf_count_t offset, int whence, void *userdata)
 
 static sf_count_t TellVIOFile(void *userdata)
 {
-	viofile_t *file = userdata;
+	viofile_t *file = (viofile_t *)userdata;
 	return file->cur - file->data;
 }
 
@@ -937,7 +1060,7 @@ static ALuint LoadDataIntoBuffer(void *input, size_t size)
 						gme_track_info(emu, &gme_info, 0);
 
 						len = (gme_info->play_length * 441 / 10) << 2;
-						mem = Z_Malloc(len, PU_SOUND, 0);
+						mem = (short *)Z_Malloc(len, PU_SOUND, 0);
 						gme_play(emu, len >> 1, mem);
 						gme_free_info(gme_info);
 						gme_delete(emu);
@@ -971,7 +1094,7 @@ static ALuint LoadDataIntoBuffer(void *input, size_t size)
 			gme_track_info(emu, &gme_info, 0);
 
 			size = (gme_info->play_length * 441 / 10) << 2;
-			mem = Z_Malloc(size, PU_SOUND, 0);
+			mem = (short *)Z_Malloc(size, PU_SOUND, 0);
 			gme_play(emu, size >> 1, mem);
 			gme_free_info(gme_info);
 			gme_delete(emu);
@@ -986,14 +1109,14 @@ static ALuint LoadDataIntoBuffer(void *input, size_t size)
 		{
 			viofile_t file =
 			{
-				.data = input,
-				.cur = input,
+				.data = (char *)input,
+				.cur = (char *)input,
 				.end = (char *)input + size,
 			};
 			SF_INFO info =
 			{
 				.frames = 1,
-				.samplerate = samplerate,
+				.samplerate = (int)samplerate,
 				.channels = 1,
 				.format = 0,
 				.sections = 1,
@@ -1012,14 +1135,14 @@ static ALuint LoadDataIntoBuffer(void *input, size_t size)
 
 			size = 4096;
 			size_t pos = 0;
-			data = Z_Malloc(size, PU_SOUND, NULL);
+			data = (char *)Z_Malloc(size, PU_SOUND, NULL);
 
 			format = I_GetALFormat(info);
 			sample_format_t sample_format = I_GetSampleFormat(info);
 			size_t samplesize = (sample_format == Float) ? sizeof(float) : sizeof(short);
 
 #ifdef DUALSNDBUFFER
-			char *temp = Z_Calloc(size*info.channels, PU_SOUND, NULL);
+			char *temp = (char *)Z_Calloc(size*info.channels, PU_SOUND, NULL);
 #endif
 
 			for (;;)
@@ -1078,9 +1201,9 @@ static ALuint LoadDataIntoBuffer(void *input, size_t size)
 				if (pos >= size)
 				{
 					size <<= 1;
-					data = Z_Realloc(data, size, PU_SOUND, NULL);
+					data = (char *)Z_Realloc(data, size, PU_SOUND, NULL);
 #ifdef DUALSNDBUFFER
-					temp = Z_Realloc(temp, size*info.channels, PU_SOUND, NULL);
+					temp = (char *)Z_Realloc(temp, size*info.channels, PU_SOUND, NULL);
 #endif
 				}
 			}
@@ -1146,7 +1269,7 @@ void *I_GetSfx(sfxinfo_t *sfx)
 	if (bufferL == INVALID_HANDLE || (stereo && bufferR == INVALID_HANDLE))
 		return NULL;
 
-	datapair = Z_Calloc(sizeof(sfxdatapair_t), PU_SOUND, NULL);
+	datapair = (sfxdatapair_t *)Z_Calloc(sizeof(sfxdatapair_t), PU_SOUND, NULL);
 
 	if (datapair == NULL)
 	{
@@ -1178,7 +1301,7 @@ void I_FreeSfx(sfxinfo_t *sfx)
 	if (sfx->data)
 	{
 #ifdef DUALSNDBUFFER
-		sfxdatapair_t *datapair = sfx->data;
+		sfxdatapair_t *datapair = (sfxdatapair_t *)sfx->data;
 
 		TRY(alDeleteBuffers, 1, &datapair->L);
 		TRY(alDeleteBuffers, 1, &datapair->R);
@@ -1258,8 +1381,8 @@ void I_UpdateSoundParams(int32_t handle, uint8_t vol, uint8_t sep, uint8_t pitch
 		TRY(alSourcei, source, AL_SOURCE_RELATIVE, AL_TRUE);
 #ifdef DUALSNDBUFFER
 		float channelpan = CLAMP(sep + direction * (255.0f - sep), 0, 255);
-		float leftpan = min((0xff-channelpan)*2.0, 0xff) / 255.0f;
-		float rightpan = min(channelpan*2.0, 0xff) / 255.0f;
+		float leftpan = std::min<float>((0xff-channelpan)*2.0, 0xff) / 255.0f;
+		float rightpan = std::min<float>(channelpan*2.0, 0xff) / 255.0f;
 #else
 		float leftpan = min((0xff-sep)<<1, 0xff) / 255.0f;
 		float rightpan = min(sep<<1, 0xff) / 255.0f;
@@ -1294,7 +1417,7 @@ void I_StartSound(sfxenum_t id, uint8_t vol, uint8_t sep, uint8_t pitch, uint8_t
 {
 	ALuint sourceL;
 	ALuint sourceR;
-	sfxdatapair_t *datapair = S_sfx[id].data;
+	sfxdatapair_t *datapair = (sfxdatapair_t *)S_sfx[id].data;
 
 	//(void)sep; // panning is now handled by real object positioning instead
 	(void)priority; // priority and channel management is handled by SRB2...
@@ -1463,9 +1586,9 @@ static uint32_t music_fade(void *userdata, SDL_TimerID timerID, Uint32 interval)
 		float factor = (fading_duration - fading_timer) / (float)fading_duration;
 
 		if (fading_target < fading_source)
-			internal_volume = max(min(internal_volume, fading_source - (delta * factor)), fading_target);
+			internal_volume = std::max(std::min(internal_volume, fading_source - (delta * factor)), fading_target);
 		else if (fading_target > fading_source)
-			internal_volume = min(max(internal_volume, fading_source + (delta * factor)), fading_target);
+			internal_volume = std::min(std::max(internal_volume, fading_source + (delta * factor)), fading_target);
 
 		I_UpdateMusicVolume();
 
@@ -1642,7 +1765,9 @@ uint32_t I_GetSongLength(void)
 		}
 
 		gme_free_info(info);
-		return max(length, 0);
+		length = std::max(length, static_cast<size_t>(0));
+
+		return length;
 	}
 #endif
 #ifdef HAVE_OPENMPT
@@ -1669,7 +1794,7 @@ dboolean I_SetSongLoopPoint(uint32_t looppoint)
 	if (length > 0)
 		looppoint %= length;
 
-	audio.loop_point = max((float)(looppoint / 1000.0L), 0);
+	audio.loop_point = std::max((float)(looppoint / 1000.0L), static_cast<float>(0));
 
 	return true;
 }
@@ -1699,7 +1824,7 @@ uint32_t I_GetSongLoopPoint(void)
 		}
 
 		gme_free_info(info);
-		return max(looppoint, 0);
+		return std::max(looppoint, 0);
 	}
 	else
 #endif
@@ -1797,7 +1922,7 @@ uint32_t I_GetSongPosition(void)
 
 		gme_free_info(info);
 
-		return (uint32_t)(max(position, 0));
+		return (uint32_t)(std::max(position, 0));
 	}
 	else
 #endif
@@ -1889,8 +2014,8 @@ static dboolean InitializeMusicStreaming(void *input, size_t size)
 		return true;
 	}
 #endif
-	audio.musicfile.data = input;
-	audio.musicfile.cur = input;
+	audio.musicfile.data = (char *)input;
+	audio.musicfile.cur = (char *)input;
 	audio.musicfile.end = (char *)input + size;
 	audio.musicinfo.frames = 1,
 	audio.musicinfo.samplerate = SAMPLERATE,
@@ -2209,7 +2334,7 @@ dboolean I_FadeSongFromVolume(uint8_t target_volume, uint8_t source_volume, uint
 {
 	int16_t volume_delta;
 
-	source_volume = min(source_volume, MAX_VOLUME);
+	source_volume = std::min(source_volume, (uint8_t)MAX_VOLUME);
 	volume_delta = (int16_t)(target_volume - source_volume);
 
 	I_StopFadingSong();
@@ -2448,7 +2573,7 @@ efx_t *I_CreateEFX(efx_t *efx)
 	if (!cv_soundefx.value || dedicated)
 		return NULL;
 
-	efx_t *efxc = Z_Calloc(sizeof(efx_t), PU_STATIC, NULL);
+	efx_t *efxc = (efx_t *)Z_Calloc(sizeof(efx_t), PU_STATIC, NULL);
 
 	CONS_Debug(DBG_EFX, "I_CreateEFX: Attempting to allocate new EFX.\n");
 
@@ -2751,5 +2876,12 @@ void I_UpdateSpeedofSoundScale(fixed_t scale)
 #undef RESET_EFFECT
 #undef RESET_EFFECT_FVEC3d
 #undef VAL
+
+void I_UpdateAudioRecorder(void)
+{
+	LOCKAUDIO;
+
+	audio.av_recorder = g_av_recorder;
+}
 
 #endif // defined(HAVE_OPENAL)

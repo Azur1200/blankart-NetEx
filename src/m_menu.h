@@ -679,7 +679,7 @@ extern int16_t char_on, startchar;
 char *M_AppendGametypeAndModName(void);
 
 // Screenshot menu updating
-void Moviemode_mode_Onchange(void);
+void Lossless_Recorder_mode_Onchange(void);
 void Screenshot_option_Onchange(void);
 
 // Addons menu updating
@@ -693,9 +693,6 @@ void M_RefreshPauseMenu(void);
 int32_t HU_GetHighlightColor(void);
 
 fixed_t M_GetMapThumbnail(mapnum_t mapnum, patch_t **out);
-
-// Moviemode menu updating
-void Moviemode_option_Onchange(void);
 
 void Skinsort_option_Onchange(void);
 void Skinselectstyle_option_Onchange(void);

@@ -38,6 +38,17 @@ This is still in active development and things are going to change. If you find 
 - OpenAL-Soft (Client only, Linux/OS X only)
 - patch (Client only, Windows Only, MSYS2)
 
+## WEBM Dependencies
+If you do not want to compile WEBM recording disable the `SRB2_CONFIG_ENABLE_WEBM_MOVIES` flag at build time.
+
+- make (Still required even if using another build system if you use the webm recorder)
+- nasm/yasm (Client only, Only if using webm recorder)
+- libvpx (Client only, Only if using webm recorder)s
+- libvorbis (Client only, Only if using webm recorder)
+- libvorbisenc (Client only, Only if using webm recorder)
+- libyuv (Client only, Only if using webm recorder)
+
+
 ## Compiling
 MSVC is unsupported, so please use GCC, Clang or Zig as your compiler.
 
