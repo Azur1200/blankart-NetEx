@@ -112,17 +112,12 @@ static AVRecorder::Config configure()
 
 	if (sound_started && cv_movie_sound.value)
 	{
-		cfg.audio = {
-			.sample_rate = 44100,
-		};
+		cfg.audio = AVRecorder::Config::Audio { 44100 };
 	}
 
-	cfg.video = {
-		.width = 0, .height = 0,
-		.frame_rate = cv_movie_fps.value,
-	};
-
+	cfg.video = AVRecorder::Config::Video { };
 	AVRecorder::Config::Video& v = *cfg.video;
+	v.frame_rate = cv_movie_fps.value;
 
 	auto basex = [&v](int scale)
 	{
