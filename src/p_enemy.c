@@ -12186,7 +12186,7 @@ void A_KartGibs(void *thing)
 			FV2_Rotate(&axside, AngleFixed(tireangle));
 		}
 
-		mobj_t *tire;
+		mobj_t *tyre;
 		vector2_t tyrepos = {0};
 		vector2_t tyrefwd = {0};
 		vector2_t tyreside = {0};
@@ -12200,19 +12200,20 @@ void A_KartGibs(void *thing)
 				FV2_AddEx(&startpos, &tyreside, &tyrepos);
 				FV2_Add(&tyrepos, &tyrefwd);
 
-				tire = P_SpawnMobjFromMobj(actor, tyrepos.x, tyrepos.y, 0, MT_KART_TIRE);
-				tireangle = R_PointToAngle2(actor->x, actor->y, tire->x, tire->y);
-				tire->vehicle = vehicle;
-				P_SetMobjState(tire, S_KART_TIRE);
-				tire->fuse = 3*TICRATE;
-				tire->extravalue1 = (i % 2) ? 1 : -1;
-				tire->angle = tireangle;
+				tyre = P_SpawnMobjFromMobj(actor, tyrepos.x, tyrepos.y, 0, MT_KART_TIRE);
+				tireangle = R_PointToAngle2(actor->x, actor->y, tyre->x, tyre->y);
+				tyre->vehicle = vehicle;
+				P_SetMobjState(tyre, S_KART_TIRE);
+				tyre->fuse = 3*TICRATE;
+				tyre->extravalue1 = (i % 2) ? 1 : -1;
+				tyre->angle = tireangle;
+				tyre->color = actor->color;
 				
 				if (j == vehicle->axlecount)
-					P_SetScale(tire, (tire->destscale = 3*tire->scale/4));
+					P_SetScale(tyre, (tyre->destscale = 3*tyre->scale/4));
 
-				P_InstaThrust(tire, tireangle, 3 * tire->scale);
-				P_SetObjectMomZ(tire, 9*FRACUNIT + 3*P_RandomFixed(PR_DECORATION), false);
+				P_InstaThrust(tyre, tireangle, 3 * tyre->scale);
+				P_SetObjectMomZ(tyre, 9*FRACUNIT + 3*P_RandomFixed(PR_DECORATION), false);
 			}
 		}
 	}
