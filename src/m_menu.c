@@ -1029,6 +1029,8 @@ static int32_t css_sel_ydrag;
 
 void Skinsort_option_Onchange(void)
 {
+	if (gamestate == GS_NULL) return;
+
 	SortSkins();
 	if (playersetup_state == PSET_CHARACTER || playersetup_state == PSET_CHARACTER_JUST)
 	{
@@ -1048,6 +1050,8 @@ void Skinsort_option_Onchange(void)
 
 void Vehiclesort_option_Onchange(void)
 {
+	if (gamestate == GS_NULL) return;
+
 	FilterVehiclesForSkin(cv_chooseskin.value);
 	SortVehicles();
 	if (playersetup_state == PSET_VEHICLE || playersetup_state == PSET_VEHICLE_JUST)
