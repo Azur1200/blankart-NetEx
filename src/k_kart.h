@@ -518,6 +518,7 @@ void K_PlayPainSound(mobj_t *source, mobj_t *other);
 void K_PlayHitEmSound(mobj_t *source, mobj_t *other);
 void K_TryHurtSoundExchange(mobj_t *victim, mobj_t *attacker);
 void K_PlayPowerGloatSound(mobj_t *source);
+void K_PlayIdleSound(mobj_t *source);
 
 int32_t K_GetShieldFromPlayer(const player_t *player);
 int32_t K_GetShieldFromItem(int32_t item);

@@ -255,7 +255,7 @@ typedef enum
 // skin, color, follower, follower color, vehicle
 #define OLDGENERALSIZE 16 //+1
 
-size_t G_DemoStringBufferSize(demobuffersize_e type, uint16_t demoversion)
+static size_t G_DemoStringBufferSize(demobuffersize_e type, uint16_t demoversion)
 {
 	switch (type)
 	{
@@ -279,6 +279,9 @@ size_t G_DemoStringBufferSize(demobuffersize_e type, uint16_t demoversion)
 			return SKINNAMESIZE;
 		case DEMOBUFS_VOICE:
 			return VOICENAMESIZE;
+		default:
+			I_Error("G_DemoStringBufferSize: Unknown type"); // make it very obvious its doing this lol
+			return 1;
 	}
 }
 

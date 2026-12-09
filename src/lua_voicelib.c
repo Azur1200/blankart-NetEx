@@ -116,6 +116,7 @@ static int voice_get(lua_State* L)
 		break;
 	case voicevars_idle:
 		LUA_PushUserdata(L, voice->idle, META_VOICE_ARRAY);
+		break;
 	default:
 		return RNOFIELD;
 	}

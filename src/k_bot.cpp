@@ -198,7 +198,7 @@ void K_SetBot(uint8_t newplayernum, uint16_t skinnum, uint8_t difficulty, botSty
 		uint16_t availablevehicles[MAXVEHICLES] = {};
 		uint32_t numallowedvehicles = 0;
 
-		for (uint32_t i = 0; i < numvehicles; i++)
+		for (int32_t i = 0; i < numvehicles; i++)
 		{
 			if (R_VehicleUsable(newplayernum, i, skinnum))
 			{

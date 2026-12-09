@@ -3047,13 +3047,16 @@ static void K_HandleDelayedHitByEm(player_t *player)
 	}
 }
 
-void K_PlayIdleSound(player_t *player)
+void K_PlayIdleSound(mobj_t *source)
 {
 	sfxenum_t pick = P_RandomKey(PR_VOICES, 2); // Gotta roll the RNG every time this is called for sync reasons
 
-	if (player->mo == NULL) return;
+	if (source == NULL)
+	{
+		return;
+	}
 
-	kartvoice_t *src_voice = P_GetMobjVoice(player->mo);
+	kartvoice_t *src_voice = P_GetMobjVoice(source);
 
 	if (!src_voice)
 	{
@@ -3065,9 +3068,11 @@ void K_PlayIdleSound(player_t *player)
 
 	if (cv_kartvoices.value && sfx_id != sfx_None)
 	{
-		S_StartSound(player->mo, sfx_id);
+		S_StartSound(source, sfx_id);
 	}
-	player->karthud[khud_idlevoicetimer] = -60*TICRATE;
+
+	if (source->player)
+		source->player->karthud[khud_idlevoicetimer] = -60*TICRATE;
 }
 
 void K_MomentumToFacing(player_t *player)
@@ -9545,7 +9550,7 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 	if (gametype == GT_FREEROAM && player->karthud[khud_idlevoicetimer] == 20*TICRATE)
 	{
-		K_PlayIdleSound(player);
+		K_PlayIdleSound(player->mo);
 	}
 	player->karthud[khud_idlevoicetimer]++;
 

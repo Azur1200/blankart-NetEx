@@ -10231,7 +10231,7 @@ static void MD_DrawInfoBar(menupanelinst_t *pi, int32_t x, int32_t y, int32_t wi
 // and https://www.desmos.com/calculator/iamlt5jwmu
 static void MD_DrawAccelGraph(menupanelinst_t *pi, int32_t x, int32_t y, 
 	int32_t width, int32_t height, int32_t head, int32_t pad, 
-	uint8_t kartspeed, uint8_t engineclass, char *msg , char *unit)
+	uint8_t kartspeed, uint8_t engineclass, const char *msg , const char *unit)
 {
 	const fixed_t p_speed = TopSpeedFromStat(kartspeed, engineclass);
 	const uint32_t MAXTICKS = TICRATE*10;
@@ -10337,7 +10337,7 @@ static void MD_DrawStatsInfo(menupanelinst_t *pi)
 
 	// acceleration: the math is weird though as it's scaled by top speed twice
 	// we have line drawing functions so I wanna present as a graph
-	MD_DrawAccelGraph(pi, px, py + 14, 54, 32, 6, 1, 
+	MD_DrawAccelGraph(pi, px, py + 14, 54, 32, 6, 1,
 		speed, engineclass,
 		"Acceleration", "0-10s"
 	);
