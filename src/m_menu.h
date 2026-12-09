@@ -225,8 +225,8 @@ extern messagebox_t messageboxqueue[NUMMENULEVELS];
 #define MB_NONE (messagebox_callback){0}
 
 const char *M_ButtonName(uint8_t p, gamecontrols_e gc, dboolean forcekeyboard);
-char *M_MessageConfirmText(dboolean gamequit);
-char *M_MessageCancelText(dboolean gamequit);
+const char *M_MessageConfirmText(dboolean gamequit);
+const char *M_MessageCancelText(dboolean gamequit);
 
 void M_MessageboxClose(dboolean clearstack);
 

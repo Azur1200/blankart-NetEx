@@ -697,6 +697,7 @@ static int framepivot_set(lua_State *L)
 		case framepivot_y:
 			framepivot->y = luaL_checkinteger(L, 3);
 			set_bit_array(available, container->frame);
+			break;
 		default:
 			return luaL_error(L, va("Field %s does not exist in spriteframepivot_t",  lua_tostring(L, 2)));
 	}
@@ -873,6 +874,8 @@ static int lib_setState(lua_State *L)
 			default: // ?!
 				return luaL_typerror(L, 3, "function");
 			}
+
+			break;
 		} else if (i == 5 || (str && fastcmp(str, "var1"))) {
 			state->var1 = (int32_t)luaL_checkinteger(L, 3);
 		} else if (i == 6 || (str && fastcmp(str, "var2"))) {
@@ -1126,6 +1129,7 @@ static int state_set(lua_State *L)
 			if (value < SPR_NULL || value >= NUMSPRITES)
 				return luaL_error(L, "sprite number %d is invalid.", value);
 			st->sprite = (spritenum_t)value;
+			break;
 		}
 		case state_frame:
 			st->frame = (uint32_t)luaL_checknumber(L, 3);
@@ -1165,6 +1169,8 @@ static int state_set(lua_State *L)
 				default: // ?!
 					return luaL_typerror(L, 3, "function");
 			}
+
+			break;
 		}
 		case state_var1:
 			st->var1 = (int32_t)luaL_checknumber(L, 3);

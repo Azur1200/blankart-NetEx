@@ -1845,7 +1845,7 @@ void F_DrawCompositeGameLogo(tic_t time, int32_t yoffset)
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[5], NULL);
 	}
 
-	if (time >= 0)
+	//if (time >= 0)
 	{
 		x = M_GetAnimatedKeyFrameValue(logokeyframes_4_x, 2, time, fractime);
 		y = M_GetAnimatedKeyFrameValue(logokeyframes_4_y, 3, time, fractime);
@@ -1869,7 +1869,7 @@ void F_DrawCompositeGameLogo(tic_t time, int32_t yoffset)
 		V_DrawFixedPatch(x, y + (yoffset<<FRACBITS), scale, V_SNAPTOTOP, ttblanpieces[6], NULL);
 	}
 
-	if (time >= 0)
+	//if (time >= 0)
 	{
 		x = M_GetAnimatedKeyFrameValue(logokeyframes_0_x, 2, time, fractime);
 		y = M_GetAnimatedKeyFrameValue(logokeyframes_0_y, 3, time, fractime);

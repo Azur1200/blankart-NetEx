@@ -5438,7 +5438,7 @@ fallback:
 	}
 }
 
-char *M_MessageConfirmText(dboolean gamequit)
+const char *M_MessageConfirmText(dboolean gamequit)
 {
 	messagequit = gamequit;
 
@@ -5454,7 +5454,7 @@ char *M_MessageConfirmText(dboolean gamequit)
 	return "[CONFIRMSTRING]";
 }
 
-char *M_MessageCancelText(dboolean gamequit)
+const char *M_MessageCancelText(dboolean gamequit)
 {
 	messagequit = gamequit;
 

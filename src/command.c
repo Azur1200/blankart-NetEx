@@ -2576,8 +2576,10 @@ static dboolean CV_UpgradeRemovedVar(void)
 	if (fasticmp("lastserver", cvarname))
 	{
 		char ip[MAX_LOGIP] = {};
+		char servername[MAX_LOGIP] = {};
 		snprintf(ip, MAX_LOGIP, "%s", COM_Argv(1));
-		M_AddToJoinedIPs(ip, "Unknown", ip);
+		snprintf(servername, MAX_LOGIP, "%s", "Unknown");
+		M_AddToJoinedIPs(ip, servername, ip);
 		return true;
 	}
 	else if (fasticmp("highreshudscale", cvarname))
