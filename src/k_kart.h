@@ -658,6 +658,8 @@ grazespecials_t K_GetTouchingSectorTerrainFlags(mobj_t* mo,
 grazespecials_t K_UpdatePanelGraze(player_t* player);
 panelcollide_t K_GetPanelGrazeType(void);
 
+vector3_t K_GetAngledOffset(angle_t angle, fixed_t scale, fixed_t lateral, fixed_t vertical);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

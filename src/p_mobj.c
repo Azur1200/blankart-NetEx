@@ -10910,6 +10910,12 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 	case MT_NEOHORIZ:
 		Obj_ThinkNeoSpring(mobj);
 		break;
+	case MT_GREENGROVETURRET:
+		OBJ_GreenGroveTurret(mobj);
+		break;
+	case MT_GREENGROVEBULLET:
+		OBJ_GreenGroveBulletThinker(mobj);
+		break;
 	default:
 		// check mobj against possible water content, before movement code
 		P_MobjCheckWater(mobj);
@@ -12326,6 +12332,16 @@ mobj_t *P_SpawnMobj(fixed_t x, fixed_t y, fixed_t z, mobjtype_t type)
 				bubble_bg->momz = 0;
 			}
 		}
+		case MT_GREENGROVETURRET:
+			OBJ_GreenGroveTurretSpawn(mobj);
+			break;
+		case MT_GREENGROVETREE:
+		case MT_GREENGROVEBUSH:
+			OBJ_GreenGroveFoliage_Spawn(mobj);
+			break;
+		case MT_GREENGROVEFLOWER:
+			OBJ_GreenGroveFlower_Spawn(mobj);
+			break;
 		default:
 			break;
 	}

@@ -15261,4 +15261,18 @@ void K_ShoveObject(mobj_t *victim, mobj_t *source, fixed_t force)
 		victim->player->justshoved = shovetime;
 	}
 }
+
+vector3_t K_GetAngledOffset(angle_t angle, fixed_t scale, fixed_t lateral, fixed_t vertical)
+{
+	// Stupid alignment nonsense...
+	fixed_t zoffs = FixedMul(vertical, scale);
+
+	fixed_t _lateral = FixedMul(lateral, scale);
+	fixed_t xoffs = FixedMul(_lateral, cos(angle));
+	fixed_t yoffs = FixedMul(_lateral, sin(angle));
+
+	vector3_t out = {.x = xoffs, .y = yoffs, .z = zoffs};
+
+	return out;
+}
 //}
