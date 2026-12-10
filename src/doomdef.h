@@ -79,7 +79,7 @@ extern char logfilename[1024];
 /* A mod name to further distinguish versions. */
 #define SRB2APPLICATION "SRB2Kart"
 
-// #define COMMITVERSION // Enable this to use add commit hash checking to client join checks.
+#define COMMITVERSION // Enable this to use add commit hash checking to client join checks.
 //#define DEVELOP // Disable this for release builds to remove excessive cheat commands and enable hash checking and stuff, all in one go. :3
 #ifdef DEVELOP
 #define VERSIONSTRING "Development EXE"
