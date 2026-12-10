@@ -96,8 +96,9 @@
 #define ASSET_HASH_TEXTURES_KART       0xb4211b2f32b6a291
 #define ASSET_HASH_CHARS_KART          0x1e68a3e01aa5c68b
 #define ASSET_HASH_MAPS_KART           0x38558ed00da41ce9
-#define ASSET_HASH_MAIN_PK3            0x544b745d5e552d86
+#define ASSET_HASH_MAIN_PK3            0x4247ad8b35e4cee9
 #define ASSET_HASH_MAPPATCH_PK3        0xa279dcd392d0cfc9
+#define ASSET_HASH_BLANRES_PK3	       0x11e0d7617cc24914
 #define ASSET_HASH_BONUSCHARS_KART     0x60e6f13d822a7461
 #ifdef USE_PATCH_FILE
 #define ASSET_HASH_PATCH_PK3           0x0000000000000000
@@ -1435,6 +1436,7 @@ static void IdentifyVersion(void)
 	D_AddFile(startupiwads, va(pandf,srb2waddir,MAPSNAME));
 	D_AddFile(startupiwads, va(pandf,srb2waddir,MAINNAME));
 	D_AddFile(startupiwads, va(pandf,srb2waddir,MAPPATCHNAME));
+	D_AddFile(startupiwads, va(pandf,srb2waddir,BLANRESNAME));
 	D_AddFile(startupiwads, va(pandf,srb2waddir,BONUSCHARSNAME));
 #ifdef USE_PATCH_FILE
 	D_AddFile(startupiwads, va(pandf,srb2waddir,PATCHNAME));
@@ -1775,6 +1777,7 @@ void D_SRB2Main(void)
 	W_VerifyFileHash(MAINWAD_MAPS, ASSET_HASH_MAPS_KART);
 	W_VerifyFileHash(MAINWAD_MAIN, ASSET_HASH_MAIN_PK3);
 	W_VerifyFileHash(MAINWAD_MAPPATCH, ASSET_HASH_MAPPATCH_PK3);
+	W_VerifyFileHash(MAINWAD_BLANRES, ASSET_HASH_BLANRES_PK3);
 	W_VerifyFileHash(MAINWAD_BONUSCHARS, ASSET_HASH_BONUSCHARS_KART);
 #ifdef USE_PATCH_FILE
 	W_VerifyFileHash(MAINWAD_PATCH, ASSET_HASH_PATCH_PK3);
@@ -1788,6 +1791,7 @@ void D_SRB2Main(void)
 	wadfiles[MAINWAD_MAPS]->compatmode = true;
 	wadfiles[MAINWAD_MAIN]->compatmode = false;
 	wadfiles[MAINWAD_MAPPATCH]->compatmode = false;
+	wadfiles[MAINWAD_BLANRES]->compatmode = false;
 	wadfiles[MAINWAD_BONUSCHARS]->compatmode = true;
 #ifdef USE_PATCH_FILE
 	wadfiles[MAINWAD_PATCH]->compatmode = false;

@@ -1286,9 +1286,9 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 		*lastlump = newlastlump; // okay, make the normal sprite set loading end there
 	}*/
 
-	dboolean sonic = fastcmp(skin->name, "sonic") && wadnum == MAINWAD_MAIN;
+	dboolean oldsonic = fastcmp(skin->name, "oldsonic") && wadnum == MAINWAD_MAIN;
 
-	if (!wadfiles[wadnum]->compatmode && !sonic)
+	if (!wadfiles[wadnum]->compatmode && !oldsonic)
 	{
 		// load all sprite sets we are aware of... for normal stuff.
 		for (sprite2 = 0; sprite2 < free_spr2; sprite2++)
@@ -1299,9 +1299,9 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 		// okay, now we have to get fancy...
 		// first, just dump all the frames in a temporary def
 		size_t i;
-		spritedef_t *sd, tmp = sonic ? sprites[SPR_PLAY] : (spritedef_t){0};
+		spritedef_t *sd, tmp = oldsonic ? sprites[SPR_PLAY] : (spritedef_t){0};
 		spriteframe_t *sf;
-		if (!sonic)
+		if (!oldsonic)
 		{
 			const char *sprname = W_CheckNameForNumPwad(wadnum, *lump);
 			for (newlastlump = *lump; newlastlump < *lastlump; newlastlump++)
@@ -1325,7 +1325,7 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 			sd->spriteframes = Z_Realloc(sd->spriteframes, sizeof(*sd->spriteframes) * (sd->numframes+1), PU_STATIC, NULL);
 			sd->spriteframes[sd->numframes++] = *sf;
 		}
-		if (!sonic)
+		if (!oldsonic)
 			Z_Free(tmp.spriteframes);
 #undef SPR2COUNT
 
@@ -1418,7 +1418,7 @@ static void R_IHateThatHedgehog(uint16_t wadnum)
 	Sk_SetDefaultValue(skin);
 	skin->skinnum = numskins;
 	skin->wadnum = wadnum;
-	strcpy(skin->name, "sonic");
+	strcpy(skin->name, "oldsonic");
 	skin->namehash = HASH32(skin->name, strlen(skin->name));
 
 	Forceskin_cons_t[1].value = 0;

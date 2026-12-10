@@ -1050,7 +1050,8 @@ static void G_SetSaveGameModified(void)
 // for consistency among messages: this modifies the game and removes savemoddata.
 void G_SetGameModified(dboolean silent, dboolean major)
 {
-	if ((majormods && modifiedgame) || (refreshdirmenu & REFRESHDIR_GAMEDATA)) // new gamedata amnesty?
+	// ugly hack
+	if ((majormods && modifiedgame) || (con_startup_loadprogress < LOADED_IWAD) || (refreshdirmenu & REFRESHDIR_GAMEDATA)) // new gamedata amnesty?
 		return;
 
 	modifiedgame = true;
