@@ -2597,7 +2597,7 @@ static int W_VerifyWADBuffer(uint8_t *filebuf, size_t filesize, lumpchecklist_t 
 	for (i = 0; i < header->numlumps; i++)
 	{
 		// fill in lumpinfo for this wad file directory
-		lumpinfo = (filelump_t *)(filebuf + sizeof *header + (i * sizeof *lumpinfo));
+		lumpinfo = (filelump_t *)(filebuf + (header->infotableofs) + (i * sizeof *lumpinfo));
 		if (lumpinfo == NULL)
 			return true;
 			
