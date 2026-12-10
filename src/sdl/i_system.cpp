@@ -2177,7 +2177,7 @@ static const char *searchWad(const char *searchDir)
 	filestatus_t fstemp;
 
 	snprintf(tempsw, sizeof(tempsw), "%s", WADKEYWORD);
-	fstemp = filesearch(tempsw,searchDir,0,true,20);
+	fstemp = filesearch(tempsw,searchDir,0,true,20,20);
 	if (fstemp == FS_FOUND)
 	{
 		pathonly(tempsw, sizeof(tempsw));

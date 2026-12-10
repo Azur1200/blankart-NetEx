@@ -76,6 +76,10 @@ option(SRB2_CONFIG_LTO "Enable link time optimizations, improves performance at 
 option(SRB2_CONFIG_TIDY "Enable clang tiny, checks compiled code for issues at the cost of longer compile times." OFF)
 option(SRB2_CONFIG_UPNP "Enable UPnP support for networking." ON)
 option(SRB2_CONFIG_NOAPPENDBUILD "Don't append the build type to the executable name" OFF)
+option(SRB2_CONFIG_STD23 "Compiles the game under c23 and cxx23 instead c11 and cxx17." OFF)
+option(SRB2_CONFIG_COMPILEAPPIMAGE "Compiles the game then attempts turning it into an appimage." OFF)
+option(SRB2_CONFIG_COMPILEAPPIMAGE_PACKASSETS "Decides if assets should be packed with the appimage." OFF)
+option(SRB2_CONFIG_JEMALLOC "Links jemalloc Allocator to replace GLibc malloc." OFF)
 
 option(SRB2_CONFIG_DEDICATED "Build a dedicated server that requires less resources." OFF)
 

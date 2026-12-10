@@ -160,6 +160,7 @@ FILE *W_OpenWadFile(const char **filename, dboolean useerrors);
 uint16_t W_InitFile(const char *filename, dboolean mainfile, dboolean startup, dboolean local, wadcompat_t compat);
 
 dboolean W_MakeFileHash(const char *filename, dboolean openwad, uint64_t *ret);
+dboolean W_MakeFileBufferHash(uint8_t *buffer, size_t buffersize, uint64_t *ret);
 
 // W_InitMultipleFiles returns 1 if all is okay, 0 otherwise,
 // so that it stops with a message if a file was not found, but not if all is okay.
@@ -239,6 +240,10 @@ void W_UnlockCachedPatch(void *patch);
 void W_VerifyFileHash(uint16_t wadfilenum, uint64_t matchhash);
 
 int W_VerifyNMUSlumps(const char *filename, dboolean exit_on_error);
+int W_VerifyNMUSbufferlumps(uint8_t *buffer, size_t buffersize, const char *filename, dboolean exit_on_error);
+
+dboolean W_ResReadToWadBuffer(FILE* handle, uint8_t** buffer, size_t* filesize);
+dboolean W_ResFreeWadBuffer();
 
 #ifdef __cplusplus
 } // extern "C"

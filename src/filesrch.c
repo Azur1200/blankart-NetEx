@@ -57,15 +57,18 @@ size_t dir_on[menudepth];
 uint8_t refreshdirmenu = 0;
 char *refreshdirname = NULL;
 
-// skip those folders, they will not have any addons
+// skip these folders, they should not have any addons
 static const char *exclude_paths[] = {
+	"gfxexport",
 	"logs",
 	"models",
 	"media",
+	"preferences",
+	"private_keys",
 	NULL
 };
 
-filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedhash, dboolean completepath, int maxsearchdepth)
+filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedhash, dboolean completepath, int maxsearchdepth, int discard)
 {
 	filestatus_t retval = FS_NOTFOUND;
 	DIR **dirhandle;
@@ -227,6 +230,230 @@ filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedha
 
 	return retval;
 }
+
+static char filesearchpath[MAXFILEPATH];
+
+static void addtofilesearchqueue(const char *path, multifilesearch_t *currmfsinfo)
+{
+	strcpy(currmfsinfo->filesearchpathqueue[currmfsinfo->filesearchqueuehead], path);
+	currmfsinfo->filesearchqueuehead++;
+}
+
+static char* popfromfilesearchqueue(multifilesearch_t *minfo)
+{
+	uint8_t prevstart = minfo->filesearchqueuetail;
+	minfo->filesearchqueuetail++;
+	return minfo->filesearchpathqueue[prevstart];
+}
+
+// starts a new multifile search
+multifilesearch_t *initmultifilesearch(const char *startpath, dboolean completepath, int maxsearchdepth, int depthleft, multifilesearch_t *minfo)
+{
+	minfo->filesearchqueuehead = 0;
+	minfo->filesearchqueuetail = 0;
+	minfo->filesfound = 0;
+	minfo->leveldepth = 1;
+	minfo->completepath = completepath;
+	minfo->maxsearchdepth = maxsearchdepth;
+	minfo->depthleft = depthleft;
+
+	minfo->iscontinuing = false;
+
+	addtofilesearchqueue(startpath, minfo);
+
+	return minfo;
+}
+
+static dboolean testforclose(precise_t enterprecise)
+{
+	precise_t finishprecise = I_GetPreciseTime();
+	double deltasecs = (double)((int64_t)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
+	double deltatics = deltasecs * NEWTICRATE;
+
+	return (deltatics > 4.0);
+}
+
+// scans for all needed files given at the same time
+// returns: 1 if all files found, 0 if files missing, -1 if not one shot and search can be continued
+int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, multifilesearch_t *minfo)
+{
+	struct dirent *dent;
+	struct stat fsstat;
+
+	uint64_t entryhash = 0;
+
+	precise_t enterprecise = I_GetPreciseTime();
+	
+	while (minfo->filesearchqueuetail != minfo->filesearchqueuehead)
+	{
+		// if the search is continuing from a previous tick just pick up where we left off
+		if (!minfo->iscontinuing)
+		{
+			// if this is the last path in the queue this will make filesearchqueuehead == filesearchqueuetail
+			minfo->currentpath = popfromfilesearchqueue(minfo);
+			
+			// we're finished checking directories at this level (or we're checking the starting directory, so filesearchqueuetail is 1 at this point)
+			if (minfo->filesearchqueuetail <= minfo->leveldepth)
+			{
+				minfo->leveldepth = minfo->filesearchqueuehead;
+				minfo->depthleft--;
+			}
+			
+			minfo->dirhandle = opendir(minfo->currentpath);
+			if (minfo->dirhandle == NULL)
+			{
+				continue;
+			}
+		}
+		minfo->iscontinuing = false;
+
+		while(((dent = readdir(minfo->dirhandle)) != NULL))
+		{
+			if (dent->d_name[0]=='.' &&
+				(dent->d_name[1]=='\0' ||
+					(dent->d_name[1]=='.' &&
+						dent->d_name[2]=='\0')))
+			{
+				// we don't want to scan uptree
+				if (testforclose(enterprecise))
+				{
+					minfo->iscontinuing = true;
+					return -1;
+				}
+				continue;
+			}
+
+			// okay, now we actually want searchpath to incorporate d_name
+			snprintf(filesearchpath, MAXFILEPATH, "%s/%s", minfo->currentpath, dent->d_name);
+
+			if (stat(filesearchpath, &fsstat) < 0) // do we want to follow symlinks? if not: change it to lstat
+			{
+				if (testforclose(enterprecise))
+				{
+					minfo->iscontinuing = true;
+					return -1;
+				}
+				continue; // was the file (re)moved? can't stat it
+			}
+
+			if (S_ISDIR(fsstat.st_mode))
+			{
+				if (minfo->depthleft <= 0)
+				{
+					if (testforclose(enterprecise))
+					{
+						minfo->iscontinuing = true;
+						return -1;
+					}
+					continue; // No additional folder delving permitted...
+				}
+
+				if (minfo->depthleft == minfo->maxsearchdepth - 1)
+				{
+					// When we're at the root of the search, we exclude certain folders.
+					const char **path = exclude_paths;
+					dboolean skipfolder = false;
+					for (; *path != NULL; path++)
+					{
+						if (fasticmp(*path, dent->d_name))
+						{
+							skipfolder = true;
+							break;
+						}
+					}
+
+					// This folder is excluded
+					if (skipfolder)
+					{
+						if (testforclose(enterprecise))
+						{
+							minfo->iscontinuing = true;
+							return -1;
+						}
+						continue;
+					}
+				}
+
+				// look thru subfolders after all files
+				addtofilesearchqueue(filesearchpath, minfo);
+			}
+			else if (S_ISREG(fsstat.st_mode))
+			{
+				// I am a file!
+				// reset this and only make it if we have a potential match by name
+				entryhash = 0;
+
+				// reset this and check after we look at everything
+				minfo->filesfound = 0;
+				for (int32_t i = 0; i < numneededfiles; i++)
+				{
+					// this file's already good
+					if (neededfiles[i].status == FS_FOUND || neededfiles[i].status == FS_OPEN)
+					{
+						minfo->filesfound++;
+						continue;
+					}
+					else if (fileneeded[i].status != FS_BADHASH)
+					{
+						fileneeded[i].status = FS_NOTFOUND;
+					}
+
+					if (nfasticmp(neededfiles[i].filename, dent->d_name))
+					{
+						continue; // Not what we're looking for!
+					}
+
+					// make the hash once
+					if (entryhash == 0)
+					{
+						if (!W_MakeFileHash(filesearchpath, false, &entryhash))
+						{
+							// likely means file can't be opened at all
+							continue;
+						}
+					}
+					
+					if (neededfiles[i].hash == 0 || neededfiles[i].hash == entryhash)
+					{
+						if (minfo->completepath)
+							strcpy(fileneeded[i].filename, filesearchpath);
+						else
+							strcpy(fileneeded[i].filename, dent->d_name);
+						fileneeded[i].status = FS_FOUND;
+						minfo->filesfound++;
+					}
+					else
+					{
+						fileneeded[i].status = FS_BADHASH;
+					}
+					break;
+				}
+
+				if (testforclose(enterprecise))
+				{
+					minfo->iscontinuing = true;
+					return -1;
+				}
+
+				// we're done early
+				if (minfo->filesfound >= numneededfiles)
+				{
+					closedir(minfo->dirhandle);
+					return 1;
+				}
+			}
+		}
+
+		closedir(minfo->dirhandle);
+	}
+
+	// if the search has multiple stages we're moving to the next one here
+	minfo->stage++;
+	minfo->nextnewstage = true;
+	return 0;
+}
+
+#undef TESTANDCLOSESEARCH
 
 char exttable[NUM_EXT_TABLE][7] = { // maximum extension length (currently 4) plus 3 (null terminator, stop, and length including previous two)
 	"\5.txt", "\5.cfg", // exec

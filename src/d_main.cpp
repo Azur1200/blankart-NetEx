@@ -172,6 +172,7 @@ dboolean usehome = true;
 const char *pandf = "%s" PATHSEP "%s";
 static char addonsdir[MAX_WADPATH];
 char downloaddir[sizeof addonsdir + sizeof DOWNLOADDIR_PART] = "DOWNLOAD";
+int32_t addontypes[NUMADDONTYPES] = {0};
 
 //
 // EVENT HANDLING

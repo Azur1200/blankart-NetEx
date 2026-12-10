@@ -534,7 +534,7 @@ extern consvar_t cv_playbackspeed;
 
 extern consvar_t cv_connectawaittime;
 extern consvar_t cv_serverinfoscreen;
-
+extern consvar_t cv_serveraddoninfo;
 
 #define BASEPACKETSIZE      offsetof(doomdata_t, u)
 #define FILETXHEADER        offsetof(filetx_pak, data)

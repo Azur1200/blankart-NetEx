@@ -138,6 +138,9 @@ TYPEDEF (mapheader_lighting_t);
 // f_finale.h
 TYPEDEF (fademask_t);
 
+// filesrch.h
+TYPEDEF (multifilesearch_t);
+
 // font.h
 TYPEDEF (font_t);
 

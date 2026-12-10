@@ -4,6 +4,16 @@
 #ifndef __FILESRCH_H__
 #define __FILESRCH_H__
 
+#ifdef __GNUC__
+#include <dirent.h>
+#endif
+#if defined (_WIN32) && !defined (_XBOX)
+#define WIN32_LEAN_AND_MEAN
+#define RPC_NO_WINDOWS_H
+#include <windows.h>
+#endif
+#include <sys/stat.h>
+
 #include "doomdef.h"
 #include "d_netfil.h"
 #include "m_textinput.h"
@@ -11,6 +21,8 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#define MAXFILEPATH 1024
 
 extern consvar_t cv_addons_option, cv_addons_folder, cv_addons_md5, cv_addons_showall, cv_addons_search_case, cv_addons_search_type;
 
@@ -28,13 +40,40 @@ extern consvar_t cv_addons_option, cv_addons_folder, cv_addons_md5, cv_addons_sh
 
 
 */
+filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedhash, 
+	dboolean completepath, int maxsearchdepth, int depthleft);
 
-filestatus_t filesearch(char *filename, const char *startpath, uint64_t wantedhash,
-	dboolean completepath, int maxsearchdepth);
+struct multifilesearch_t
+{
+	DIR *dirhandle;
+
+	// more like a circular buffer of paths here
+	char filesearchpathqueue[MAXFILEPATH][UINT8_MAX];
+	char* currentpath;
+
+	int maxsearchdepth;
+	int depthleft;
+	int leveldepth;
+	int32_t filesfound;
+
+	uint8_t filesearchqueuehead;
+	uint8_t filesearchqueuetail;
+
+	uint8_t stage;
+	dboolean nextnewstage;
+	
+	dboolean completepath;
+	dboolean oneshot;
+
+	dboolean iscontinuing;
+};
+multifilesearch_t *initmultifilesearch(const char *startpath, dboolean completepath, 
+	int maxsearchdepth, int depthleft, multifilesearch_t *mfsinfo);
+
+int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, multifilesearch_t *mfsinfo);
 
 #define menudepth 20
 
-#define MAXFILEPATH 1024
 extern char menupath[MAXFILEPATH];
 extern size_t menupathindex[menudepth];
 extern size_t menudepthleft;

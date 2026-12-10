@@ -52,6 +52,17 @@ typedef enum
 	FS_FALLBACK, // HTTP failed
 } filestatus_t;
 
+typedef enum addontype_e
+{
+	ADDON_SCRIPT,
+	ADDON_MAP,
+	ADDON_CHARACTER,
+	ADDON_VEHICLE,
+	ADDON_FOLLOWER,
+	ADDON_MISC,
+	NUMADDONTYPES,
+} addontype_t;
+
 struct fileneeded_t
 {
 	uint8_t willsend; // Is the server willing to send it?
@@ -60,6 +71,7 @@ struct fileneeded_t
 	filestatus_t status; // The value returned by recsearch
 	dboolean justdownloaded; // To prevent late fragments from causing an I_Error
 	dboolean compatmode;
+	addontype_t type;
 
 	// Used only for download
 	FILE *file;
@@ -74,8 +86,10 @@ struct fileneeded_t
 
 extern int32_t fileneedednum;
 extern fileneeded_t fileneeded[MAX_WADFILES];
+extern multifilesearch_t *mfsinfo;
 #define DOWNLOADDIR_PART "downloads"
 extern char downloaddir[];
+extern int32_t addontypes[NUMADDONTYPES];
 
 extern int32_t lastfilenum;
 extern int32_t downloadcompletednum;
@@ -102,6 +116,7 @@ void D_ParseFileneeded(int32_t fileneedednum_parm, uint8_t *fileneededstr, uint1
 void CL_PrepareDownloadSaveGame(const char *tmpsave);
 
 int32_t CL_CheckFiles(void);
+void CL_CheckAddonTypes(void);
 dboolean CL_LoadServerFiles(void);
 void AddRamToSendQueue(int32_t node, void *data, size_t size, freemethod_t freemethod,
 	uint8_t fileid);
@@ -167,11 +182,13 @@ void CL_AbortDownloadResume(void);
 
 void Command_Downloads_f(void);
 
-dboolean fileexist(char *filename, time_t ptime);
-
 // Search a file in the wadpath, return FS_FOUND when found
 filestatus_t findfile(char *filename, uint64_t wantedhash,
 	dboolean completepath);
+
+int32_t multifindfile(fileneeded_t neededfiles[], 
+	int32_t neededfilesnum, dboolean completepath);
+
 filestatus_t checkfilehash(const char *filename, uint64_t wantedhash);
 
 void nameonly(char *s);

@@ -196,22 +196,21 @@ if(("${CMAKE_COMPILER_IS_GNUCC}" OR CMAKE_CXX_COMPILER_ID STREQUAL "Clang") AND 
 	endif()
 endif()
 
-set(SRB2_CONFIG_STD23 OFF CACHE BOOL
-	"Compiles the game under c23 and cxx23 instead c11 and cxx17.")
-
-set(SRB2_CONFIG_COMPILEAPPIMAGE OFF CACHE BOOL
-	"Compiles the game then attempts turning it into an appimage.")
-
-set(SRB2_CONFIG_JEMALLOC OFF CACHE BOOL
-	"Links jemalloc Allocator to replace GLibc malloc.")
-
 if(SRB2_CONFIG_COMPILEAPPIMAGE AND "${CMAKE_SYSTEM_NAME}" MATCHES "Linux")
 message("-- Generating Appimage at build time.")
+
+if (SRB2_CONFIG_COMPILEAPPIMAGE_PACKASSETS)
+	set(SRB2_BUILDAPPIMAGE_COMMAND ${CMAKE_SOURCE_DIR}/appimage_build.sh)
+else()
+	set(SRB2_BUILDAPPIMAGE_COMMAND ${CMAKE_SOURCE_DIR}/appimage_build.sh -s)
+endif()
+
+
 add_custom_command(
 	TARGET BLANKART
 	POST_BUILD
 	WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/bin/
-	COMMAND ${CMAKE_SOURCE_DIR}/appimage_build.sh -s
+	COMMAND ${SRB2_BUILDAPPIMAGE_COMMAND}
 )
 endif()
 

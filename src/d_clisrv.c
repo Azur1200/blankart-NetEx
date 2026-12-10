@@ -702,6 +702,75 @@ void ChangeClientMode(int32_t mode)
 	cl_mode = mode;
 }
 
+static void CL_DrawAddonTypes(void)
+{
+	if (!cv_serveraddoninfo.value)
+		return;
+
+	int32_t y = 0;
+
+	int32_t addontypes_downloaded[NUMADDONTYPES] = {0};
+
+	for (int32_t i = 0; i < fileneedednum; ++i)
+	{
+		switch (fileneeded[i].status)
+		{
+			case FS_FOUND:
+			case FS_OPEN:
+				addontypes_downloaded[fileneeded[i].type]++;
+				break;
+
+			default:
+				break;
+		}
+	}
+
+	for (addontype_t type = 0; type < NUMADDONTYPES; ++type)
+	{
+		if (addontypes[type] == 0)
+			continue;
+
+		int32_t flags = V_SNAPTOTOP|V_SNAPTOLEFT|V_ALLOWLOWERCASE;
+
+		if (addontypes[type] == addontypes_downloaded[type])
+			flags |= V_GREENMAP;
+		else
+			flags |= V_YELLOWMAP;
+
+		const char *typestr = "Misc";
+
+		switch (type)
+		{
+			case ADDON_SCRIPT:
+				typestr = "Script";
+				break;
+
+			case ADDON_MAP:
+				typestr = "Map";
+				break;
+
+			case ADDON_CHARACTER:
+				typestr = "Character";
+				break;
+
+			case ADDON_VEHICLE:
+				typestr = "Vehicle";
+				break;
+
+			case ADDON_FOLLOWER:
+				typestr = "Follower";
+				break;
+
+			default:
+				break;
+		}
+
+		V_DrawSmallString(4, 4 + y, flags, va("%s addons", typestr));
+		V_DrawRightAlignedSmallString(100, 4 + y, flags, va("%d/%d", addontypes_downloaded[type], addontypes[type]));
+		y += 6;
+	}
+}
+
 //
 // CL_DrawConnectionStatus
 //
@@ -801,7 +870,7 @@ static inline void CL_DrawConnectionStatus(void)
 
 			// ima just count files here
 			for (i = 0; i < fileneedednum; i++)
-				if (fileneeded[i].status != FS_NOTCHECKED)
+				if (fileneeded[i].status == FS_FOUND || fileneeded[i].status == FS_OPEN)
 					checkednum++;
 
 			// Loading progress
@@ -813,6 +882,8 @@ static inline void CL_DrawConnectionStatus(void)
 			V_DrawFill(BASEVIDWIDTH/2-128, BASEVIDHEIGHT-24, totalfileslength, 8, 96);
 			V_DrawCenteredString(BASEVIDWIDTH/2, BASEVIDHEIGHT-24, V_20TRANS|V_MONOSPACE,
 				va(" %2u/%2u Files", checkednum, fileneedednum));
+
+			CL_DrawAddonTypes();
 		}
 		else if (cl_mode == CL_LOADFILES)
 		{
@@ -836,6 +907,8 @@ static inline void CL_DrawConnectionStatus(void)
 			V_DrawFill(BASEVIDWIDTH/2-128, BASEVIDHEIGHT-24, totalfileslength, 8, 96);
 			V_DrawCenteredString(BASEVIDWIDTH/2, BASEVIDHEIGHT-24, MENUCAPS|V_20TRANS|V_MONOSPACE,
 				va(" %2u/%2u Files", loadcompletednum,fileneedednum));
+
+			CL_DrawAddonTypes();
 		}
 		else if (cl_mode == CL_VIEWSERVER)
 		{
@@ -921,6 +994,8 @@ static inline void CL_DrawConnectionStatus(void)
 
 			V_DrawRightAlignedString(BASEVIDWIDTH/2+128, BASEVIDHEIGHT-24, MENUCAPS|V_20TRANS|V_MONOSPACE,
 					va("%2u/%2u Files ",downloadcompletednum,totalfilesrequestednum));
+
+			CL_DrawAddonTypes();
 		}
 		else
 		{
@@ -937,6 +1012,8 @@ static inline void CL_DrawConnectionStatus(void)
 
 			V_DrawCenteredString(BASEVIDWIDTH/2, BASEVIDHEIGHT-24-32,  MENUCAPS|V_YELLOWMAP,
 				M_GetText("Waiting to download files..."));
+
+			CL_DrawAddonTypes();
 		}
 	}
 }
@@ -1848,6 +1925,10 @@ static dboolean CL_FinishedFileList(void)
 	}
 	else if (i == 3) // too many files
 	{
+		if (mfsinfo != NULL)
+		{
+			free(mfsinfo);
+		}
 		D_QuitNetGame();
 		CL_Reset();
 		M_ReturnToConnectMenu();
@@ -1860,6 +1941,10 @@ static dboolean CL_FinishedFileList(void)
 	}
 	else if (i == 2) // cannot join for some reason
 	{
+		if (mfsinfo != NULL)
+		{
+			free(mfsinfo);
+		}
 		D_QuitNetGame();
 		CL_Reset();
 		M_ReturnToConnectMenu();
@@ -1874,6 +1959,10 @@ static dboolean CL_FinishedFileList(void)
 	}
 	else if (i == 1)
 	{
+		if (mfsinfo != NULL)
+		{
+			free(mfsinfo);
+		}
 		if (serverisfull)
 		{
 			M_StartMessage2("Full Server" ,M_GetText(
@@ -1889,6 +1978,11 @@ static dboolean CL_FinishedFileList(void)
 	}
 	else
 	{
+		if (mfsinfo != NULL)
+		{
+			free(mfsinfo);
+		}
+
 		// must download something
 		// can we, though?
 #ifdef HAVE_CURL
@@ -2046,8 +2140,17 @@ static dboolean CL_ServerConnectionSearchTicker(tic_t *asksent)
 				return true;
 			}
 
+			if (mfsinfo != NULL) free(mfsinfo);
+			mfsinfo = malloc(sizeof(multifilesearch_t));
+			if (mfsinfo == NULL) 
+				I_Error("Failed to allocate mfsinfo");
+
+			mfsinfo->stage = 0;
+			mfsinfo->nextnewstage = true;
+
 			cl_mode = cv_serverinfoscreen.value ? CL_VIEWSERVER : CL_CHECKFILES;
 			ChangeServMusic(SERVMUS_1, true,false);
+			CL_CheckAddonTypes();
 		}
 		else
 		{
@@ -2093,8 +2196,18 @@ static dboolean CL_ServerConnectionTicker(const char *tmpsave, tic_t *oldtic, ti
 		case CL_ASKFULLFILELIST:
 			if (cl_lastcheckedfilecount == UINT16_MAX) // All files retrieved
 			{
+				if (mfsinfo != NULL) free(mfsinfo);
+				mfsinfo = malloc(sizeof(multifilesearch_t));
+				if (mfsinfo == NULL) 
+					I_Error("Failed to allocate mfsinfo");
+				
+				mfsinfo->stage = 0;
+				mfsinfo->nextnewstage = true;
+
 				cl_mode = cv_serverinfoscreen.value ? CL_VIEWSERVER : CL_CHECKFILES;
 				ChangeServMusic(SERVMUS_1, true,false);
+
+				CL_CheckAddonTypes();
 			}
 			else if (fileneedednum != cl_lastcheckedfilecount || I_GetTime() >= *asksent)
 			{
@@ -3869,6 +3982,8 @@ static CV_PossibleValue_t connectawaittime_cons_t[] = {{1, "MIN"}, {60, "MAX"}, 
 consvar_t cv_connectawaittime = CVAR_INIT ("connectawaittime", "5", CV_SAVE, connectawaittime_cons_t, NULL);
 
 consvar_t cv_serverinfoscreen = CVAR_INIT ("serverinfoscreen", "On", CV_SAVE, CV_OnOff, NULL);
+
+consvar_t cv_serveraddoninfo = CVAR_INIT ("serveraddoninfo", "On", CV_SAVE, CV_OnOff, NULL);
 
 static void Got_AddPlayer(uint8_t **p, int32_t playernum);
 static void Got_RemovePlayer(uint8_t **p, int32_t playernum);
