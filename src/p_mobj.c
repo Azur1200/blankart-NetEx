@@ -12331,6 +12331,7 @@ mobj_t *P_SpawnMobj(fixed_t x, fixed_t y, fixed_t z, mobjtype_t type)
 				bubble_bg->momy = 0;
 				bubble_bg->momz = 0;
 			}
+			break;
 		}
 		case MT_GREENGROVETURRET:
 			OBJ_GreenGroveTurretSpawn(mobj);
