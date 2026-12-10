@@ -43,9 +43,11 @@ extern menuitem_t replaysave;
 
 extern tic_t demostarttime;
 
+#define MAXDEMOTITLENAME 65
+
 // Publicly-accessible demo vars
 struct demovars_s {
-	char titlename[65];
+	char titlename[MAXDEMOTITLENAME];
 	textinput_t titlenameinput;
 	dboolean recording, playback, timing;
 	uint16_t version; // Current file format of the demo being played

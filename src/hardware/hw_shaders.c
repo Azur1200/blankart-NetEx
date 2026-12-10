@@ -435,6 +435,7 @@ customshaderxlat_t shaderxlat[] =
 	{"Sky", SHADER_SKY},
 	{"PalettePostprocess", SHADER_PALETTE_POSTPROCESS},
 	{"UIColormapFade", SHADER_UI_COLORMAP_FADE},
+	{"VHS", SHADER_VHS},
 	{"FinalPostProcess", SHADER_FINAL_POST_PROCESS},
 
 	{NULL, 0},

@@ -1134,7 +1134,7 @@ void P_Ticker(dboolean run)
 				if (demo.savebutton && demo.savebutton + 3*TICRATE < leveltime && wants_demo_save && !menustack[0] && !chat_on)
 				{
 					demo.savemode = DSM_TITLEENTRY;
-					M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, &replaysave);
+					M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, MAXDEMOTITLENAME, &replaysave);
 					M_StartControlPanel();
 					M_EnterMenu(MN_TYPINGDUMMY, false, 0);
 				}

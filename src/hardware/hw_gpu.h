@@ -24,6 +24,7 @@ extern "C" {
 #endif
 
 dboolean GL_Init(void);
+void SetupGLInfo(void);
 void GL_SetPalette(RGBA_t *palette);
 void GL_FinishUpdate(int32_t waitvbl);
 void GL_Draw2DLine(F2DCoord *v1, F2DCoord *v2, RGBA_t Color);
@@ -52,7 +53,7 @@ void GL_FlushScreenTextures(void);
 void GL_DoScreenWipe(int wipeStart, int wipeEnd);
 void GL_DrawScreenTexture(int tex, FSurfaceInfo *surf, FBITFIELD polyflags);
 void GL_MakeScreenTexture(int tex);
-void GL_RenderVhsEffect(fixed_t upbary, fixed_t downbary, uint8_t updistort, uint8_t downdistort, uint8_t barsize);
+void GL_RenderVhsEffect(fixed_t upbary, fixed_t downbary, uint8_t updistort, uint8_t downdistort, uint8_t barsize, dboolean rewind);
 void GL_DrawScreenFinalTexture(int tex, int width, int height);
 
 #define SCREENVERTS 10

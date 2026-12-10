@@ -78,7 +78,7 @@ void *GetGLFunc(const char *proc);
 dboolean SetupGLfunc(void);
 void SetupGLFunc4(void);
 void Flush(void);
-int32_t isExtAvailable(const char *extension, const GLubyte *start);
+int32_t GL_isExtAvailable(const char *extension, const GLubyte *start);
 void SetModelView(GLint w, GLint h);
 void SetStates(void);
 
@@ -125,6 +125,7 @@ extern GLint			screen_width;
 extern GLint			screen_height;
 extern GLbyte			screen_depth;
 extern GLint			maximumAnisotropy;
+extern dboolean			supportNPO2tex;
 extern dboolean 			supportMipMap;
 
 /**	\brief OpenGL flags for video driver

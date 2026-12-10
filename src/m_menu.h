@@ -149,7 +149,7 @@ sfxenum_t M_MenuTypingSounds(int32_t key);
 void M_MenuTypingInput(int32_t key);
 void M_SwitchVirtualKeyboard(dboolean gamepad);
 void M_AbortVirtualKeyboard(void);
-void M_OpenVirtualKeyboard(textinput_t *textinput, char *buffer, menuitem_t *item);
+void M_OpenVirtualKeyboard(textinput_t *textinput, char *buffer, uint32_t buffersize, menuitem_t *item);
 
 void M_DoItemRoutine(menuitem_t *item, int32_t thisMenuKey);
 
@@ -555,6 +555,7 @@ int32_t MR_LevelPlatterRandom(int32_t choice);
 #ifdef HAVE_DISCORDRPC
 int32_t MR_HandleDiscordRequests(int32_t choice);
 #endif
+int32_t MR_Options(int32_t choice);
 
 void MD_DrawLevelStats(menupanelinst_t *pi);
 void MD_DrawReplayHut(menupanelinst_t *pi);

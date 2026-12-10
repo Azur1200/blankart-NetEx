@@ -134,29 +134,26 @@ dboolean OglSdlSurface(int32_t w, int32_t h)
 					"- GPU vendor has dropped OpenGL support on your GPU and OS. (Old GPU?)\n"
 					"- GPU drivers are missing or broken. You may need to update your drivers.");
 		}
+
+		SetupGLInfo();
+
+		SetupGLFunc4();
+
+		if (majorGL == 1 && minorGL <= 3) // GL_GENERATE_MIPMAP is unavailible for OGL 1.3 and below
+			supportMipMap = false;
+		else
+			supportMipMap = true;
+
+		if (GL_isExtAvailable("GL_EXT_texture_filter_anisotropic", gl_extensions))
+			pglGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maximumAnisotropy);
+		else
+			maximumAnisotropy = 1;
+
+		if (GL_isExtAvailable("GL_ARB_texture_non_power_of_two", gl_extensions))
+			supportNPO2tex = true;
+
+		glanisotropicmode_cons_t[1].value = maximumAnisotropy;
 	}
-	first_init = true;
-
-	if (isExtAvailable("GL_EXT_texture_filter_anisotropic", gl_extensions))
-		pglGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &maximumAnisotropy);
-	else
-		maximumAnisotropy = 1;
-	
-	if (sscanf((const char*)gl_version, "%d.%d", &majorGL, &minorGL)
-		&& (!(majorGL == 1 && minorGL <= 3)))
-		supportMipMap = true;
-	else
-		supportMipMap = false;
-
-	if (sscanf((const char*)gl_version, "%d.%d", &majorGL, &minorGL)
-		&& (!(majorGL == 1 && minorGL <= 3)))
-		supportMipMap = true;
-	else
-		supportMipMap = false;
-
-	SetupGLFunc4();
-
-	glanisotropicmode_cons_t[1].value = maximumAnisotropy;
 
 	SDL_GL_SetSwapInterval(cv_vidwait.value);
 
@@ -164,7 +161,10 @@ dboolean OglSdlSurface(int32_t w, int32_t h)
 	SetStates();
 	pglClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
 
-	HWR_Startup();
+	if (!first_init)
+		HWR_Startup();
+
+	first_init = true;
 	textureformatGL = cbpp > 16 ? GL_RGBA : GL_RGB5_A1;
 
 	return true;

@@ -565,7 +565,7 @@ extern int compuncommitted;
 #define TRAVERSE_MAX 8
 
 // m_menu.h
-#define MAXSTRINGLENGTH 32
+#define MAXSTRINGLENGTH 33
 
 #ifdef __cplusplus
 } // extern "C"

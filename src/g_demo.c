@@ -3171,7 +3171,7 @@ void G_BeginRecording(void)
 	// Full replay title
 	demobuf.p += 64;
 	{
-		char demotitlename[65];
+		char demotitlename[MAXDEMOTITLENAME];
 		char *title = G_BuildMapTitle(gamemap);
 		// Print to a separate temp buffer instead of demo.titlename, so we can use it in M_TextInputSetString
 		snprintf(demotitlename, sizeof(demotitlename), "%s - %s", title, modeattacking ? "Time Attack" : connectedservername);

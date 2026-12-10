@@ -1837,7 +1837,7 @@ void Y_Ticker(void)
 		if (demo.savemode == DSM_NOTSAVING && G_PlayerInputDown(0, gc_lookback, false, DEADZONE_BUTTON) && !menustack[0] && !chat_on)
 		{
 			demo.savemode = DSM_TITLEENTRY;
-			M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, &replaysave);
+			M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, MAXDEMOTITLENAME, &replaysave);
 			M_StartControlPanel();
 			M_EnterMenu(MN_TYPINGDUMMY, false, 0);
 		}

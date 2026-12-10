@@ -1462,6 +1462,11 @@ enum
 	ARCH_MAPHEADER,
 	ARCH_SKINCOLOR,
 
+	ARCH_VECTOR2,
+	ARCH_VECTOR3,
+	ARCH_MATRIX,
+	ARCH_QUATERNION,
+
 	ARCH_TEND=0xFF,
 };
 
@@ -1488,6 +1493,10 @@ static const struct {
 	{META_SLOPE,    ARCH_SLOPE},
 	{META_MAPHEADER,ARCH_MAPHEADER},
 	{META_SKINCOLOR,ARCH_SKINCOLOR},
+	{META_VECTOR2,    ARCH_VECTOR2},
+	{META_VECTOR3,    ARCH_VECTOR3},
+	{META_MATRIX,     ARCH_MATRIX},
+	{META_QUATERNION, ARCH_QUATERNION},
 	{NULL,          ARCH_NULL}
 };
 
@@ -1511,7 +1520,51 @@ static uint8_t GetUserdataArchType(int index)
 	return ARCH_NULL;
 }
 
-static uint8_t ArchiveValue(uint8_t **p, int TABLESINDEX, int myindex)
+static void *PrepareArchiveLuaUserdata(lua_State *L, uint8_t **p, int myindex, int archtype, int USERDATAINDEX)
+{
+	dboolean found = false;
+	int32_t i;
+	uint16_t t = (uint16_t)lua_objlen(gL, USERDATAINDEX);
+
+	for (i = 1; i <= t && !found; i++)
+	{
+		lua_rawgeti(gL, USERDATAINDEX, i);
+		if (lua_rawequal(gL, myindex, -1))
+		{
+			t = i;
+			found = true;
+		}
+		lua_pop(gL, 1);
+	}
+	if (!found)
+	{
+		t++;
+
+		if (t == 0)
+		{
+			CONS_Alert(CONS_ERROR, "Too much userdata to archive!\n");
+			WRITEUINT8(*p, ARCH_NULL);
+			return NULL;
+		}
+	}
+
+	WRITEUINT8(*p, archtype);
+	WRITEUINT16(*p, t);
+
+	if (found)
+	{
+		return NULL;
+	}
+	else
+	{
+		lua_pushvalue(gL, myindex);
+		lua_rawseti(gL, USERDATAINDEX, t);
+
+		return lua_touserdata(L, myindex);
+	}
+}
+
+static uint8_t ArchiveValue(uint8_t **p, int TABLESINDEX, int USERDATAINDEX, int myindex)
 {
 	if (myindex < 0)
 		myindex = lua_gettop(gL)+1+myindex;
@@ -1843,6 +1896,50 @@ static uint8_t ArchiveValue(uint8_t **p, int TABLESINDEX, int myindex)
 			WRITEUINT16(*p, info - skincolors);
 			break;
 		}
+		case ARCH_VECTOR2:
+		{
+			vector2_t *vector = PrepareArchiveLuaUserdata(gL, p, myindex, ARCH_VECTOR2, USERDATAINDEX);
+			if (vector)
+			{
+				WRITEFIXED(*p, vector->x);
+				WRITEFIXED(*p, vector->y);
+			}
+			break;
+		}
+		case ARCH_VECTOR3:
+		{
+			vector3_t *vector = PrepareArchiveLuaUserdata(gL, p, myindex, ARCH_VECTOR3, USERDATAINDEX);
+			if (vector)
+			{
+				WRITEFIXED(*p, vector->x);
+				WRITEFIXED(*p, vector->y);
+				WRITEFIXED(*p, vector->z);
+			}
+			break;
+		}
+		case ARCH_MATRIX:
+		{
+			matrix_t *matrix = PrepareArchiveLuaUserdata(gL, p, myindex, ARCH_MATRIX, USERDATAINDEX);
+			if (matrix)
+			{
+				for (size_t r = 0; r < 4; r++)
+					for (size_t c = 0; c < 4; c++)
+						WRITEFIXED(*p, matrix->m[r*4 + c]);
+			}
+			break;
+		}
+		case ARCH_QUATERNION:
+		{
+			vector4_t *quat = PrepareArchiveLuaUserdata(gL, p, myindex, ARCH_QUATERNION, USERDATAINDEX);
+			if (quat)
+			{
+				WRITEFIXED(*p, quat->x);
+				WRITEFIXED(*p, quat->y);
+				WRITEFIXED(*p, quat->z);
+				WRITEFIXED(*p, quat->a);
+			}
+			break;
+		}
 		default:
 			WRITEUINT8(*p, ARCH_NULL);
 			return 2;
@@ -1855,6 +1952,7 @@ static uint8_t ArchiveValue(uint8_t **p, int TABLESINDEX, int myindex)
 static void ArchiveExtVars(uint8_t **p, void *pointer, const char *ptype)
 {
 	int TABLESINDEX;
+	int USERDATAINDEX;
 	uint16_t i;
 
 	if (!gL) {
@@ -1863,7 +1961,8 @@ static void ArchiveExtVars(uint8_t **p, void *pointer, const char *ptype)
 		return;
 	}
 
-	TABLESINDEX = lua_gettop(gL);
+	TABLESINDEX = lua_gettop(gL) - 1;
+	USERDATAINDEX = lua_gettop(gL);
 
 	lua_getfield(gL, LUA_REGISTRYINDEX, LREG_EXTVARS);
 	I_Assert(lua_istable(gL, -1));
@@ -1900,7 +1999,7 @@ static void ArchiveExtVars(uint8_t **p, void *pointer, const char *ptype)
 	{
 		I_Assert(lua_type(gL, -2) == LUA_TSTRING);
 		WRITESTRING(*p, lua_tostring(gL, -2));
-		if (ArchiveValue(p, TABLESINDEX, -1) == 2)
+		if (ArchiveValue(p, TABLESINDEX, USERDATAINDEX, -1) == 2)
 			CONS_Alert(CONS_ERROR, "Type of value for %s entry '%s' (%s) could not be archived!\n", ptype, lua_tostring(gL, -2), luaL_typename(gL, -1));
 		lua_pop(gL, 1);
 	}
@@ -1911,23 +2010,26 @@ static void ArchiveExtVars(uint8_t **p, void *pointer, const char *ptype)
 static int NetArchive(lua_State *L)
 {
 	int TABLESINDEX = lua_upvalueindex(1);
-	savebuffer_t *save = lua_touserdata(L, lua_upvalueindex(2));
+	int USERDATAINDEX = lua_upvalueindex(2);
+	savebuffer_t *save = lua_touserdata(L, lua_upvalueindex(3));
 	int i, n = lua_gettop(L);
 	for (i = 1; i <= n; i++)
-		ArchiveValue(&save->p, TABLESINDEX, i);
+		ArchiveValue(&save->p, TABLESINDEX, USERDATAINDEX, i);
 	return n;
 }
 
 static void ArchiveTables(uint8_t **p)
 {
 	int TABLESINDEX;
+	int USERDATAINDEX;
 	uint16_t i, n;
 	uint8_t e;
 
 	if (!gL)
 		return;
 
-	TABLESINDEX = lua_gettop(gL);
+	TABLESINDEX = lua_gettop(gL) - 1;
+	USERDATAINDEX = lua_gettop(gL);
 
 	n = (uint16_t)lua_objlen(gL, TABLESINDEX);
 	for (i = 1; i <= n; i++)
@@ -1937,7 +2039,7 @@ static void ArchiveTables(uint8_t **p)
 		while (lua_next(gL, -2))
 		{
 			// Write key
-			e = ArchiveValue(p, TABLESINDEX, -2); // key should be either a number or a string, ArchiveValue can handle this.
+			e = ArchiveValue(p, TABLESINDEX, USERDATAINDEX, -2); // key should be either a number or a string, ArchiveValue can handle this.
 
 			if (e == 1)
 				n++; // the table contained a new table we'll have to archive. :(
@@ -1952,7 +2054,7 @@ static void ArchiveTables(uint8_t **p)
 			}
 
 			// Write value
-			e = ArchiveValue(p, TABLESINDEX, -1);
+			e = ArchiveValue(p, TABLESINDEX, USERDATAINDEX, -1);
 			if (e == 1)
 			{
 				n++; // the table contained a new table we'll have to archive. :(
@@ -1981,7 +2083,31 @@ static void ArchiveTables(uint8_t **p)
 	}
 }
 
-static uint8_t UnArchiveValue(uint8_t **p, int TABLESINDEX, dboolean compat)
+static void *PrepareUnarchiveLuaUserdata(lua_State *L, uint8_t **p, const char *meta, size_t size, int USERDATAINDEX)
+{
+	uint16_t tid = READUINT16(*p);
+	lua_rawgeti(L, USERDATAINDEX, tid);
+	if (lua_isnil(L, -1))
+	{
+		lua_pop(L, 1);
+
+		void *ud = lua_newuserdata(L, size);
+
+		luaL_getmetatable(L, meta);
+		lua_setmetatable(L, -2);
+
+		lua_pushvalue(L, -1);
+		lua_rawseti(L, USERDATAINDEX, tid);
+
+		return ud;
+	}
+	else
+	{
+		return NULL;
+	}
+}
+
+static uint8_t UnArchiveValue(uint8_t **p, int TABLESINDEX, int USERDATAINDEX, dboolean compat)
 {
 	uint8_t type = READUINT8(*p);
 
@@ -2149,6 +2275,50 @@ static uint8_t UnArchiveValue(uint8_t **p, int TABLESINDEX, dboolean compat)
 	case ARCH_SKINCOLOR:
 		LUA_PushUserdata(gL, &skincolors[READUINT16(*p)], META_SKINCOLOR);
 		break;
+	case ARCH_VECTOR2:
+	{
+		vector2_t *vector = PrepareUnarchiveLuaUserdata(gL, p, META_VECTOR2, sizeof(vector2_t), USERDATAINDEX);
+		if (vector)
+		{
+			vector->x = READFIXED(*p);
+			vector->y = READFIXED(*p);
+		}
+		break;
+	}
+	case ARCH_VECTOR3:
+	{
+		vector3_t *vector = PrepareUnarchiveLuaUserdata(gL, p, META_VECTOR3, sizeof(vector3_t), USERDATAINDEX);
+		if (vector)
+		{
+			vector->x = READFIXED(*p);
+			vector->y = READFIXED(*p);
+			vector->z = READFIXED(*p);
+		}
+		break;
+	}
+	case ARCH_MATRIX:
+	{
+		matrix_t *matrix = PrepareUnarchiveLuaUserdata(gL, p, META_MATRIX, sizeof(matrix_t), USERDATAINDEX);
+		if (matrix)
+		{
+			for (size_t r = 0; r < 4; r++)
+				for (size_t c = 0; c < 4; c++)
+					matrix->m[r*4 + c] = READFIXED(*p);
+		}
+		break;
+	}
+	case ARCH_QUATERNION:
+	{
+		vector4_t *quat = PrepareUnarchiveLuaUserdata(gL, p, META_QUATERNION, sizeof(vector4_t), USERDATAINDEX);
+		if (quat)
+		{
+			quat->x = READFIXED(*p);
+			quat->y = READFIXED(*p);
+			quat->z = READFIXED(*p);
+			quat->a = READFIXED(*p);
+		}
+		break;
+	}
 	case ARCH_TEND:
 		return 1;
 	}
@@ -2158,6 +2328,7 @@ static uint8_t UnArchiveValue(uint8_t **p, int TABLESINDEX, dboolean compat)
 static void UnArchiveExtVars(uint8_t **p, void *pointer, dboolean compat)
 {
 	int TABLESINDEX;
+	int USERDATAINDEX;
 	uint16_t field_count = READUINT16(*p);
 	uint16_t i;
 	char field[1024];
@@ -2166,13 +2337,14 @@ static void UnArchiveExtVars(uint8_t **p, void *pointer, dboolean compat)
 		return;
 	I_Assert(gL != NULL);
 
-	TABLESINDEX = lua_gettop(gL);
+	TABLESINDEX = lua_gettop(gL) - 1;
+	USERDATAINDEX = lua_gettop(gL);
 	lua_createtable(gL, 0, field_count); // pointer's ext vars subtable
 
 	for (i = 0; i < field_count; i++)
 	{
 		READSTRING(*p, field);
-		UnArchiveValue(p, TABLESINDEX, compat);
+		UnArchiveValue(p, TABLESINDEX, USERDATAINDEX, compat);
 		lua_setfield(gL, -2, field);
 	}
 
@@ -2187,23 +2359,26 @@ static void UnArchiveExtVars(uint8_t **p, void *pointer, dboolean compat)
 static int NetUnArchive(lua_State *L)
 {
 	int TABLESINDEX = lua_upvalueindex(1);
-	savebuffer_t *save = lua_touserdata(L, lua_upvalueindex(2));
+	int USERDATAINDEX = lua_upvalueindex(2);
+	savebuffer_t *save = lua_touserdata(L, lua_upvalueindex(3));
 	int i, n = lua_gettop(L);
 	for (i = 1; i <= n; i++)
-		UnArchiveValue(&save->p, TABLESINDEX, false);
+		UnArchiveValue(&save->p, TABLESINDEX, USERDATAINDEX, false);
 	return n;
 }
 
 static void UnArchiveTables(uint8_t **p, dboolean compat)
 {
 	int TABLESINDEX;
+	int USERDATAINDEX;
 	uint16_t i, n;
 	uint16_t metatableid;
 
 	if (!gL)
 		return;
 
-	TABLESINDEX = lua_gettop(gL);
+	TABLESINDEX = lua_gettop(gL) - 1;
+	USERDATAINDEX = lua_gettop(gL);
 
 	n = (uint16_t)lua_objlen(gL, TABLESINDEX);
 	for (i = 1; i <= n; i++)
@@ -2211,13 +2386,13 @@ static void UnArchiveTables(uint8_t **p, dboolean compat)
 		lua_rawgeti(gL, TABLESINDEX, i);
 		while (true)
 		{
-			uint8_t e = UnArchiveValue(p, TABLESINDEX, compat); // read key
+			uint8_t e = UnArchiveValue(p, TABLESINDEX, USERDATAINDEX, compat); // read key
 			if (e == 1) // End of table
 				break;
 			else if (!compat && e == 2) // Key contains a new table
 				n++;
 
-			if (UnArchiveValue(p, TABLESINDEX, compat) == 2) // read value
+			if (UnArchiveValue(p, TABLESINDEX, USERDATAINDEX, compat) == 2) // read value
 				n++;
 
 			if (lua_isnil(gL, -2)) // if key is nil (if a function etc was accidentally saved)
@@ -2267,7 +2442,10 @@ void LUA_Sync(savebuffer_t *save, dboolean network, dboolean compat)
 	thinker_t *th;
 
 	if (gL)
+	{
 		lua_newtable(gL); // tables to be archived.
+		lua_newtable(gL); // userdata to be archived.
+	}
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
@@ -2328,7 +2506,7 @@ void LUA_Sync(savebuffer_t *save, dboolean network, dboolean compat)
 	}
 
 	if (gL)
-		lua_pop(gL, 1); // pop tables
+		lua_pop(gL, 2); // pop tables
 }
 
 static void SetBasicMetamethods(

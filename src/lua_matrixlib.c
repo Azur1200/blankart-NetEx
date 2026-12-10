@@ -98,8 +98,8 @@ static luaL_Reg matrix[] = {
 // matrixfield_ fields
 #define MATRIXFIELDS(X) \
 	X(clone) \
-	X(getvalue) \
-	X(setvalue) \
+	X(get) \
+	X(set) \
 	X(mulXYZ)
 
 enum matrixfield_e
@@ -181,8 +181,8 @@ static int matrix_get(lua_State *L)
 	switch(field)
 	{
 		case matrixfield_clone: lua_pushcfunction(L, matrix_clone); return 1;
-		case matrixfield_getvalue: lua_pushcfunction(L, matrix_getvalue); return 1;
-		case matrixfield_setvalue: lua_pushcfunction(L, matrix_setvalue); return 1;
+		case matrixfield_get: lua_pushcfunction(L, matrix_getvalue); return 1;
+		case matrixfield_set: lua_pushcfunction(L, matrix_setvalue); return 1;
 		case matrixfield_mulXYZ: lua_pushcfunction(L, matrix_mulXYZ); return 1;
 
 		default: break;
