@@ -540,6 +540,7 @@ int32_t CL_CheckFiles(void)
 	//size_t packetsize = 0;
 	size_t filestoload = 0;
 	dboolean downloadrequired = false;
+	dboolean checknotfound = false;
 
 //	if (M_CheckParm("-nofiles"))
 //		return 1;
@@ -582,19 +583,26 @@ int32_t CL_CheckFiles(void)
 
 			// For the sake of speed, only bother with a hash check
 			if (wadfiles[j]->hash != fileneeded[i].hash)
-				return 2;
+			{
+				checknotfound = true;
+				fileneeded[i].status = FS_BADHASH;
+			}
+			else if (wadfiles[j]->compatmode != fileneeded[i].compatmode)
+			{
+				checknotfound = true;
+				fileneeded[i].status = FS_NOTFOUND;
+			}
+			else
+			{
+				// It's accounted for! let's keep going.
+				CONS_Debug(DBG_NETPLAY, "'%s' accounted for\n", fileneeded[i].filename);
+				fileneeded[i].status = FS_OPEN;
+			}
 
-			// compatmode has to match too!
-			if (wadfiles[j]->compatmode != fileneeded[i].compatmode)
-				return 2;
-
-			// It's accounted for! let's keep going.
-			CONS_Debug(DBG_NETPLAY, "'%s' accounted for\n", fileneeded[i].filename);
-			fileneeded[i].status = FS_OPEN;
 			++i;
 			++j;
 		}
-		return 1;
+		return checknotfound ? 2 : 1;
 	}
 
 	// let's go hunting!!!
@@ -1967,7 +1975,7 @@ int32_t multifindfile(fileneeded_t neededfiles[], int32_t neededfilesnum, dboole
 	}
 	else if (searchresult == 0) // some files are missing or have bad hashes
 	{
-		if (mfsinfo->stage > 3) // we have nowhere left to look
+		if (mfsinfo->stage >= 3) // we have nowhere left to look
 		{
 			return 0;
 		}

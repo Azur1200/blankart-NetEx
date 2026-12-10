@@ -1915,10 +1915,13 @@ static void M_ConfirmConnect(int32_t choice)
 
 static dboolean CL_FinishedFileList(void)
 {
-	int32_t i;
+	int32_t i = 0;
 	char *downloadsize = NULL;
 	//CONS_Printf(M_GetText("Checking files...\n"));
-	i = CL_CheckFiles();
+	if (mfsinfo != NULL)
+	{
+		i = CL_CheckFiles();
+	}
 	if (i == 4) // still checking ...
 	{
 		return true;
@@ -1928,6 +1931,7 @@ static dboolean CL_FinishedFileList(void)
 		if (mfsinfo != NULL)
 		{
 			free(mfsinfo);
+			mfsinfo = NULL;
 		}
 		D_QuitNetGame();
 		CL_Reset();
@@ -1944,6 +1948,7 @@ static dboolean CL_FinishedFileList(void)
 		if (mfsinfo != NULL)
 		{
 			free(mfsinfo);
+			mfsinfo = NULL;
 		}
 		D_QuitNetGame();
 		CL_Reset();
@@ -1962,6 +1967,7 @@ static dboolean CL_FinishedFileList(void)
 		if (mfsinfo != NULL)
 		{
 			free(mfsinfo);
+			mfsinfo = NULL;
 		}
 
 		if (serverisfull)
@@ -1982,6 +1988,7 @@ static dboolean CL_FinishedFileList(void)
 		if (mfsinfo != NULL)
 		{
 			free(mfsinfo);
+			mfsinfo = NULL;
 		}
 
 		// must download something

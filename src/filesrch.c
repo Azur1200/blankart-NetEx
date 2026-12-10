@@ -412,7 +412,10 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 				// we're done early
 				if (minfo->filesfound >= numneededfiles)
 				{
-					closedir(minfo->dirhandle);
+					if (minfo->dirhandle)
+					{
+						closedir(minfo->dirhandle);
+					}
 					return 1;
 				}
 
@@ -424,7 +427,10 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 			}
 		}
 
-		closedir(minfo->dirhandle);
+		if (minfo->dirhandle)
+		{
+			closedir(minfo->dirhandle);
+		}
 	}
 
 	// if the search has multiple stages we're moving to the next one here

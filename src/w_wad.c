@@ -1114,8 +1114,8 @@ uint16_t W_InitFile(const char *filename, dboolean mainfile, dboolean startup, d
 		important = false;
 	else
 	{
-		important = W_VerifyNMUSbufferlumps(filebuffer, filesize, filename, startup);
-		if ((!startup) && (!important))
+		important = W_VerifyNMUSbufferlumps(filebuffer, filesize, filename, mainfile);
+		if ((!mainfile) && (!important))
 		{
 			G_SetGameModified(true, false);
 		}
@@ -2597,7 +2597,7 @@ static int W_VerifyWADBuffer(uint8_t *filebuf, size_t filesize, lumpchecklist_t 
 	for (i = 0; i < header->numlumps; i++)
 	{
 		// fill in lumpinfo for this wad file directory
-		lumpinfo = (filelump_t *)(filebuf + sizeof *header + (i * sizeof *lumpinfo));
+		lumpinfo = (filelump_t *)(filebuf + (header->infotableofs) + (i * sizeof *lumpinfo));
 		if (lumpinfo == NULL)
 			return true;
 			
