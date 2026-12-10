@@ -714,7 +714,32 @@ dboolean CL_LoadServerFiles(void)
 
 	for (i = 0; i < fileneedednum; i++)
 	{
-		CONS_Printf("    %s\n", fileneeded[i].filename);
+		const char *status;
+		switch (fileneeded[i].status)
+		{
+		case FS_OPEN:
+			status = "FS_OPEN";
+			break;
+		case FS_FOUND:
+			status = "FS_FOUND";
+			break;
+		case FS_BADHASH:
+			status = "FS_BADHASH";
+			break;
+		case FS_NOTFOUND:
+			status = "FS_NOTFOUND";
+			break;
+		case FS_REQUESTED:
+			status = "FS_REQUESTED";
+			break;
+		case FS_DOWNLOADING:
+			status = "FS_DOWNLOADING";
+			break;
+		default:
+			status = "unknown";
+			break;
+		}
+		CONS_Printf("    %s is %s\n", fileneeded[i].filename, status);
 		if (fileneeded[i].status == FS_OPEN)
 			continue; // Already loaded
 		else if (fileneeded[i].status == FS_FOUND)

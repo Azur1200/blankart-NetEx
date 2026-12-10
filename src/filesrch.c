@@ -270,7 +270,7 @@ static dboolean testforclose(precise_t enterprecise)
 	double deltasecs = (double)((int64_t)(finishprecise - enterprecise)) / I_GetPrecisePrecision();
 	double deltatics = deltasecs * NEWTICRATE;
 
-	return (deltatics > 4.0);
+	return (deltatics > 3.0);
 }
 
 // scans for all needed files given at the same time
@@ -315,11 +315,6 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 						dent->d_name[2]=='\0')))
 			{
 				// we don't want to scan uptree
-				if (testforclose(enterprecise))
-				{
-					minfo->iscontinuing = true;
-					return -1;
-				}
 				continue;
 			}
 
@@ -328,11 +323,6 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 
 			if (stat(filesearchpath, &fsstat) < 0) // do we want to follow symlinks? if not: change it to lstat
 			{
-				if (testforclose(enterprecise))
-				{
-					minfo->iscontinuing = true;
-					return -1;
-				}
 				continue; // was the file (re)moved? can't stat it
 			}
 
@@ -340,11 +330,6 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 			{
 				if (minfo->depthleft <= 0)
 				{
-					if (testforclose(enterprecise))
-					{
-						minfo->iscontinuing = true;
-						return -1;
-					}
 					continue; // No additional folder delving permitted...
 				}
 
@@ -365,11 +350,6 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 					// This folder is excluded
 					if (skipfolder)
 					{
-						if (testforclose(enterprecise))
-						{
-							minfo->iscontinuing = true;
-							return -1;
-						}
 						continue;
 					}
 				}
@@ -429,17 +409,17 @@ int32_t multifilesearch(fileneeded_t neededfiles[], int32_t numneededfiles, mult
 					break;
 				}
 
-				if (testforclose(enterprecise))
-				{
-					minfo->iscontinuing = true;
-					return -1;
-				}
-
 				// we're done early
 				if (minfo->filesfound >= numneededfiles)
 				{
 					closedir(minfo->dirhandle);
 					return 1;
+				}
+
+				if (testforclose(enterprecise))
+				{
+					minfo->iscontinuing = true;
+					return -1;
 				}
 			}
 		}

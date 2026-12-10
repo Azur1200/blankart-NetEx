@@ -1963,6 +1963,7 @@ static dboolean CL_FinishedFileList(void)
 		{
 			free(mfsinfo);
 		}
+
 		if (serverisfull)
 		{
 			M_StartMessage2("Full Server" ,M_GetText(
