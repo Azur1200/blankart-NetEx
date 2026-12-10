@@ -9548,7 +9548,7 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 		// CONS_Debug(DBG_PLAYER, "spritexoff: %4.3f, y: %4.3f\n", FIXED_TO_FLOAT(player->mo->spritexoffset), FIXED_TO_FLOAT(player->mo->spriteyoffset));
 	}
 
-	if (gametype == GT_FREEROAM && player->karthud[khud_idlevoicetimer] == 20*TICRATE)
+	if (player->mo && (!player->spectator) && gametype == GT_FREEROAM && player->karthud[khud_idlevoicetimer] == 20*TICRATE)
 	{
 		K_PlayIdleSound(player->mo);
 	}
