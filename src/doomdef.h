@@ -166,6 +166,7 @@ extern char logfilename[1024];
 #define MAXFOLLOWERS UINT16_MAX
 #define MAXSKINUNAVAILABLE 128
 #define MAXAVAILABILITY MAXSKINUNAVAILABLE/8
+#define MAXVEHICLES 72 // same as ROTANGLES since we use the same rendering path
 
 #define COLORRAMPSIZE 16
 #define MAXCOLORNAME 32

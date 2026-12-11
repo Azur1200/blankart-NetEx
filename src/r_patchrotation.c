@@ -309,27 +309,30 @@ patch_t *Patch_GetRotated(patch_t *patch, int32_t angle, dboolean flip)
 			ypivot = patch->topoffset;
 		}
 		
-		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip);
+		RotatedPatch_DoRotation(rotsprite, patch, angle, xpivot, ypivot, flip, NULL, PU_PATCH_ROTATED);
 	}
 
 	return rotsprite->patches[angle];
 }
 
 patch_t *Patch_GetRotatedSprite(
-	spriteframe_t *sprite,
+	spriteframe_t *sprite, rotsprite_t *overriderot,
 	size_t frame, size_t spriteangle,
 	dboolean flip, dboolean adjustfeet, dboolean offsetspivot,
-	void *info, int32_t rotationangle)
+	void *info, int32_t rotationangle, spriteframe_t *vehicle, int32_t compositeoffset, purgetag_e purge_tag)
 {
 	rotsprite_t *rotsprite;
 	spriteinfo_t *sprinfo = (spriteinfo_t *)info;
 	int32_t idx = rotationangle;
 	uint8_t type = (adjustfeet ? 1 : 0);
 
-	if (rotationangle < 1 || rotationangle >= ROTANGLES)
+	if (rotationangle < (vehicle ? 0 : 1) || rotationangle >= ROTANGLES)
 		return NULL;
 
-	rotsprite = sprite->rotated[type][spriteangle];
+	if (overriderot == NULL)
+		rotsprite = sprite->rotated[type][spriteangle];
+	else
+		rotsprite = overriderot;
 
 	if (rotsprite == NULL)
 	{
@@ -337,7 +340,7 @@ patch_t *Patch_GetRotatedSprite(
 		sprite->rotated[type][spriteangle] = rotsprite;
 	}
 
-	if (flip)
+	if (flip && (!vehicle))
 		idx += rotsprite->angles;
 
 	if (rotsprite->patches[idx] == NULL)
@@ -372,7 +375,51 @@ patch_t *Patch_GetRotatedSprite(
 			ypivot = patch->height / 2;
 		}
 
-		RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip);
+		if (vehicle)
+		{
+			if (sprite->hasdepthmask & 1<<spriteangle && vehicle->hasdepthmask & 1<<spriteangle)
+			{
+				layerstuff_t depth = {};
+				depth.depth = W_CachePatchNum(sprite->lumppat[spriteangle] + 1, PU_SPRITE);
+				depth.vehicle = W_CachePatchNum(vehicle->lumppat[spriteangle], PU_SPRITE);
+				depth.vehicledepth = W_CachePatchNum(vehicle->lumppat[spriteangle] + 1, PU_SPRITE);
+				depth.flipvehicle = (vehicle->flip & 1<<spriteangle);
+				depth.compositeoffset = compositeoffset;
+				switch (sprinfo->vibrate)
+				{
+				case 1: // still
+					depth.vibrate = frame & 1 ? 1 : 0;
+					break;
+				case 2: // kart slow
+					depth.vibrate = frame & 1 ? 2 : 0;
+					break;
+				case 3: // kart drift L
+					depth.vibrate = frame & 1 ? 3 : 0;
+					break;
+				case 4: // kart drift R
+					depth.vibrate = frame & 1 ? 4 : 0;
+					break;
+				case 5: // RR slow
+					depth.vibrate = frame & 1 ? 5 : 0;
+					break;
+				case 6: // RR drift L
+					depth.vibrate = frame & 1 ? (frame & 2 ? 6 : 7) : 0;
+					break;
+				case 7: // RR drift R
+					depth.vibrate = frame & 1 ? (frame & 2 ? 7 : 6) : 0;
+					break;
+				}
+				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, &depth, purge_tag);
+			}
+			else
+			{
+				RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL, purge_tag);
+			}
+		}
+		else
+		{
+			RotatedPatch_DoRotation(rotsprite, patch, rotationangle, xpivot, ypivot, flip, NULL, purge_tag);
+		}
 
 		//BP: we cannot use special tric in hardware mode because feet in ground caused by z-buffer
 		if (adjustfeet)
@@ -392,7 +439,7 @@ void Patch_Rotate(patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot,
 {
 	if (patch->rotated == NULL)
 		patch->rotated = RotatedPatch_Create(ROTANGLES);
-	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip);
+	RotatedPatch_DoRotation(patch->rotated, patch, angle, xpivot, ypivot, flip, NULL, PU_PATCH_ROTATED);
 }
 
 rotsprite_t *RotatedPatch_Create(int32_t numangles)
@@ -401,6 +448,29 @@ rotsprite_t *RotatedPatch_Create(int32_t numangles)
 	rotsprite->angles = numangles;
 	rotsprite->patches = Z_Calloc(rotsprite->angles * 2 * sizeof(void *), PU_STATIC, NULL);
 	return rotsprite;
+}
+
+void RotatedPatch_Free(rotsprite_t *rotsprite)
+{
+	if (rotsprite == NULL)
+	{
+		// This doesn't even exist!
+		return;
+	}
+
+	if (rotsprite->patches != NULL)
+	{
+		int32_t i = 0;
+		for (i = 0; i < (rotsprite->angles * 2); i++)
+		{
+			if (rotsprite->patches[i])
+				Patch_Free((patch_t *)(rotsprite->patches[i]));
+		}
+		Z_Free(rotsprite->patches);
+		rotsprite->patches = NULL;
+	}
+
+	Z_Free(rotsprite);
 }
 
 static void RotatedPatch_CalculateDimensions(
@@ -425,6 +495,9 @@ static void RotatedPatch_CalculateDimensions(
 	*newheight = max(height, max(h1, h2));
 }
 
+// Debug: draws a blue bounding box around rotated/composited sprites
+// #define DRAWROTSPRITEBOUNDINGBOX
+
 static void RotatedPatch_AllocImgBuf(uint16_t **buf, size_t size, size_t *capacity)
 {
 	if (!*buf)
@@ -447,7 +520,7 @@ static void RotatedPatch_AllocImgBuf(uint16_t **buf, size_t size, size_t *capaci
 	//CONS_Printf("RotatedPatch_AllocBuf: Allocated %.2f KB\n", *capacity / 1024.0);
 }
 
-void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip)
+void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t angle, int32_t xpivot, int32_t ypivot, dboolean flip, layerstuff_t *layers, purgetag_e purge_tag)
 {
 	patch_t *rotated;
 	static uint16_t *rawdst = NULL, *rawconv = NULL;
@@ -455,6 +528,7 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	size_t size;
 	static size_t dst_capacity = (1024 * 1024), conv_capacity = (1024 * 1024); // 1 MB should be enough for most cases
 	pictureflags_t bflip = (flip) ? PICFLAGS_XFLIP : 0;
+	pictureflags_t layerflip = ((layers != NULL) && layers->flipvehicle) ? PICFLAGS_XFLIP : 0;
 
 	int32_t width = patch->width;
 	int32_t height = patch->height;
@@ -470,12 +544,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	int32_t dx, dy;
 	int32_t ox, oy;
 	int32_t minx, miny, maxx, maxy;
+	int32_t layerofsx = 0, layerofsy = 0;
 
 	// Don't cache angle = 0
-	if (angle < 1 || angle >= ROTANGLES)
+	if (angle < ((layers != NULL) ? 0 : 1) || angle >= ROTANGLES)
 		return;
 
-	if (flip)
+	if (flip && ((layers == NULL)))
 	{
 		idx += rotsprite->angles;
 		xpivot = width - xpivot;
@@ -485,16 +560,82 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	if (rotsprite->patches[idx])
 		return;
 
-	// Find the dimensions of the rotated patch.
-	RotatedPatch_CalculateDimensions(width, height, ca, sa, &newwidth, &newheight);
-
-	xcenter = (xpivot * FRACUNIT);
-	ycenter = (ypivot * FRACUNIT);
-
-	if (xpivot != width / 2 || ypivot != height / 2)
+	if (layers != NULL)
 	{
-		newwidth *= 2;
-		newheight *= 2;
+		if (patch->leftoffset != layers->depth->leftoffset || patch->topoffset != layers->depth->topoffset)
+			I_Error("Skin patch offsets do not match depth mask offsets!");
+		if (layers->vehicle->leftoffset != layers->vehicledepth->leftoffset || layers->vehicle->topoffset != layers->vehicledepth->topoffset)
+			I_Error("Vehicle patch offsets do not match depth mask offsets!");
+
+		// All vehicle rotations should be handled through affines; you are doing something
+		// VERY WRONG if they aren't.
+		// The "rotation angle" is reinterpreted to be used for strictly vehicle types!
+		ca = FRACUNIT;
+		sa = 0;
+
+		width = max(width, layers->vehicle->width);
+		height = max(height, layers->vehicle->height) + abs(layers->compositeoffset);
+
+		switch (layers->vibrate)
+		{
+			case 1:
+			case 2:
+				ypivot -= 1;
+				height += 1;
+				break;
+			case 3:
+				xpivot += 2;
+				width += 2;
+				break;
+			case 4:
+				xpivot -= 2;
+				width += 2;
+				break;
+			case 5:
+				ypivot -= 3;
+				height += 3;
+				break;
+			case 6:
+				xpivot += 6;
+				width += 6;
+				break;
+			case 7:
+				xpivot -= 6;
+				width += 6;
+				break;
+			default:
+				break;
+		}
+
+		// correct the vehicle's patch offsets
+		layerofsy += layers->vehicle->topoffset - patch->topoffset;
+		if (layerflip)
+		{
+			layerofsx = (layers->vehicle->width - layers->vehicle->leftoffset) - (patch->width - patch->leftoffset);
+		}
+		else
+		{
+			layerofsx = layers->vehicle->leftoffset - patch->leftoffset;
+		}
+		width += abs(layerofsx)*2;
+		xpivot -= layerofsx;
+
+		newwidth = width;
+		newheight = height;
+		xcenter = (xpivot * FRACUNIT);
+		ycenter = (ypivot * FRACUNIT) - (layers->compositeoffset * FRACUNIT) - ((ypivot - height/2)*FRACUNIT);
+	}
+	else
+	{
+		// Find the dimensions of the rotated patch.
+		RotatedPatch_CalculateDimensions(width, height, ca, sa, &newwidth, &newheight);
+		xcenter = (xpivot * FRACUNIT);
+		ycenter = (ypivot * FRACUNIT);
+		if (xpivot != width / 2 || ypivot != height / 2)
+		{
+			newwidth *= 2;
+			newheight *= 2;
+		}
 	}
 
 	minx = newwidth;
@@ -516,29 +657,104 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	{
 		for (dx = 0; dx < newwidth; dx++)
 		{
-			x = (dx - (newwidth / 2)) * FRACUNIT;
-			y = (dy - (newheight / 2)) * FRACUNIT;
-			sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
-			sy = -FixedMul(x, sa) + FixedMul(y, ca) + ycenter;
-
-			sx >>= FRACBITS;
-			sy >>= FRACBITS;
-
-			if (sx >= 0 && sy >= 0 && sx < width && sy < height)
+#ifdef DRAWROTSPRITEBOUNDINGBOX
+			if (dx == 0 || dx == newwidth-1 || dy == 0 || dy == newheight-1)
 			{
-				void *input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy, bflip);
-				if (input != NULL)
+				rawdst[(dy * newwidth) + dx] = 0xFF00 | 99;
+				continue;
+			}
+#endif
+
+			// i don't even care anymore, please just let me not dupe all these sprite frames in the PK3
+			if (layers != NULL) 
+			{
+				sx = ((dx - (newwidth / 2)) * FRACUNIT) + xcenter;
+				sy = ((dy - (newheight / 2)) * FRACUNIT) + ycenter;
+
+				sx >>= FRACBITS;
+				sy >>= FRACBITS;
+
+				switch (layers->vibrate)
 				{
-					rawdst[(dy * newwidth) + dx] = (0xFF00 | (*(uint8_t *)input));
-					if (dx < minx)
-						minx = dx;
-					if (dy < miny)
-						miny = dy;
-					if (dx > maxx)
-						maxx = dx;
-					if (dy > maxy)
-						maxy = dy;
+				case 1:
+					if ((sx & 1) == (sy & 1) && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy+1 + layers->compositeoffset, bflip) != NULL
+											|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy+1 + layerofsy, layerflip) != NULL))
+						sy += 1;
+					break;
+				case 2:
+					sy += 1;
+					break;
+				case 3:
+					sx -= 2;
+					break;
+				case 4:
+					sx += 2;
+					break;
+				case 5:
+					if ((sx & 1) == (sy & 1))
+						sy += 3;
+					break;
+				case 6:
+					sx -= 6;
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx+6, sy + layers->compositeoffset, bflip) != NULL
+								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx+6 + layerofsx, sy + layerofsy, layerflip) != NULL))
+						sx += 3;
+					break;
+				case 7:
+					sx += 6;
+					if (sy & 1 && (Picture_GetPatchPixel(patch, PICFMT_PATCH, sx-6, sy + layers->compositeoffset, bflip) != NULL
+								|| Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx-6 + layerofsx, sy + layerofsy, layerflip) != NULL))
+						sx -= 3;
+					break;
 				}
+			}
+			else
+			{
+				x = (dx - (newwidth / 2)) * FRACUNIT;
+				y = (dy - (newheight / 2)) * FRACUNIT;
+				sx = FixedMul(x, ca) + FixedMul(y, sa) + xcenter;
+				sy = -FixedMul(x, sa) + FixedMul(y, ca) + ycenter;
+
+				sx >>= FRACBITS;
+				sy >>= FRACBITS;
+			}
+
+			if ((layers != NULL) || (sx >= 0 && sy >= 0 && sx < width && sy < height))
+			{
+				uint8_t *input;
+				if (layers != NULL)
+				{
+					input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy + layers->compositeoffset, bflip);
+					uint8_t *inputd = Picture_GetPatchPixel(layers->depth, PICFMT_PATCH, sx, sy + layers->compositeoffset, bflip);
+					uint8_t *inputv = Picture_GetPatchPixel(layers->vehicle, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
+					uint8_t *inputvd = Picture_GetPatchPixel(layers->vehicledepth, PICFMT_PATCH, sx + layerofsx, sy + layerofsy, layerflip);
+
+					if (input != NULL && inputv != NULL && inputd != NULL && inputvd != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | (*inputd >= *inputvd ? *input : *inputv);
+					else if (input != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *input;
+					else if (inputv != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *inputv;
+					else
+						continue;
+				}
+				else
+				{
+					input = Picture_GetPatchPixel(patch, PICFMT_PATCH, sx, sy, bflip);
+					if (input != NULL)
+						rawdst[(dy * newwidth) + dx] = 0xFF00 | *input;
+					else
+						continue;
+				}
+
+				if (dx < minx)
+					minx = dx;
+				if (dy < miny)
+					miny = dy;
+				if (dx > maxx)
+					maxx = dx;
+				if (dy > maxy)
+					maxy = dy;
 			}
 		}
 	}
@@ -584,8 +800,13 @@ void RotatedPatch_DoRotation(rotsprite_t *rotsprite, patch_t *patch, int32_t ang
 	// make patch
 	rotated = (patch_t *)Picture_Convert(PICFMT_FLAT16, rawout, PICFMT_PATCH, 0, NULL, width, height, 0, 0, 0);
 
-	Z_ChangeTag(rotated, PU_PATCH_ROTATED);
+	Z_ChangeTag(rotated, purge_tag);
 	Z_SetUser(rotated, (void **)(&rotsprite->patches[idx]));
+
+	if (layers != NULL)
+	{
+		oy += layers->compositeoffset + (ypivot - height/2);
+	}
 
 	rotated->leftoffset = ox;
 	rotated->topoffset = oy;

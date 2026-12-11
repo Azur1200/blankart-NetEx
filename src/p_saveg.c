@@ -491,6 +491,7 @@ static inline void P_ArchivePlayer(savebuffer_t *save)
 {
 	const player_t *player = &players[consoleplayer];
 	int16_t skininfo = player->skin;
+	int16_t vehicleinfo = player->vehicle;
 	int8_t pllives = player->lives;
 	if (pllives < startinglivesbalance[numgameovers]) // Bump up to 3 lives if the player
 		pllives = startinglivesbalance[numgameovers]; // has less than that.
@@ -499,16 +500,18 @@ static inline void P_ArchivePlayer(savebuffer_t *save)
 	WRITEUINT8(save->p, numgameovers);
 	WRITEINT8(save->p, pllives);
 	WRITEUINT32(save->p, player->score);
+	WRITEUINT16(save->p, vehicleinfo);
 }
 
 static inline void P_UnArchivePlayer(savebuffer_t *save)
 {
 	int16_t skininfo = READUINT16(save->p);
 	savedata.skin = skininfo;
-
+	
 	savedata.numgameovers = READUINT8(save->p);
 	savedata.lives = READINT8(save->p);
 	savedata.score = READUINT32(save->p);
+	savedata.vehicle = READUINT16(save->p);
 }
 
 static void P_NetSyncPlayers(savebuffer_t *save)
@@ -567,6 +570,7 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 		SYNC(players[i].skincolor);
 		SYNC(players[i].skin);
 		SYNC(players[i].voice_id);
+		SYNC(players[i].vehicle);
 
 		for (j = 0; j < MAXAVAILABILITY; j++)
 		{
@@ -2088,6 +2092,8 @@ enum mobj_diff_t
 	MD3_EXTVAL3,
 	MD3_LIFETIME,
 	MD3_VOICE,
+	MD3_VEHICLE,
+
 	MD3_BUBBLEPLOW,
 
 	MD__MAX
@@ -2185,7 +2191,7 @@ static void DiffMobj(const mobj_t *mobj, uint32_t diff[])
 	DIFF((statenum_t)(mobj->state-states) != mobj->info->spawnstate, MD_STATE);
 	DIFF(mobj->tics != mobj->state->tics, MD_TICS);
 	DIFF(mobj->sprite != mobj->state->sprite, MD_SPRITE);
-	DIFF(mobj->sprite == SPR_PLAY && mobj->sprite2 != (mobj->state->frame&FF_FRAMEMASK), MD_SPRITE);
+	DIFF((mobj->sprite == SPR_PLAY || mobj->sprite == SPR_VCHL) && mobj->sprite2 != (mobj->state->frame&FF_FRAMEMASK), MD_SPRITE);
 	DIFF(mobj->frame != mobj->state->frame, MD_FRAME);
 	DIFF(mobj->anim_duration != (uint16_t)mobj->state->var2, MD_FRAME);
 	DIFF(mobj->eflags, MD_EFLAGS);
@@ -2252,6 +2258,7 @@ static void DiffMobj(const mobj_t *mobj, uint32_t diff[])
 	DIFF(mobj->mobjlifetime, MD3_LIFETIME);
 
 	DIFF(mobj->voice, MD3_VOICE);
+	DIFF(mobj->vehicle, MD3_VEHICLE);
 
 	DIFF(mobj->bubbleplow, MD3_BUBBLEPLOW);
 	DIFF(mobj->bubbleplowforget, MD3_BUBBLEPLOW);
@@ -2421,7 +2428,7 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 	SYNCDEF(MD_STATE, mobj->state, &states[mobj->info->spawnstate]);
 	SYNCDEF(MD_TICS, mobj->tics, mobj->state->tics);
 	SYNCDEF(MD_SPRITE, mobj->sprite, mobj->state->sprite);
-	if (mobj->sprite == SPR_PLAY)
+	if (mobj->sprite == SPR_PLAY || mobj->sprite == SPR_VCHL)
 		SYNCDEF(MD_SPRITE, mobj->sprite2, mobj->state->frame & FF_FRAMEMASK);
 	SYNCDEF(MD_FRAME, mobj->frame, mobj->state->frame);
 	SYNCDEF(MD_FRAME, mobj->anim_duration, (uint16_t)mobj->state->var2);
@@ -2615,6 +2622,25 @@ static thinker_t *SyncMobjThinker(savebuffer_t *save, actionf_p1 thinker, thinke
 				savedvoice = 0;
 
 			mobj->voice = &((skin_t *)(mobj->skin))->voices[savedvoice];
+		}
+	}
+
+	if (GETB(MD3_VEHICLE))
+	{
+		if (save->write)
+		{
+			if (mobj->vehicle != NULL)
+			{
+				WRITEUINT16(save->p, mobj->vehicle->vehiclenum);
+			}
+			else
+			{
+				WRITEUINT16(save->p, 0);
+			}
+		}
+		else
+		{
+			R_ApplyVehicle(mobj, &vehicles[READUINT16(save->p)]);
 		}
 	}
 
@@ -5118,7 +5144,7 @@ dboolean P_LoadGame(savebuffer_t *save, mapnum_t mapoverride)
 		return false;
 
 	// Only do this after confirming savegame is ok
-	G_DeferedInitNew(false, gamemap, savedata.skin, 0, true);
+	G_DeferedInitNew(false, gamemap, savedata.skin, savedata.vehicle, 0, true);
 	COM_BufAddText("dummyconsvar 1\n"); // G_DeferedInitNew doesn't do this
 
 	return true;

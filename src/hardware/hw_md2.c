@@ -77,31 +77,88 @@
 md2_t md2_models[NUMSPRITES];
 md2_t md2_playermodels[MAXSKINS];
 
-
-/*
- * free model
- */
-#if 0
-static void md2_freeModel (model_t *model)
+static dboolean dumpfile(const char *filename, unsigned char **buffer, size_t *bufsize)
 {
-	UnloadModel(model);
+	FILE *f = fopen(filename, "rb");
+	if (f == NULL)
+		return CONS_Printf("Failed to read %s\n", filename), false;
+
+	// find length of file
+	fseek(f, 0, SEEK_END);
+	long filesize = ftell(f);
+	fseek(f, 0, SEEK_SET);
+
+	if (filesize == -1)
+		return CONS_Printf("Failed to read %s\n", filename), false;
+	*bufsize = (size_t)filesize;
+
+	// read in file
+	*buffer = malloc(*bufsize);
+	if (fread(*buffer, 1, *bufsize, f) != *bufsize)
+		return CONS_Printf("Failed to read %s\n", filename), false;
+
+	fclose(f);
+	return true;
 }
-#endif
 
 //
 // load model
 //
 // Hurdler: the current path is the Legacy.exe path
-static model_t *md2_readModel(const char *filename, modeltype_t modeltype)
+static model_t *md2_readModel(md2_t *md2)
 {
-	//Filename checking fixed ~Monster Iestyn and Golden
-	if (FIL_FileExists(va("%s"PATHSEP"%s", srb2home, filename)))
-		return LoadModel(va("%s"PATHSEP"%s", srb2home, filename), PU_STATIC, modeltype);
+	dboolean ismd3 = false;
+	dboolean floatconv = false;
+	CLEANUP(pfree) unsigned char *buffer = NULL;
+	size_t bufsize;
 
-	if (FIL_FileExists(va("%s"PATHSEP"%s", srb2path, filename)))
-		return LoadModel(va("%s"PATHSEP"%s", srb2path, filename), PU_STATIC, modeltype);
+	if (md2->lumpnum != LUMPERROR)
+	{
+		// yay, load it from a lump! :D
+		bufsize = W_LumpLength(md2->lumpnum);
+		buffer = malloc(bufsize);
+		memcpy(buffer, W_CacheLumpNum(md2->lumpnum, PU_CACHE), bufsize);
+		// FIXME: autodetect file format
+		ismd3 = true;
+	}
+	else
+	{
+		// What type of file?
+		CLEANUP(pfree) const char *filename = NULL;
 
-	return NULL;
+		if (FIL_FileExists(va("%s"PATHSEP"models"PATHSEP"%s", srb2home, md2->filename)))
+			filename = strdup(va("%s"PATHSEP"models"PATHSEP"%s", srb2home, md2->filename));
+		if (FIL_FileExists(va("%s"PATHSEP"models"PATHSEP"%s", srb2path, md2->filename)))
+			filename = strdup(va("%s"PATHSEP"models"PATHSEP"%s", srb2path, md2->filename));
+		if (filename == NULL)
+			return NULL;
+
+		const char *extension = filename + strlen(filename);
+		while (--extension > filename && *extension != '.')
+			;
+
+		if (*extension != '.')
+		{
+			CONS_Printf("Model %s is lacking a file extension, unable to determine type!\n", filename);
+			return NULL;
+		}
+
+		if (fastcmp(extension, ".md3"))
+			ismd3 = true, floatconv = false;
+		else if (fastcmp(extension, ".md3s")) // MD3 that will be converted in memory to use full floats
+			ismd3 = true, floatconv = true;
+		else if (fastcmp(extension, ".md2"))
+			ismd3 = false, floatconv = false;
+		else if (fastcmp(extension, ".md2s"))
+			ismd3 = false, floatconv = true;
+		else
+			return CONS_Printf("Unknown model format: %s\n", extension), NULL;
+
+		if (!dumpfile(filename, &buffer, &bufsize))
+			return NULL;
+	}
+
+	return LoadModel(buffer, bufsize, ismd3, floatconv, PU_STATIC, md2->modeltype);
 }
 
 static inline void md2_printModelInfo (model_t *model)
@@ -150,7 +207,24 @@ static void PNG_warn(png_structp PNG, png_const_charp pngtext)
 	CONS_Debug(DBG_RENDER, "libpng warning at %p: %s", (void*)PNG, pngtext);
 }
 
-static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_t *grpatch)
+// TODO: dedup this shit (r_picformats.c)
+typedef struct
+{
+	const uint8_t *buffer;
+	uint32_t size;
+	uint32_t position;
+} png_io_t;
+
+static void PNG_IOReader(png_structp png_ptr, png_bytep data, png_size_t length)
+{
+	png_io_t *f = png_get_io_ptr(png_ptr);
+	if (length > (f->size - f->position))
+		png_error(png_ptr, "PNG_IOReader: buffer overrun");
+	memcpy(data, f->buffer + f->position, length);
+	f->position += length;
+}
+
+static GLTextureFormat_t PNG_Load(unsigned char *buffer, size_t bufsize, int *w, int *h, GLPatch_t *grpatch)
 {
 	png_structp png_ptr;
 	png_infop png_info_ptr;
@@ -161,28 +235,13 @@ static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_
 	jmp_buf jmpbuf;
 #endif
 #endif
-	volatile png_FILE_p png_FILE;
-	//Filename checking fixed ~Monster Iestyn and Golden
-	char *pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2home, filename);
-
-	FIL_ForceExtension(pngfilename, ".png");
-	png_FILE = fopen(pngfilename, "rb");
-	if (!png_FILE)
-	{
-		pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2path, filename);
-		FIL_ForceExtension(pngfilename, ".png");
-		png_FILE = fopen(pngfilename, "rb");
-		//CONS_Debug(DBG_RENDER, "M_SavePNG: Error on opening %s for loading\n", filename);
-		if (!png_FILE)
-			return 0;
-	}
+	png_io_t png_io;
 
 	png_ptr = png_create_read_struct(PNG_LIBPNG_VER_STRING, NULL,
 		PNG_error, PNG_warn);
 	if (!png_ptr)
 	{
 		CONS_Debug(DBG_RENDER, "PNG_Load: Error on initialize libpng\n");
-		fclose(png_FILE);
 		return 0;
 	}
 
@@ -191,7 +250,6 @@ static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_
 	{
 		CONS_Debug(DBG_RENDER, "PNG_Load: Error on allocate for libpng\n");
 		png_destroy_read_struct(&png_ptr, NULL, NULL);
-		fclose(png_FILE);
 		return 0;
 	}
 
@@ -203,7 +261,6 @@ static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_
 	{
 		//CONS_Debug(DBG_RENDER, "libpng load error on %s\n", filename);
 		png_destroy_read_struct(&png_ptr, &png_info_ptr, NULL);
-		fclose(png_FILE);
 		Z_Free(grpatch->mipmap->data);
 		return 0;
 	}
@@ -211,7 +268,10 @@ static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_
 	png_memcpy(png_jmpbuf(png_ptr), jmpbuf, sizeof jmp_buf);
 #endif
 
-	png_init_io(png_ptr, png_FILE);
+	png_io.buffer = buffer;
+	png_io.size = bufsize;
+	png_io.position = 0;
+	png_set_read_fn(png_ptr, &png_io, PNG_IOReader);
 
 #ifdef PNG_SET_USER_LIMITS_SUPPORTED
 	png_set_user_limits(png_ptr, 2048, 2048);
@@ -255,7 +315,6 @@ static GLTextureFormat_t PNG_Load(const char *filename, int *w, int *h, GLPatch_
 
 	png_destroy_read_struct(&png_ptr, &png_info_ptr, NULL);
 
-	fclose(png_FILE);
 	*w = (int)width;
 	*h = (int)height;
 	return GL_TEXFMT_RGBA;
@@ -284,7 +343,7 @@ typedef struct
 	uint8_t filler[54];
 } PcxHeader;
 
-static GLTextureFormat_t PCX_Load(const char *filename, int *w, int *h,
+static GLTextureFormat_t PCX_Load(unsigned char *buffer, size_t bufsize, int *w, int *h,
 	GLPatch_t *grpatch)
 {
 	PcxHeader header;
@@ -294,55 +353,34 @@ static GLTextureFormat_t PCX_Load(const char *filename, int *w, int *h,
 	RGBA_t *image;
 	size_t pw, ph, size, ptr = 0;
 	int32_t ch, rep;
-	FILE *file;
-	//Filename checking fixed ~Monster Iestyn and Golden
-	char *pcxfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2home, filename);
 
-	FIL_ForceExtension(pcxfilename, ".pcx");
-	file = fopen(pcxfilename, "rb");
-	if (!file)
-	{
-		pcxfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2path, filename);
-		FIL_ForceExtension(pcxfilename, ".pcx");
-		file = fopen(pcxfilename, "rb");
-		if (!file)
-			return 0;
-	}
-
-	if (fread(&header, sizeof (PcxHeader), 1, file) != 1)
-	{
-		fclose(file);
+	if (bufsize < sizeof(PcxHeader))
 		return 0;
-	}
+	memcpy(&header, buffer, sizeof(PcxHeader));
 
 	if (header.bitsPerPixel != 8)
-	{
-		fclose(file);
 		return 0;
-	}
 
-	fseek(file, -PALSIZE, SEEK_END);
+	if (bufsize < sizeof(palette))
+		return 0;
+	unsigned char *paldata = buffer + bufsize - sizeof(palette);
 
 	pw = *w = header.xmax - header.xmin + 1;
 	ph = *h = header.ymax - header.ymin + 1;
 	image = Z_Malloc(pw*ph*4, PU_HWRMODELTEXTURE, &grpatch->mipmap->data);
 
-	if (fread(palette, sizeof (uint8_t), PALSIZE, file) != PALSIZE)
-	{
-		Z_Free(image);
-		fclose(file);
-		return 0;
-	}
-	fseek(file, sizeof (PcxHeader), SEEK_SET);
+	memcpy(&palette, paldata, sizeof(palette));
+	unsigned char *bufend = buffer + bufsize; // at least TRY to prevent trivial buffer overflows...
+	buffer += sizeof(PcxHeader);
 
 	size = pw * ph;
-	while (ptr < size)
+	while (ptr < size && buffer < bufend)
 	{
-		ch = fgetc(file);  //Hurdler: beurk
+		ch = *buffer++;  //Hurdler: beurk
 		if (ch >= 192)
 		{
 			rep = ch - 192;
-			ch = fgetc(file);
+			ch = *buffer++;
 		}
 		else
 		{
@@ -358,28 +396,34 @@ static GLTextureFormat_t PCX_Load(const char *filename, int *w, int *h,
 			ptr++;
 		}
 	}
-	fclose(file);
 	return GL_TEXFMT_RGBA;
 }
 
 // -----------------+
 // md2_loadTexture  : Download a pcx or png texture for models
 // -----------------+
-static void md2_loadTexture(md2_t *model)
+static dboolean md2_loadTexture(md2_t *model, dboolean blend)
 {
 	patch_t *patch;
 	GLPatch_t *grPatch = NULL;
-	const char *filename = model->filename;
+	CLEANUP(pfree) unsigned char *buffer = NULL;
+	size_t bufsize;
 
-	if (model->grpatch)
+	patch = blend ? model->blendgrpatch : model->grpatch;
+	if (patch != NULL)
 	{
-		patch = model->grpatch;
 		grPatch = (GLPatch_t *)(patch->hardware);
 		if (grPatch)
 			Z_Free(grPatch->mipmap->data);
 	}
 	else
-		model->grpatch = patch = Patch_Create(NULL, 0, NULL);
+	{
+		patch = Patch_Create(NULL, 0, NULL);
+		if (blend)
+			model->blendgrpatch = patch;
+		else
+			model->grpatch = patch;
+	}
 
 	if (!patch->hardware)
 		Patch_AllocateHardwarePatch(patch);
@@ -387,20 +431,56 @@ static void md2_loadTexture(md2_t *model)
 	if (grPatch == NULL)
 		grPatch = (GLPatch_t *)(patch->hardware);
 
+	lumpnum_t lumpnum = blend ? model->blendlumpnum : model->texlumpnum;
+	if (lumpnum != LUMPERROR)
+	{
+		bufsize = W_LumpLength(lumpnum);
+		buffer = malloc(bufsize);
+		memcpy(buffer, W_CacheLumpNum(lumpnum, PU_CACHE), bufsize);
+	}
+	else
+	{
+		const char *filename = model->filename;
+		const char *dotpng = blend ? "_blend.png" : ".png";
+		const char *dottga = blend ? "_blend.tga" : ".tga";
+
+		//Filename checking fixed ~Monster Iestyn and Golden
+		// Filename checking fucked ~G
+		char *pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2home, filename);
+		FIL_ForceExtension(pngfilename, dotpng);
+		if (!FIL_FileExists(pngfilename))
+		{
+			pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2path, filename);
+			FIL_ForceExtension(pngfilename, dotpng);
+			if (!FIL_FileExists(pngfilename))
+			{
+				pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2home, filename);
+				FIL_ForceExtension(pngfilename, dottga);
+				if (!FIL_FileExists(pngfilename))
+				{
+					pngfilename = va("%s"PATHSEP"models"PATHSEP"%s", srb2path, filename);
+					FIL_ForceExtension(pngfilename, dottga);
+					if (!FIL_FileExists(pngfilename))
+						return false;
+				}
+			}
+		}
+
+		if (!dumpfile(pngfilename, &buffer, &bufsize))
+			return false;
+	}
+
 	if (!grPatch->mipmap->downloaded && !grPatch->mipmap->data)
 	{
 		int w = 0, h = 0;
 
 #ifdef HAVE_PNG
-		grPatch->mipmap->format = PNG_Load(filename, &w, &h, grPatch);
+		grPatch->mipmap->format = PNG_Load(buffer, bufsize, &w, &h, grPatch);
 		if (grPatch->mipmap->format == 0)
 #endif
-		grPatch->mipmap->format = PCX_Load(filename, &w, &h, grPatch);
+		grPatch->mipmap->format = PCX_Load(buffer, bufsize, &w, &h, grPatch);
 		if (grPatch->mipmap->format == 0)
-		{
-			model->notexturefile = true; // mark it so its not searched for again repeatedly
-			return;
-		}
+			return false;
 
 		grPatch->mipmap->downloaded = 0;
 		grPatch->mipmap->flags = 0;
@@ -411,7 +491,7 @@ static void md2_loadTexture(md2_t *model)
 		grPatch->mipmap->height = (uint16_t)h;
 
 		// for palette rendering, color cube is applied in post-processing instead of here
-		if (!HWR_ShouldUsePaletteRendering())
+		if (!blend && !HWR_ShouldUsePaletteRendering())
 		{
 			uint32_t size;
 			RGBA_t *image;
@@ -427,63 +507,7 @@ static void md2_loadTexture(md2_t *model)
 	}
 
 	GL_SetTexture(grPatch->mipmap);
-}
-
-// -----------------+
-// md2_loadBlendTexture  : Download a pcx or png texture for blending MD2 models
-// -----------------+
-static void md2_loadBlendTexture(md2_t *model)
-{
-	patch_t *patch;
-	GLPatch_t *grPatch = NULL;
-	char *filename = Z_Malloc(strlen(model->filename)+7, PU_STATIC, NULL);
-
-	strcpy(filename, model->filename);
-	FIL_ForceExtension(filename, "_blend.png");
-
-	if (model->blendgrpatch)
-	{
-		patch = model->blendgrpatch;
-		grPatch = (GLPatch_t *)(patch->hardware);
-		if (grPatch)
-			Z_Free(grPatch->mipmap->data);
-	}
-	else
-		model->blendgrpatch = patch = Patch_Create(NULL, 0, NULL);
-
-	if (!patch->hardware)
-		Patch_AllocateHardwarePatch(patch);
-
-	if (grPatch == NULL)
-		grPatch = (GLPatch_t *)(patch->hardware);
-
-	if (!grPatch->mipmap->downloaded && !grPatch->mipmap->data)
-	{
-		int w = 0, h = 0;
-#ifdef HAVE_PNG
-		grPatch->mipmap->format = PNG_Load(filename, &w, &h, grPatch);
-		if (grPatch->mipmap->format == 0)
-#endif
-		grPatch->mipmap->format = PCX_Load(filename, &w, &h, grPatch);
-		if (grPatch->mipmap->format == 0)
-		{
-			model->noblendfile = true; // mark it so its not searched for again repeatedly
-			Z_Free(filename);
-			return;
-		}
-
-		grPatch->mipmap->downloaded = 0;
-		grPatch->mipmap->flags = 0;
-
-		patch->width = (int16_t)w;
-		patch->height = (int16_t)h;
-		grPatch->mipmap->width = (uint16_t)w;
-		grPatch->mipmap->height = (uint16_t)h;
-	}
-
-	GL_SetTexture(grPatch->mipmap); // We do need to do this so that it can be cleared and knows to recreate it when necessary
-
-	Z_Free(filename);
+	return true;
 }
 
 // Don't spam the console, or the OS with fopen requests!
@@ -494,6 +518,25 @@ typedef enum
 	MD2M_MODELS = 0,
 	MD2M_BLANMODELS = 1,
 } md2modefile_e;
+
+static void HWR_InitMd2(md2_t *md2)
+{
+	md2->scale = -1.0f;
+	md2->model = NULL;
+	md2->grpatch = NULL;
+	md2->notexturefile = false;
+	md2->noblendfile = false;
+	md2->skin = -1;
+	md2->notfound = true;
+	md2->error = false;
+	md2->modeltype = MODELTYPE_SPRITE;
+	if (md2->lumpnum == 0) // order of operations... this runs after skin loading
+		md2->lumpnum = LUMPERROR;
+	if (md2->texlumpnum == 0)
+		md2->texlumpnum = LUMPERROR;
+	if (md2->blendlumpnum == 0)
+		md2->blendlumpnum = LUMPERROR;
+}
 
 void HWR_InitModels(void)
 {
@@ -512,27 +555,9 @@ void HWR_InitModels(void)
 
 	CONS_Printf("HWR_InitModels()...\n");
 	for (s = 0; s < MAXSKINS; s++)
-	{
-		md2_playermodels[s].scale = -1.0f;
-		md2_playermodels[s].model = NULL;
-		md2_playermodels[s].grpatch = NULL;
-		md2_playermodels[s].notexturefile = false;
-		md2_playermodels[s].noblendfile = false;
-		md2_playermodels[s].skin = -1;
-		md2_playermodels[s].notfound = true;
-		md2_playermodels[s].error = false;
-	}
+		HWR_InitMd2(&md2_playermodels[s]);
 	for (i = 0; i < NUMSPRITES; i++)
-	{
-		md2_models[i].scale = -1.0f;
-		md2_models[i].model = NULL;
-		md2_models[i].grpatch = NULL;
-		md2_models[i].notexturefile = false;
-		md2_models[i].noblendfile = false;
-		md2_models[i].skin = -1;
-		md2_models[i].notfound = true;
-		md2_models[i].error = false;
-	}
+		HWR_InitMd2(&md2_models[i]);
 
 loadmodelfile:
 	modelfile = loaded == MD2M_MODELS ? "models.dat" : "blanmodels.dat";
@@ -585,6 +610,7 @@ loadmodelfile:
 					md2_models[i].scale = scale;
 					md2_models[i].offset = offset;
 					md2_models[i].notfound = false;
+					md2_models[i].modeltype = MODELTYPE_SPRITE;
 					strcpy(md2_models[i].filename, filename);
 					models_loaded = true;
 					goto modelfound;
@@ -603,6 +629,7 @@ addskinmodel:
 				md2_playermodels[s].scale = scale;
 				md2_playermodels[s].offset = offset;
 				md2_playermodels[s].notfound = false;
+				md2_playermodels[s].modeltype = iscompatskin ? MODELTYPE_OLDPLAYER : MODELTYPE_PLAYER;
 				strcpy(md2_playermodels[s].filename, filename);
 				CONS_Printf("Added 3D model for skin '%s' %s\n", skins[s]->name, iscompatskin ? "in compatibility mode" : "");
 				models_loaded = true;
@@ -1250,20 +1277,13 @@ static uint8_t HWR_GetModelSprite2(md2_t *md2, skin_t *skin, uint8_t spr2, playe
 	if (!md2 || !md2->model || !md2->model->spr2frames || !skin)
 		return 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 
 	while (!md2->model->spr2frames[spr2].numframes
 		&& spr2 != SPR2_STIL
 		&& ++i != 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
-
 		switch(spr2)
 		{
 		// Normal special cases.
@@ -1337,7 +1357,6 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 {
 	md2_t *md2;
 
-	char filename[64];
 	int32_t frame = 0;
 	int32_t nextFrame = -1;
 	uint8_t spr2 = 0;
@@ -1403,7 +1422,6 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 		spriteframe_t *sprframe;
 		int32_t mod;
 		interpmobjstate_t interp;
-		modeltype_t modeltype = MODELTYPE_SPRITE;
 
 		R_InterpolateMobjState(spr->mobj, R_GetTimeFrac(RTF_LEVEL), &interp);
 
@@ -1447,7 +1465,6 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 		{
 			md2 = &md2_playermodels[((skin_t*)spr->mobj->skin)->skinnum];
 			md2->skin = ((skin_t*)spr->mobj->skin)->skinnum;
-			modeltype = wadfiles[((skin_t*)spr->mobj->skin)->wadnum]->compatmode ? MODELTYPE_OLDPLAYER : MODELTYPE_PLAYER;
 		}
 		else
 		{
@@ -1462,7 +1479,7 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 
 		if (!gpatch || !hwrPatch
 		|| ((!hwrPatch->mipmap->format || !hwrPatch->mipmap->downloaded) && !md2->notexturefile))
-			md2_loadTexture(md2);
+			md2->notexturefile = !md2_loadTexture(md2, false);
 
 		// Load it again, because it isn't being loaded into gpatch after md2_loadtexture...
 		gpatch = md2->grpatch;
@@ -1477,7 +1494,7 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 		if ((gpatch && hwrPatch && hwrPatch->mipmap->format) // don't load the blend texture if the base texture isn't available
 			&& (!blendgpatch || !hwrBlendPatch
 			|| ((!hwrBlendPatch->mipmap->format || !hwrBlendPatch->mipmap->downloaded) && !md2->noblendfile)))
-			md2_loadBlendTexture(md2);
+			md2->noblendfile = !md2_loadTexture(md2, true);
 
 		// Load it again, because it isn't being loaded into blendgpatch after md2_loadblendtexture...
 		blendgpatch = md2->blendgrpatch;
@@ -1490,8 +1507,7 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 		if (!md2->model)
 		{
 			//CONS_Debug(DBG_RENDER, "Loading model... (%s)", sprnames[spr->mobj->sprite]);
-			snprintf(filename, sizeof(filename), "models/%s", md2->filename);
-			md2->model = md2_readModel(filename, modeltype);
+			md2->model = md2_readModel(md2);
 
 			if (md2->model)
 			{
@@ -1670,7 +1686,7 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 		angle_t pitchR, rollR, fixedAngY;
 
 		// drift frame unrotation hack...
-		if (modeltype == MODELTYPE_OLDPLAYER && (spr2 == SPR2_DRRN || spr2 == SPR2_DRLN))
+		if (md2->modeltype == MODELTYPE_OLDPLAYER && (spr2 == SPR2_DRRN || spr2 == SPR2_DRLN))
 			p.angley += spr2 == SPR2_DRRN ? 45.0f : -45.0f;
 
 		pitchR = 0;

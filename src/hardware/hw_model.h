@@ -65,8 +65,6 @@ typedef struct mesh_s
 	float *uvs;
 	// if uv adjustment is needed, uvs is changed to point to adjusted ones and
 	// this one retains the originals
-	// note: this member has been added with the assumption that models are never freed.
-	// (UnloadModel is called by nobody at the time of writing.)
 	float *originaluvs;
 	float *lightuvs;
 
@@ -109,10 +107,6 @@ typedef struct model_s
 	int numTags;
 	tag_t *tags;
 
-	char *mdlFilename;
-	dboolean unloaded;
-	modeltype_t modeltype;
-
 	char *framenames;
 	uint8_t interpolate[256];
 	modelspr2frames_t *spr2frames;
@@ -133,7 +127,7 @@ extern model_t *modelHead;
 void HWR_ReloadModels(void);
 
 tag_t *GetTagByName(model_t *model, char *name, int frame);
-model_t *LoadModel(const char *filename, int ztag, modeltype_t modeltype);
+model_t *LoadModel(unsigned char *buffer, size_t bufsize, dboolean ismd3, dboolean floatconv, int ztag, modeltype_t modeltype);
 void UnloadModel(model_t *model);
 void Optimize(model_t *model);
 void LoadModelInterpolationSettings(model_t *model);

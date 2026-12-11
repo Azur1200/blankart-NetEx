@@ -1258,6 +1258,7 @@ mobj_t *P_SpawnGhostMobjEX(mobj_t *mobj, dboolean legacy)
 	ghost->renderflags = (mobj->renderflags & ~RF_TRANSMASK)|RF_TRANS50;
 	ghost->fuse = ghost->info->damage;
 	ghost->skin = mobj->skin;
+	ghost->vehicle = mobj->vehicle;
 	ghost->standingslope = mobj->standingslope;
 
 	ghost->sprxoff = mobj->sprxoff;
@@ -1544,7 +1545,7 @@ void P_DoPlayerExit(player_t* player, pflags_t flags)
 
 				if (playervoice)
 				{
-					S_StartSound(player->mo, (losing ? playervoice->lose : playervoice->win));
+					S_StartSound(player->mo, (losing ? playervoice->lose : (player->position <= 1 ? playervoice->win : playervoice->good)));
 				}
 			}
 
@@ -4060,6 +4061,11 @@ void P_DoTimeOver(player_t *player)
 			// The rank system will count this as a death; let's undo that...
 			player->ranklog.numrespawns--;
 			//I_OutputMsg("[%s] death was player retiring\n", player_names[player - players]);
+		}
+		
+		if ((!P_MobjWasRemoved(player->mo)) && !(skins[player->skin]->flags & SF_OLDDEATH))
+		{
+			P_SetMobjState(player->mo, player->mo->info->xdeathstate);
 		}
 	}
 

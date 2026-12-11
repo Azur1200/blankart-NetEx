@@ -313,6 +313,9 @@ _(WICKED)
 _(GLAMOUR)
 _(UNICORN)
 
+// Blan-exclusive colors
+_(LILY)
+
 // Super Colors
 // Currently not implemented, using SRB2K's as a placeholder
 _(SUPER1)

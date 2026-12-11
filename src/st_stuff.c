@@ -1232,6 +1232,16 @@ void ST_Drawer(void)
 		st_translucency = min(max((st_translucency), 0), 10);
 	}
 
+#ifdef HEAVYWIPFOOTAGE
+	char nag1[256];
+	snprintf(nag1, sizeof(nag1), "%s - Content early in development", BLANNAME);
+
+	const int32_t nagflags = V_60TRANS|V_SNAPTOBOTTOM|V_ALLOWLOWERCASE|V_6WIDTHSPACE;
+
+	V_DrawCenteredThinString(BASEVIDWIDTH/2, BASEVIDHEIGHT - 21, nagflags, nag1);
+	V_DrawCenteredThinString(BASEVIDWIDTH/2, BASEVIDHEIGHT - 10, nagflags, "May not be indicative of final product");
+#endif
+
 	// Check for a valid level title
 	// If the HUD is enabled
 	// And, if Lua is running, if the HUD library has the stage title enabled

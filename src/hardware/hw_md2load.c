@@ -231,20 +231,13 @@ typedef struct
 } md2frame_t;
 
 // Load the model
-model_t *MD2_LoadModel(const char *fileName, int ztag, dboolean useFloat)
+model_t *MD2_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, dboolean useFloat)
 {
-	FILE *f;
-
+	(void)bufsize;
 	model_t *retModel = NULL;
 	md2header_t *header;
 
-	size_t fileLen;
 	int i, j;
-	size_t namelen;
-	char *texturefilename;
-	const char *texPos;
-
-	char *buffer;
 
 	const float WUNITS = 1.0f;
 	float dataScale = WUNITS;
@@ -271,19 +264,17 @@ model_t *MD2_LoadModel(const char *fileName, int ztag, dboolean useFloat)
 
 	useFloat = true;
 
-	f = fopen(fileName, "rb");
-
-	if (!f)
-		return NULL;
-
 	retModel = (model_t*)Z_Calloc(sizeof(model_t), ztag, 0);
 
 	//size_t fileLen;
 
 	//int i, j;
 
-	//size_t namelen;
-	//char *texturefilename;
+	// G: this seems completely dead but i'll keep it anyway i guess
+	/*
+	size_t namelen;
+	char *texturefilename;
+	const char *texPos;
 	texPos = strchr(fileName, '/');
 
 	if (texPos)
@@ -303,20 +294,7 @@ model_t *MD2_LoadModel(const char *fileName, int ztag, dboolean useFloat)
 	texturefilename[namelen - 2] = 'z';
 	texturefilename[namelen - 3] = 'u';
 	texturefilename[namelen - 4] = 'b';
-
-	// find length of file
-	fseek(f, 0, SEEK_END);
-	fileLen = ftell(f);
-	fseek(f, 0, SEEK_SET);
-
-	// read in file
-	buffer = malloc(fileLen);
-
-	if (buffer == NULL)
-		I_Error("Failled to allocate md2load buffer");
-
-	if (fread(buffer, fileLen, 1, f)) { } // squash ignored fread error
-	fclose(f);
+	*/
 
 	// get pointer to file header
 	header = (md2header_t*)buffer;
@@ -575,6 +553,5 @@ model_t *MD2_LoadModel(const char *fileName, int ztag, dboolean useFloat)
 		}
 	}
 
-	free(buffer);
 	return retModel;
 }

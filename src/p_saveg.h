@@ -43,6 +43,7 @@ struct savedata_t
 	int32_t lives;
 	uint16_t emeralds;
 	uint8_t numgameovers;
+	uint16_t vehicle;
 };
 
 extern savedata_t savedata;

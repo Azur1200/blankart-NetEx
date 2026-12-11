@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 // Load the Model
-model_t *MD3_LoadModel(const char *fileName, int ztag, dboolean useFloat);
+model_t *MD3_LoadModel(const unsigned char *buffer, size_t bufsize, int ztag, dboolean useFloat);
 
 #ifdef __cplusplus
 } // extern "C"

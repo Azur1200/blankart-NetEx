@@ -185,7 +185,7 @@ void Dialogue::SetSpeaker(void)
 	portrait = nullptr;
 	portraitColormap = nullptr;
 
-	typewriter.voiceSfx = sfx_thok; //sfx_ktalk;
+	typewriter.voiceSfx = sfx_conver;
 }
 
 void Dialogue::SetSpeaker(std::string skinName, int portraitID)
@@ -203,6 +203,7 @@ void Dialogue::SetSpeaker(std::string skinName, int portraitID)
 	{
 		const skin_t *skin = skins[skinID];
 		const spritedef_t *sprdef = &skin->sprites[SPR2_TALK];
+		const kartvoice_t *vox = &skin->voices[0];	//TODO: some way to specify which voxid to use?
 
 		if (sprdef->numframes > 0)
 		{
@@ -221,7 +222,10 @@ void Dialogue::SetSpeaker(std::string skinName, int portraitID)
 
 		speaker = skin->realname;
 
-		typewriter.voiceSfx = sfx_thok; //skin->soundsid[ S_sfx[sfx_ktalk].skinsound ];
+		if (vox != NULL)
+			typewriter.voiceSfx = R_GetLegacySkinSound(vox, sfx_ktalk);
+		else
+			typewriter.voiceSfx = sfx_conver;
 	}
 	else
 	{
@@ -240,7 +244,7 @@ void Dialogue::SetSpeaker(std::string name, patch_t *patch, uint8_t *colormap, s
 	{
 		portrait = nullptr;
 		portraitColormap = nullptr;
-		typewriter.voiceSfx = sfx_thok; //sfx_ktalk;
+		typewriter.voiceSfx = sfx_conver;
 		return;
 	}
 

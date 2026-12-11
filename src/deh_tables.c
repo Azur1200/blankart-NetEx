@@ -914,6 +914,10 @@ struct menu_drawer_s const MENU_DRAWERS[] = {
 	{ "DRAWLEVELSTATS", &MD_DrawLevelStats },
 	{ "DRAWTIMEATTACKMENU", &MD_DrawTimeAttackMenu },
 	{ "DRAWSETUPMULTIPLAYERMENU", &MD_DrawSetupMultiPlayerMenu },
+	{ "DRAWSETUPMULTIPLAYERMENUCHARACTER", &MD_DrawSetupMultiPlayerMenuCharacter },
+	{ "DRAWSETUPMULTIPLAYERMENUVEHICLE", &MD_DrawSetupMultiPlayerMenuVehicle },
+	{ "DRAWSETUPMULTIPLAYERMENUFOLLOWER", &MD_DrawSetupMultiPlayerMenuFollower },
+	{ "DRAWSETUPMULTIPLAYERMENUTUNING", &MD_DrawSetupMultiPlayerMenuTuning },
 	{ "DRAWVIDEOMODE", &MD_DrawVideoMode },
 	{ "DRAWADDONS", &MD_DrawAddons },
 	{ "DRAWPLAYBACKMENU", &MD_DrawPlaybackMenu },
@@ -1046,7 +1050,7 @@ struct int_const_s const INT_CONST[] = {
 
 	// Frame settings
 	{"FF_FRAMEMASK",FF_FRAMEMASK},
-	{"FF_SPR2SUPER",FF_SPR2SUPER},
+	{"FF_SPR2SUPER",0},
 	{"FF_SPR2ENDSTATE",FF_SPR2ENDSTATE},
 	{"FF_SPR2MIDSTART",FF_SPR2MIDSTART},
 	{"FF_ANIMATE",FF_ANIMATE},
@@ -1227,7 +1231,23 @@ struct int_const_s const INT_CONST[] = {
 	{"SF_HIRES",0},
 	{"SF_MACHINE",SF_MACHINE},
 	{"SF_OLDDEATH",SF_OLDDEATH},
+	{"SF_COMPOSITE",SF_COMPOSITE},
 	{"SF_OLDPIVOTS",SF_OLDPIVOTS},
+	
+	// Vehicle classes
+	{"VC_NONE",VC_NONE},
+	{"VC_KART_SMALL",VC_KART_SMALL},
+	{"VC_KART_MEDIUM",VC_KART_MEDIUM},
+	{"VC_KART_LARGE",VC_KART_LARGE},
+	{"VC_SADD_SMALL",VC_SADD_SMALL},
+	{"VC_SADD_MEDIUM",VC_SADD_MEDIUM},
+	{"VC_SADD_LARGE",VC_SADD_LARGE},
+	{"VC_STAND",VC_STAND},
+
+	// Vehicle kind
+	{"VK_KART",VK_KART},
+	{"VK_SADD",VK_SADD},
+	{"VK_STAND",VK_STAND},
 
 	// Sound flags
 	{"SF_TOTALLYSINGLE",SF_TOTALLYSINGLE},
@@ -1340,6 +1360,13 @@ struct int_const_s const INT_CONST[] = {
 	{"SKSKSLOW",8}, // Overtake taunt
 	{"SKSKHITM",9}, // Hit confirm taunt
 	{"SKSKPOWR",10}, // Power item taunt
+	{"SKSKTALK",11}, // Talk
+	{"SKSKGOOD",12}, // Upper rank finish quote
+	{"SKSKDNF",13}, // DNF death scream
+	{"SKSKCSEL",14}, // CSS Select quote
+	{"SKSKFAST",15}, // Cannon launcher
+	{"SKSKIDL1",15}, // Free Roam Idle
+	{"SKSKIDL2",15},
 
 	// 3D Floor/Fake Floor/FOF/whatever flags
 	{"FOF_EXISTS",FOF_EXISTS},                   ///< Always set, to check for validity.

@@ -598,7 +598,7 @@ void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, int32_t volu
 		return;
 	}
 
-	if (origin && sfx_id >= sfx_kwin && sfx_id <= sfx_kgloat)
+	if (origin && sfx_id >= sfx_kwin && sfx_id <= sfx_kcsel)
 	{
 		// legacy skinsound remapping
 		kartvoice_t *cur_voice = P_GetMobjVoice(origin);

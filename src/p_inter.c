@@ -1707,6 +1707,9 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, uint8_t damag
 
 			if (kart && !P_MobjWasRemoved(kart))
 			{
+				P_SetTarget(&kart->target, target);
+				kart->vehicle = target->vehicle;
+
 				kart->angle = target->angle;
 				kart->color = target->color;
 				kart->extravalue1 = target->player->kartweight;
@@ -2144,6 +2147,11 @@ static dboolean P_KillPlayer(player_t *player, mobj_t *inflictor, mobj_t *source
 			{
 				player->mo->flags |= (MF_NOGRAVITY|MF_NOCLIP);
 				player->mo->renderflags |= RF_DONTDRAW;
+			}
+			// don't play this if you get completely vapourised when dying (via old death)
+			else if (cv_kartvoices.value)
+			{
+				S_StartSound(player->mo, sfx_kdnf);
 			}
 		}
 

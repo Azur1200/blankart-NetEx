@@ -9,11 +9,15 @@
 /// \file  r_patch.c
 /// \brief Patch generation.
 
+#include "byteptr.h"
 #include "doomdef.h"
+#include "d_main.h"
 #include "r_patch.h"
 #include "r_picformats.h"
 #include "r_defs.h"
 #include "z_zone.h"
+#include "w_wad.h"
+#include "m_misc.h"
 
 #ifdef HWRENDER
 #include "hardware/hw_glob.h"
@@ -39,6 +43,7 @@ patch_t *Patch_Create(softwarepatch_t *source, size_t srcsize, void *dest)
 		patch->leftoffset = LSBF_SHORT(source->leftoffset);
 		patch->topoffset  = LSBF_SHORT(source->topoffset);
 		patch->columnofs  = Z_Calloc(size, PU_PATCH_DATA, NULL);
+		patch->coloffs_size = size;
 
 		for (col = 0; col < source->width; col++)
 		{
@@ -56,6 +61,8 @@ patch_t *Patch_Create(softwarepatch_t *source, size_t srcsize, void *dest)
 
 		patch->columns = Z_Calloc(colsize, PU_PATCH_DATA, NULL);
 		memcpy(patch->columns, ((uint8_t *)source + LSBF_LONG(source->columnofs[0])), colsize);
+
+		patch->colsize = colsize;
 	}
 
 	return patch;
@@ -106,6 +113,90 @@ void Patch_Free(patch_t *patch)
 	Patch_FreeData(patch);
 	Z_Free(patch);
 }
+
+#define PATCHPATH_OVERSHOOT (256)
+
+// Exports a patch as a .lmp file, for usage in editors like SLADE
+dboolean Patch_Export(patch_t *patch, const char *name, const char *subdirectory)
+{
+	char patchesdir[512] = {0};
+
+	strcpy(patchesdir, srb2home);
+	strcat(patchesdir, PATHSEP "gfxexport" PATHSEP);
+
+	size_t partbuffer = 2;
+
+	size_t numparts = M_PathParts(patchesdir) - partbuffer;
+
+	if (subdirectory != NULL)
+	{
+		snprintf(patchesdir, sizeof(patchesdir), "%s" PATHSEP "%s" PATHSEP "%s" PATHSEP, srb2home, "gfxexport", subdirectory);
+		patchesdir[sizeof(patchesdir) - 1] = '\0';
+
+		size_t numparts2 = M_PathParts(patchesdir) - 2;
+
+		partbuffer += (numparts2 - numparts);
+	}
+
+	M_MkdirEach(patchesdir, M_PathParts(patchesdir) - partbuffer, 0755);
+
+	char outputpath[MAX_WADPATH + PATCHPATH_OVERSHOOT] = {0};
+
+	snprintf(outputpath, sizeof(outputpath), "%s%s.lmp", patchesdir, name);
+    outputpath[sizeof(outputpath) - 1] = '\0';
+
+	// Make a collection of raw memory we can write to
+	size_t exportpatch_size = SOFTWAREPATCH_HEADER_SIZE + patch->coloffs_size + patch->colsize;
+
+	uint8_t *export = Z_Malloc(exportpatch_size, PU_STATIC, NULL);
+
+	if (!export)
+	{
+		CONS_Alert(CONS_ERROR, M_GetText("Couldn't export patch \"%s\"; necessary memory couldn't be allocated\n"), name);
+	}
+
+	// Zero-init the export-patch
+	memset(export, 0, exportpatch_size);
+
+	uint8_t *export_write = export;
+
+	size_t i = 0;
+
+	// Write the header
+	WRITEUINT16(export_write, LSBF_SHORT(patch->width));
+	WRITEUINT16(export_write, LSBF_SHORT(patch->height));
+	WRITEUINT16(export_write, LSBF_SHORT(patch->leftoffset));
+	WRITEUINT16(export_write, LSBF_SHORT(patch->topoffset));
+
+	size_t offs = SOFTWAREPATCH_HEADER_SIZE + patch->coloffs_size;
+
+	// Write column offsets
+	for (i = 0; i < (size_t)patch->width; i++)
+	{
+		// Need to realign the offset data... again
+		WRITEUINT32(export_write, LSBF_LONG(patch->columnofs[i] + offs));
+	}
+
+	// Write columns
+	for (i = 0; i < patch->colsize; i++)
+	{
+		// Need to realign the offset data... again
+		WRITEUINT8(export_write, patch->columns[i]);
+	}
+
+    if (!FIL_WriteFile(outputpath, export, exportpatch_size))
+    {
+        CONS_Alert(CONS_ERROR, M_GetText("Couldn't export patch \"%s\"; unable to write to file\n"), name);
+		Z_Free(export);
+        return false;
+    }
+
+	Z_Free(export);
+
+	return true;
+}
+
+#undef PATCHPATH_OVERSHOOT
 
 //
 // Frees patches with a tag range.

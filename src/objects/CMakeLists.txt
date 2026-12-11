@@ -3,4 +3,6 @@ target_sources(BLANKART PRIVATE
 	dash-rings.c
 	sneaker-panel.c
 	neo-spring.c
+	turret.c
+	ggz-foliage.c
 )

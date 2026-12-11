@@ -145,6 +145,10 @@ static void Skin_OnChange(void);
 static void Skin2_OnChange(void);
 static void Skin3_OnChange(void);
 static void Skin4_OnChange(void);
+static void Vehicle_OnChange(void);
+static void Vehicle2_OnChange(void);
+static void Vehicle3_OnChange(void);
+static void Vehicle4_OnChange(void);
 
 static void Follower_OnChange(void);
 static void Follower2_OnChange(void);
@@ -298,6 +302,10 @@ static void Command_Voice4(void);
 static void Command_ListVoices(void);
 static void Command_ListVoicePrefs(void);
 
+static void Command_ListVehicles(void);
+
+static void Command_BakePlayerSprites(void);
+
 #ifdef _DEBUG
 static void Command_Togglemodified_f(void);
 static void Command_Archivetest_f(void);
@@ -394,6 +402,13 @@ consvar_t cv_skin[MAXSPLITSCREENPLAYERS] = {
 	CVAR_INIT ("skin4", DEFAULTSKIN4, CV_SAVE|CV_CALL|CV_NOINIT, NULL, Skin4_OnChange)
 };
 
+consvar_t cv_vehicle[MAXSPLITSCREENPLAYERS] = {
+	CVAR_INIT ("vehicle", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle_OnChange),
+	CVAR_INIT ("vehicle2", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle2_OnChange),
+	CVAR_INIT ("vehicle3", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle3_OnChange),
+	CVAR_INIT ("vehicle4", "karttest", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Vehicle4_OnChange)
+};
+
 // player's followers. Also saved.
 consvar_t cv_follower[MAXSPLITSCREENPLAYERS] = {
 	CVAR_INIT ("follower", "None", CV_SAVE|CV_CALL|CV_NOINIT, NULL, Follower_OnChange),
@@ -414,23 +429,23 @@ consvar_t cv_followercolor[MAXSPLITSCREENPLAYERS] = {
 
 static CV_PossibleValue_t restatvalue_cons_t[] = {{0, "MIN"}, {9, "MAX"}, {0, NULL}};
 consvar_t cv_dummyrestatspeed[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatspeed", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed2", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed3", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatspeed4", "0", 0, restatvalue_cons_t, NULL)
+	CVAR_INIT ("restatspeed", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange),
+	CVAR_INIT ("restatspeed2", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange2),
+	CVAR_INIT ("restatspeed3", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange3),
+	CVAR_INIT ("restatspeed4", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange4)
 };
 consvar_t cv_dummyrestatweight[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatweight", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight2", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight3", "0", 0, restatvalue_cons_t, NULL),
-	CVAR_INIT ("restatweight4", "0", 0, restatvalue_cons_t, NULL)
+	CVAR_INIT ("restatweight", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange),
+	CVAR_INIT ("restatweight2", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange2),
+	CVAR_INIT ("restatweight3", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange3),
+	CVAR_INIT ("restatweight4", "0", CV_CALL, restatvalue_cons_t, weaponPrefChange4)
 };
 
 consvar_t cv_dummyrestatrandom[MAXSPLITSCREENPLAYERS] = {
-	CVAR_INIT ("restatrandom", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom2", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom3", "No", 0, CV_YesNo, NULL),
-	CVAR_INIT ("restatrandom4", "No", 0, CV_YesNo, NULL)
+	CVAR_INIT ("restatrandom", "No", CV_CALL, CV_YesNo, weaponPrefChange),
+	CVAR_INIT ("restatrandom2", "No", CV_CALL, CV_YesNo, weaponPrefChange2),
+	CVAR_INIT ("restatrandom3", "No", CV_CALL, CV_YesNo, weaponPrefChange3),
+	CVAR_INIT ("restatrandom4", "No", CV_CALL, CV_YesNo, weaponPrefChange4)
 };
 
 // Toggle for automatic voice preferences on voice change
@@ -1619,6 +1634,7 @@ void D_RegisterClientCommands(void)
 		CV_RegisterVar(&cv_playername[i]);
 		CV_RegisterVar(&cv_playercolor[i]);
 		CV_RegisterVar(&cv_skin[i]);
+		CV_RegisterVar(&cv_vehicle[i]);
 		CV_RegisterVar(&cv_follower[i]);
 		CV_RegisterVar(&cv_followercolor[i]);
 		CV_RegisterVar(&cv_jitterlegacy[i]);
@@ -1867,6 +1883,8 @@ void D_RegisterClientCommands(void)
 	COM_AddCommand("skinsearch", Command_SkinSearch);
 	COM_AddCommand("listvoices", Command_ListVoices);
 	COM_AddCommand("listvoiceprefs", Command_ListVoicePrefs);
+	COM_AddCommand("listvehicles", Command_ListVehicles);
+	COM_AddCommand("bakeplayersprites", Command_BakePlayerSprites);
 
 	CV_RegisterVar(&cv_connectawaittime);
 	CV_RegisterVar(&cv_serverinfoscreen);
@@ -2064,7 +2082,74 @@ static void Skin_FindRealNameSkin(consvar_t *cvar)
 	}
 	else
 	{
-		CONS_Printf("\x86Skin not found\n");
+		CONS_Printf("\x86Skin \x85%s\x80 not found\n", value);
+	}
+}
+
+static void Vehicle_FindRealNameVehicle(consvar_t *cvar)
+{
+	int32_t matches[MAXVEHICLES] = {0}; // Skin numbers of matching vehicles
+	int32_t matches_pos[MAXVEHICLES] = {0}; // Index of matching substring
+	int32_t nummatches = 0;
+
+	int32_t i;
+	const char *value = cvar->string;
+
+	for (i = 0; i < numvehicles; i++)
+	{
+		// Perfect match with some skin name, no need to find matching realname
+		if (strncasecmp(value, vehicles[i].name, sizeof vehicles[i].name) == 0)
+			return;
+
+		const char *match = strcasestr(vehicles[i].realname, value);
+		if (match != NULL)
+		{
+			matches[nummatches] = i;
+			matches_pos[nummatches] = match - vehicles[i].realname;
+			++nummatches;
+		}
+	}
+
+	if (nummatches == 1)
+	{
+		// Change the cvar to be the value of the name.
+		CV_StealthSet(cvar, vehicles[matches[0]].name);
+	}
+	else if (nummatches > 1)
+	{
+		size_t query_length = strlen(value);
+
+		char start[SKINNAMESIZE+1] = {0}; // Start of name, printed with normal color
+		char match[SKINNAMESIZE+1] = {0}; // Matching part of name, highlighted in red
+		const char *end = NULL; // End of the name, printed with normal color. Can be just a pointer into realname part
+
+		CONS_Printf("\x86Multiple matches found:\n");
+
+		for (i = 0; i < nummatches; ++i)
+		{
+			const char *realname = vehicles[matches[i]].realname;
+
+			if (matches_pos[i] == 0)
+				start[0] = 0;
+			else
+			{
+				memcpy(start, realname, matches_pos[i]);
+				start[matches_pos[i]] = 0;
+			}
+
+			memcpy(match, realname+matches_pos[i], query_length);
+			match[matches_pos[i] + query_length] = 0;
+
+			end = realname + matches_pos[i] + query_length;
+
+			CONS_Printf("%s\x85%s\x80%s (%s)\n", start, match, end, vehicles[matches[i]].name);
+		}
+
+		CONS_Printf("\x86Try be more specific\n");
+	}
+	else
+	{
+		CONS_Printf("\x86Vehicle \x85%s\x80 not found\n", value);
 	}
 }
 
@@ -2357,6 +2442,38 @@ uint8_t CanChangeSkin(int32_t playernum)
 	return true;
 }
 
+dboolean CanChangeVehicle(int32_t playernum)
+{
+	// No changing if we only have one (or none??)
+	if (numvehicles <= 1)
+		return false;
+
+	// Of course we can change if we're not playing
+	if (!Playing() || !addedtogame)
+		return true;
+
+	// Can change skin in intermission and whatnot.
+	if (gamestate != GS_LEVEL)
+		return true;
+
+	// Server has skin change restrictions.
+	if (cv_restrictskinchange.value)
+	{
+		// Can change skin during initial countdown.
+		if (leveltime < starttime)
+			return true;
+
+		// Not in game, so you can change
+		if (players[playernum].spectator || players[playernum].playerstate == PST_DEAD || players[playernum].playerstate == PST_REBORN || players[playernum].exiting)
+			return true;
+
+		return false;
+	}
+
+	// yes we can!
+	return true;
+}
+
 static void ForceAllSkins(int32_t forcedskin)
 {
 	int32_t i, j;
@@ -2429,7 +2546,7 @@ static void setVoiceDataByName(uint8_t n, const char * vox_name)
 	localvoicedata[n].name[32] = 0;
 }
 
-// name, color, skin, or voice has changed
+// name, color, skin, voice, or vehicle has changed
 //
 static void SendNameAndColor(uint8_t n)
 {
@@ -2440,7 +2557,7 @@ static void SendNameAndColor(uint8_t n)
 	int32_t prevskin;
 	kartvoicenum_t prefvox = MAXSKINVOICES;
 
-	char buf[MAXPLAYERNAME + 12];
+	char buf[MAXPLAYERNAME + 14];
 	char* p;
 
 	uint16_t i = 0;
@@ -2503,17 +2620,19 @@ static void SendNameAndColor(uint8_t n)
 	    fastcmp(cv_skin[n].string, skins[player->skin]->name) &&
 	    cv_follower[n].value == player->followerskin &&
 	    cv_followercolor[n].value == player->followercolor &&
-	    fasticmp(localvoicedata[n].name, voice->name))
+	    fasticmp(localvoicedata[n].name, voice->name) &&
+	    fastcmp(cv_vehicle[n].string, vehicles[player->vehicle].name))
 		return;
 
 	// We'll handle it later if we're not playing.
 	if (!Playing())
 		return;
 
-	// If you're not in a netgame, merely update the skin, color, and name.
+	// If you're not in a netgame, merely update the skin, color, name, and vehicle.
 	if (!netgame)
 	{
 		int32_t foundskin;
+		uint16_t foundvehicle;
 
 		CleanupPlayerName(playernum, cv_playername[n].zstring);
 		strcpy(player_names[playernum], cv_playername[n].zstring);
@@ -2680,6 +2799,20 @@ static void SendNameAndColor(uint8_t n)
 			    n, skins[player->skin]->name, localvoicedata[n].name);
 		}
 
+		if ((foundvehicle = R_VehicleAvailable(cv_vehicle[n].string)) != UINT16_MAX 
+			&& R_VehicleUsable(playernum, foundvehicle, cv_skin[n].value))
+		{
+			cv_vehicle[n].value = foundvehicle;
+			SetPlayerVehicle(playernum, cv_vehicle[n].string);
+			CV_StealthSet(&cv_vehicle[n], vehicles[cv_vehicle[n].value].name);
+		}
+		else
+		{
+			cv_vehicle[n].value = players[playernum].vehicle;
+			CV_StealthSet(&cv_vehicle[n], vehicles[player->vehicle].name);
+			SetPlayerVehicle(playernum, cv_vehicle[n].string);
+		}
+
 		return;
 	}
 
@@ -2821,6 +2954,13 @@ static void SendNameAndColor(uint8_t n)
 		    n, skins[cv_skin[n].value]->name, localvoicedata[n].name);
 	}
 
+	cv_vehicle[n].value = R_VehicleAvailable(cv_vehicle[n].string);
+	if ((cv_vehicle[n].value == UINT16_MAX) || !R_VehicleUsable(playernum, cv_vehicle[n].value, cv_skin[n].value))
+	{
+		cv_vehicle[n].value = R_PlayerDefaultVehicle(playernum);
+		CV_StealthSet(&cv_vehicle[n], cv_vehicle[n].string);
+	}
+
 	// Finally write out the complete packet and send it off.
 	WRITESTRINGN(p, cv_playername[n].zstring, MAXPLAYERNAME);
 	WRITEUINT16(p, (uint16_t)cv_playercolor[n].value);
@@ -2828,6 +2968,7 @@ static void SendNameAndColor(uint8_t n)
 	WRITEINT32(p, (int32_t)cv_follower[n].value);
 	WRITEUINT16(p, (uint16_t)cv_followercolor[n].value);
 	WRITEUINT16(p, (uint16_t)localvoicedata[n].value);
+	WRITEUINT16(p, (uint16_t)cv_vehicle[n].value);
 
 	SendNetXCmdForPlayer(n, XD_NAMEANDCOLOR, buf, p - buf);
 }
@@ -2839,6 +2980,7 @@ static void Got_NameAndColor(uint8_t** cp, int32_t playernum)
 	uint16_t color, followercolor;
 	uint16_t skin, voice;
 	int32_t follower;
+	uint16_t vehicle;
 	int8_t localplayer = -1;
 	uint16_t i;
 
@@ -2869,6 +3011,7 @@ static void Got_NameAndColor(uint8_t** cp, int32_t playernum)
 	follower = READINT32(*cp);
 	followercolor = READUINT16(*cp);
 	voice = READUINT16(*cp);
+	vehicle = READUINT16(*cp);
 
 	// set name
 	if (player_name_changes[playernum] < MAXNAMECHANGES)
@@ -2964,6 +3107,9 @@ static void Got_NameAndColor(uint8_t** cp, int32_t playernum)
 
 	// set follower
 	K_SetFollowerByNum(playernum, follower);
+
+	// set vehicle
+	SetPlayerVehicleByNum(playernum, vehicle);
 }
 
 enum {
@@ -3090,6 +3236,12 @@ static void Got_WeaponPref(uint8_t **cp,int32_t playernum)
 	}
 	player->kartspeedrestat = kartspeedrestat;
 	player->kartweightrestat = kartweightrestat;
+
+	if (player->jointime <= 1 && player->kartspeedrestat && player->kartweightrestat)
+	{
+		player->kartspeed = player->kartspeedrestat;
+		player->kartweight = player->kartweightrestat;
+	}
 
 	uint8_t driftmode = READUINT8(*cp);
 	if (driftmode >= NUMDRIFTMODES)
@@ -9019,6 +9171,56 @@ static void Skin4_OnChange(void)
 	}
 }
 
+// i beg to differ...
+static void VonChange(int n)
+{
+	consvar_t *cv = &cv_vehicle[n];
+	int32_t pnum = n == 0 ? consoleplayer : g_localplayers[n];
+
+	Vehicle_FindRealNameVehicle(cv);
+
+	if (!Playing() || splitscreen < n)
+		return; // do whatever you want
+
+	if (n == 0)
+	{
+		if (!(cht_debug || devparm) && !(multiplayer || netgame) // In single player.
+			&& (gamestate != GS_WAITINGPLAYERS)) // allows command line -warp x +skin y
+		{
+			CV_StealthSet(cv, vehicles[players[pnum].vehicle].name);
+			return;
+		}
+	}
+
+	if (CanChangeVehicle(pnum) && !P_PlayerMoving(pnum))
+		SendNameAndColor(n);
+	else
+	{
+		CONS_Alert(CONS_NOTICE, M_GetText("You can't change your vehicle at the moment.\n"));
+		CV_StealthSet(cv, vehicles[players[pnum].vehicle].name);
+	}
+}
+
+static void Vehicle_OnChange(void)
+{
+	VonChange(0);
+}
+
+static void Vehicle2_OnChange(void)
+{
+	VonChange(1);
+}
+
+static void Vehicle3_OnChange(void)
+{
+	VonChange(2);
+}
+
+static void Vehicle4_OnChange(void)
+{
+	VonChange(3);
+}
+
 static void Command_ListSkins(void)
 {
 	int i;
@@ -9784,6 +9986,327 @@ static void Command_ListVoicePrefs(void)
 
 #undef LISTVOICESHELP
 
+
+static void Command_ListVehicles(void)
+{
+	int i;
+	int page = 0;
+	int numpages = numvehicles / 10 + (numvehicles % 10 ? 1 : 0);
+	int longest_name = 0;
+
+	if (COM_Argc() > 1)
+	{
+		if (sscanf(COM_Argv(1), " %d", &page) == 0)
+		{
+			CONS_Printf("Expected a number.\n");
+			return;
+		}
+		else if (page > numpages)
+		{
+			CONS_Printf("There are only %d pages.\n", numpages);
+			return;
+		}
+		else if (page < 0)
+		{
+			CONS_Printf("Page number cannot be negative.\n");
+			return;
+		}
+		else if (page == 0)
+		{
+			CONS_Printf("There is no 0th page. (What are you a programmer?)\n");
+			return;
+		}
+
+		--page;
+	}
+
+	CONS_Printf("Total %d vehicles. Page (%d/%d)\n", numvehicles, page + 1, numpages);
+
+	//  Find the longest name and realname in the vehicles list. (used for alignment)
+	for (i = page * 10; i < numvehicles && i < (page + 1) * 10; i++)
+	{
+		int length;
+		vehicle_t *vehicle = &vehicles[i];
+
+		if ((length = strlen(vehicle->name)) > longest_name)
+			longest_name = length;
+	}
+
+	for (i = page * 10; i < numvehicles && i < (page + 1) * 10; i++)
+	{
+		vehicle_t *vehicle = &vehicles[i];
+		CONS_Printf(
+			"\x80[%-*s]\x80 %s\n",
+			longest_name,
+			vehicle->name,
+			vehicle->realname);
+	}
+
+	if (page + 1 != numpages)
+	{
+		CONS_Printf("Use \"listvehicles %d\" to see the next page.\n", page + 2);
+	}
+	else
+	{
+		CONS_Printf("There are no more pages.\n");
+	}
+}
+
+static playersprite_t spr2list[] = {
+	SPR2_STIN,
+	SPR2_STIL,
+	SPR2_STIR,
+	SPR2_STGL,
+	SPR2_STGR,
+	SPR2_STLL,
+	SPR2_STLR,
+
+	SPR2_SLWN,
+	SPR2_SLWL,
+	SPR2_SLWR,
+	SPR2_SLGL,
+	SPR2_SLGR,
+	SPR2_SLLL,
+	SPR2_SLLR,
+
+	SPR2_FSTN,
+	SPR2_FSTL,
+	SPR2_FSTR,
+	SPR2_FSGL,
+	SPR2_FSGR,
+	SPR2_FSLL,
+	SPR2_FSLR,
+
+	SPR2_DRLN,
+	SPR2_DRLO,
+	SPR2_DRLI,
+
+	SPR2_DRRN,
+	SPR2_DRRO,
+	SPR2_DRRI,
+
+	SPR2_SPIN,
+	SPR2_DEAD,
+	SPR2__DNF
+};
+
+static uint32_t spr2frames[] = {
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+	2,
+
+	2,
+	2,
+	4,
+
+	2,
+	2,
+	4,
+
+	1,
+	1,
+	1
+};
+
+#define NUMSPR2STOBAKE (30)
+
+static void HandlePlayerSpriteBake(uint8_t localplayer)
+{
+	if (!(gamestate == GS_LEVEL || gamestate == GS_INTERMISSION || gamestate == GS_VOTING))
+	{
+		CONS_Printf(M_GetText("You must be in a level to use this.\n"));
+		return;
+	}
+
+	if (localplayer != 0 && !g_localplayers[localplayer])
+	{
+		CONS_Printf(M_GetText("There is no player to bake sprites for.\n"));
+		return;
+	}
+
+	const uint8_t pid = g_localplayers[localplayer];
+
+	if (P_MobjWasRemoved(players[pid].mo))
+	{
+		CONS_Printf(M_GetText("This player has no active object.\n"));
+		return;
+	}
+
+	if ((!players[pid].mo->skin) || (players[pid].mo->sprite != SPR_PLAY))
+	{
+		// Not a player sprite, so we can't composite 🥲
+		CONS_Printf(M_GetText("This player isn't using a player skin currently.\n"));
+		return;
+	}
+
+	if ((((skin_t *)players[pid].mo->skin)->flags & SF_COMPOSITE) != SF_COMPOSITE)
+	{
+		CONS_Printf(M_GetText("This player's skin can't composite.\n"));
+		return;
+	}
+
+	if ((!players[pid].mo->vehicle))
+	{
+		CONS_Printf(M_GetText("This player doesn't have a vehicle.\n"));
+		return;
+	}
+
+	playersprite_t realsprite = players[pid].mo->sprite2;
+	uint32_t realframe = players[pid].mo->frame;
+
+	uint32_t curframe = 0;
+	size_t idx = 0;
+	size_t i = 0;
+	uint8_t num_rots = 8;
+
+	spritedef_t *sprdef = NULL;
+	spriteframe_t *sprframe = NULL;
+	spriteframe_t *vehicle = NULL;
+
+	uint8_t dupeframe = 0;
+	uint8_t duperot = 0;
+
+	while (idx < NUMSPR2STOBAKE)
+	{
+		players[pid].mo->sprite2 = spr2list[idx];
+		sprdef = &((skin_t *)players[pid].mo->skin)->sprites[players[pid].mo->sprite2];
+
+		while (curframe < spr2frames[idx])
+		{
+			if ((curframe & FF_FRAMEMASK) >= sprdef->numframes)
+			{
+				// No (more) frames for us to render, so let's give up
+				break;
+			}
+
+			dupeframe = 0;
+			duperot = 0;
+
+			players[pid].mo->frame = (curframe & FF_FRAMEMASK);
+			sprframe = &sprdef->spriteframes[(curframe & FF_FRAMEMASK)];
+			vehicle = &players[pid].mo->vehicle->sprites[P_GetVehicleSprite2FromPlayer(players[pid].mo->vehicle, players[pid].mo->sprite2)].spriteframes[(curframe & FF_FRAMEMASK)];
+
+			if (sprframe->rotate == SRF_SINGLE)
+			{
+				// use single rotation for all views
+				R_BakeAndExportRotatedSprite(players[pid].mo, 0, SRF_SINGLE, 0);
+			}
+			else
+			{
+				if ((sprframe->rotate & (SRF_RIGHT|SRF_LEFT)))
+				{
+					if (sprframe->rotate & SRF_RIGHT) // See from right
+					{
+						if (spritecachedinfo[sprframe->lumpid[6]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[6]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[6]].dupe & 0xff);
+
+							if ((ROT_R != duperot) || ((curframe & FF_FRAMEMASK) != dupeframe))
+							{
+								R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_RIGHT, spritecachedinfo[sprframe->lumpid[6]].dupe); // F7 slot
+							}
+						}
+						else
+						{
+							R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_RIGHT, spritecachedinfo[sprframe->lumpid[6]].dupe); // F7 slot
+						}
+					}
+					else if (sprframe->rotate & SRF_LEFT) // See from left
+					{
+						if (spritecachedinfo[sprframe->lumpid[2]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[2]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[2]].dupe & 0xff);
+
+							if ((ROT_L != duperot) || ((curframe & FF_FRAMEMASK) != dupeframe))
+							{
+								R_BakeAndExportRotatedSprite(players[pid].mo, 6, SRF_LEFT, spritecachedinfo[sprframe->lumpid[2]].dupe); // F3 slot
+							}
+						}
+						else
+						{
+							R_BakeAndExportRotatedSprite(players[pid].mo, 2, SRF_LEFT, spritecachedinfo[sprframe->lumpid[2]].dupe); // F3 slot
+						}
+					}
+				}
+				else
+				{
+					if (sprframe->rotate & SRF_3DGE) // 16-angle mode
+					{
+						if ((vehicle != NULL) && !(vehicle->rotate & SRF_3DGE))
+						{
+							// Default to 8 angles
+							num_rots = 8;
+						}
+						else
+						{
+							num_rots = 16;
+						}
+					}
+					else // Normal behaviour
+						num_rots = 8;
+
+					for (i = 0; i < num_rots; i++)
+					{
+						dupeframe = 0;
+						dupeframe = 0;
+
+						if (spritecachedinfo[sprframe->lumpid[i]].dupe)
+						{
+							dupeframe = (spritecachedinfo[sprframe->lumpid[i]].dupe >> 8);
+							duperot = (spritecachedinfo[sprframe->lumpid[i]].dupe & 0xff);
+
+							if (((i+1) == duperot) && ((curframe & FF_FRAMEMASK) == dupeframe))
+							{
+								// Ignore duplicates
+								continue;
+							}
+						}
+
+						R_BakeAndExportRotatedSprite(players[pid].mo, i, sprframe->rotate, spritecachedinfo[sprframe->lumpid[i]].dupe);
+					}
+				}
+			}
+
+			curframe++;
+		}
+		idx++;
+		curframe = 0;
+	}
+
+	players[pid].mo->sprite2 = realsprite;
+	players[pid].mo->frame = realframe;
+
+	CONS_Alert(CONS_NOTICE, M_GetText("Successfully exported sprites for skin \x22%s\x22 in vehicle \x22%s\x22.\n"), ((skin_t *)players[pid].mo->skin)->name, players[pid].mo->vehicle->name);
+}
+
+#undef NUMSPR2STOBAKE
+
+static void Command_BakePlayerSprites(void)
+{
+	HandlePlayerSpriteBake(0);
+}
 
 /** Sends a color change for the console player, unless that player is moving.
   * \sa cv_playercolor, Color2_OnChange, Skin_OnChange

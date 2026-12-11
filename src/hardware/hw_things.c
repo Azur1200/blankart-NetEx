@@ -1618,6 +1618,10 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	f_vector2_t affine_point[4] = {0};
 	float leftbound = 0, backbound = 0, topbound = 0;
 
+	// Vehicles
+	spriteframe_t *vehicle = NULL;
+	int32_t vehicleoffset = 0;
+
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
 	mobj_t *interptarg;
@@ -1700,6 +1704,11 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 		sprinfo = &((skin_t *)thing->skin)->sprinfo[thing->sprite2];
 #endif
+		if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
+		{
+			vehicle = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, thing->sprite2)].spriteframes[rot];
+			vehicleoffset = thing->vehicle->heightoffset;
+		}
 	}
 	else if (thing->sprite == SPR_ITEM)
 	{
@@ -1710,6 +1719,42 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 		sprinfo = &spriteinfo[SPR_ITEM];
 #endif
+	}
+	else if (thing->sprite == SPR_VCHL) // standalone vehicle sprites
+	{
+		if (!thing->vehicle)
+		{
+			// this is super ugly and bad c'est d'la marde estie
+			switch (rot)
+			{
+				case SPRV_VDED:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					thing->frame = 1;
+					break;
+				case SPRV_VTYR:
+					sprdef = &sprites[SPR_TIRE];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_TIRE];
+		#endif
+					thing->frame = 1;
+					break;
+				default:
+					sprdef = &sprites[SPR_KART];
+		#ifdef ROTSPRITE
+					sprinfo = &spriteinfo[SPR_KART];
+		#endif
+					thing->frame = 0;
+					break;
+			}
+		}
+		else
+		{
+			sprdef = &thing->vehicle->sprites[thing->sprite2];
+			sprinfo = &thing->vehicle->sprinfo[thing->sprite2];
+		}
 	}
 	else
 	{
@@ -1764,8 +1809,15 @@ static void HWR_ProjectSprite(mobj_t *thing)
 			rot = 2; // F3 slot
 		else if (sprframe->rotate & SRF_3DGE) // 16-angle mode
 		{
-			rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
-			rot = ((rot & 1)<<3)|(rot>>1);
+			if (vehicle != NULL && !(vehicle->rotate & SRF_3DGE))
+			{
+				rot = (ang+ANGLE_202h)>>29;
+			}
+			else
+			{
+				rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
+				rot = ((rot & 1)<<3)|(rot>>1);
+			}
 		}
 		else // Normal behaviour
 			rot = (ang+ANGLE_202h)>>29;
@@ -1797,13 +1849,32 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
 
-	if (spriterotangle != 0
-	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE))
-	&& (!affinesprite)) // Affines are capable of rotation; this is redundant
+	// Affines are capable of rotation, so double-rotating would both be redundant and mess up
+	// affine visual effects. However, vehicles *are* processed via the rotsprite system,
+	// so we let them pass through regardless of if the object is affine-rendered or not.
+	if ((((spriterotangle != 0) && (!affinesprite)) || vehicle)
+	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE)))
 	{
 		rollangle = R_GetRollAngle(papersprite == vflip
 				? spriterotangle : InvAngle(spriterotangle));
-		rotsprite = Patch_GetRotatedSprite(sprframe, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle);
+
+		if (affinesprite)
+		{
+			// If we're affine, and down here, use no rotation angle, ever.
+
+			if (thing->vehicle && vehicle)
+			{
+				// If we're players, we're technically "not using rotation angles"
+				// Instead, the "rollangle" is actually our current vehicle.
+				rollangle = thing->vehicle->vehiclenum;
+			}
+			else
+			{
+				rollangle = 0;
+			}
+		}
+
+		rotsprite = Patch_GetRotatedSprite(sprframe, NULL, (thing->frame & FF_FRAMEMASK), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset, PU_PATCH_ROTATED);
 
 		if (rotsprite != NULL)
 		{

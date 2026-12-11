@@ -145,7 +145,7 @@ demoghost *ghosts = NULL;
 // DEMO RECORDING
 //
 
-#define DEMOVERSION 0x0018
+#define DEMOVERSION 0x0019
 #define DEMOHEADER  "\xF0" "BlanReplay" "\x0F"
 
 #define DF_GHOST        0x01 // This demo contains ghost data too!
@@ -241,6 +241,50 @@ dboolean G_DemoWillAutoSave(void)
 	return false;
 }
 
+typedef enum
+{
+	DEMOBUFS_NAME,
+	DEMOBUFS_SKIN,
+	DEMOBUFS_COLOR,
+	DEMOBUFS_FOLLOWER,
+	DEMOBUFS_FOLLOWERCOLOR,
+	DEMOBUFS_VOICE,
+	DEMOBUFS_VEHICLES,
+} demobuffersize_e;
+
+// skin, color, follower, follower color, vehicle
+#define OLDGENERALSIZE 16 //+1
+
+static size_t G_DemoStringBufferSize(demobuffersize_e type, uint16_t demoversion)
+{
+	switch (type)
+	{
+		case DEMOBUFS_NAME:
+			return MAXPLAYERNAME;
+		case DEMOBUFS_SKIN:
+			return SKINNAMESIZE;
+		case DEMOBUFS_COLOR:
+			if (demoversion < 0x0017)
+				return OLDGENERALSIZE;
+			else
+				return MAXCOLORNAME;
+		case DEMOBUFS_FOLLOWER:
+			return SKINNAMESIZE;
+		case DEMOBUFS_FOLLOWERCOLOR:
+			if (demoversion < 0x0017)
+				return OLDGENERALSIZE;
+			else
+				return MAXCOLORNAME;
+		case DEMOBUFS_VEHICLES:
+			return SKINNAMESIZE;
+		case DEMOBUFS_VOICE:
+			return VOICENAMESIZE;
+		default:
+			I_Error("G_DemoStringBufferSize: Unknown type"); // make it very obvious its doing this lol
+			return 1;
+	}
+}
+
 typedef struct
 {
 	char *filename;
@@ -268,12 +312,13 @@ typedef struct
 		dboolean rival;
 	} bot;
 
-	char name[21+1];
-	char skin[16+1];
-	char color[16+1];
-	char follower[16+1];
-	char followercolor[16+1];
-	char voice[32+1];
+	char name[MAXPLAYERNAME+1];
+	char skin[SKINNAMESIZE+1];
+	char color[MAXCOLORNAME+1];
+	char follower[SKINNAMESIZE+1];
+	char followercolor[MAXCOLORNAME+1];
+	char voice[VOICENAMESIZE+1];
+	char vehicle[SKINNAMESIZE+1];
 
 	uint32_t score;
 	uint16_t powerlevel;
@@ -397,20 +442,21 @@ typedef struct
 	uint8_t playstate;
 
 	// DXD_NAME
-	char playername[21+1];
+	char playername[MAXPLAYERNAME+1];
 
 	// DXD_SKIN
-	char skinname[17];
-	char voicename[33];
+	char skinname[SKINNAMESIZE+1];
+	char voicename[VOICENAMESIZE+1];
+	char vehiclename[SKINNAMESIZE+1];
 	uint8_t kartspeed;
 	uint8_t kartweight;
 
 	// DXD_COLOR
-	char colorname[17];
+	char colorname[MAXCOLORNAME+1];
 
 	// DXD_FOLLOWER
-	char followername[17];
-	char followercolor[17];
+	char followername[SKINNAMESIZE+1];
+	char followercolor[MAXCOLORNAME+1];
 
 	// DXD_WEAPONPREF
 	uint8_t weaponpref;
@@ -720,30 +766,41 @@ static uint8_t *G_ReadRawExtraData(extradata_t *extra, uint8_t *dp, uint16_t ver
 		{
 			READMEM(dp, extra->skinname, 16);
 			extra->skinname[16] = '\0';
-
 			extra->voicename[0] = '\0';
+			extra->vehiclename[0] = '\0';
 		}
 		else
 		{
-			READSTRINGL(dp, extra->skinname, 16+1);
+			size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN, version);
+			size_t vehiclesize = G_DemoStringBufferSize(DEMOBUFS_VEHICLES, version);
+			size_t voicesize = G_DemoStringBufferSize(DEMOBUFS_VOICE, version);
+
+			READSTRINGL(dp, extra->skinname, skinsize+1);
 
 			if (version > 0x000D)
-				READSTRINGL(dp, extra->voicename, 32+1);
+				READSTRINGL(dp, extra->voicename, voicesize+1);
 			else
 				extra->voicename[0] = '\0';
+
+			if (version >= 0x0014)
+				READSTRINGL(dp, extra->vehiclename, vehiclesize+1);
+			else
+				extra->vehiclename[0] = '\0';
 		}
 		extra->kartspeed = READUINT8(dp);
 		extra->kartweight = READUINT8(dp);
 	}
 	if (extradata & DXD_COLOR)
 	{
+		size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR, version);
+
 		if (version <= 0x000C)
 		{
 			READMEM(dp, extra->colorname, 16);
 			extra->colorname[16] = '\0';
 		}
 		else
-			READSTRINGL(dp, extra->colorname, 16+1);
+			READSTRINGL(dp, extra->colorname, colorsize+1);
 	}
 	if (kart)
 	{
@@ -768,8 +825,11 @@ static uint8_t *G_ReadRawExtraData(extradata_t *extra, uint8_t *dp, uint16_t ver
 		}
 		else
 		{
-			READSTRINGL(dp, extra->followername, 16+1);
-			READSTRINGL(dp, extra->followercolor, 16+1);
+			size_t followersize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWER, version);
+			size_t followercolorsize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWERCOLOR, version);
+
+			READSTRINGL(dp, extra->followername, followersize+1);
+			READSTRINGL(dp, extra->followercolor, followercolorsize+1);
 		}
 	}
 	if (extradata & DXD_WEAPONPREF)
@@ -795,6 +855,7 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header, dboole
 	dboolean dubs = true; // Multiple voices
 	dboolean availabilities = true; // Store player availabilities
 	dboolean gplunatic = true; // Grand Prix: Lunatic mode
+	dboolean hasvehicles = true;
 	dboolean multiseed = true; // Multi-seeded RNG
 	dboolean ranked_gp = true; // Grand Prix: Ranked races
 	dboolean arrayshuffle = true; // Permutative array shuffles (added a new RNG seed)
@@ -860,6 +921,13 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header, dboole
 			arrayshuffle = false;
 			/* FALLTHRU */
 		case 0x0015:
+			/* FALLTHRU */
+		case 0x0016:
+			/* FALLTHRU */
+		case 0x0017:
+			/* FALLTHRU */
+		case 0x0018:
+			hasvehicles = false;
 			break;
 
 		default: // too old, cannot support.
@@ -869,7 +937,7 @@ static headerstatus_e G_ReadDemoHeader(uint8_t *dp, demoheader_t *header, dboole
 	else if (!memcmp(startdp, "\xF0" "KartReplay" "\x0F", 12))
 	{
 		dubs = rapreset = raflag = false;
-		gplunatic = serverinfo = availabilities = false;
+		hasvehicles = gplunatic = serverinfo = availabilities = false;
 		arrayshuffle = ranked_gp = multiseed = false;
 		switch (header->demoversion)
 		{
@@ -1052,6 +1120,7 @@ skipfiles:
 		strcpy(plr->follower, "None");
 		strcpy(plr->followercolor, "Default");
 		strcpy(plr->voice, "Default");
+		strcpy(plr->vehicle, "");
 		plr->followitem = MT_NULL;
 
 		dp += 5; // Backwards compat - some stats
@@ -1141,15 +1210,26 @@ skipfiles:
 
 		if (rapreset)
 		{
-			READSTRINGL(dp, plr->name, 21+1);
-			READSTRINGL(dp, plr->skin, 16+1);
-			READSTRINGL(dp, plr->color, 16+1);
+			size_t namesize = G_DemoStringBufferSize(DEMOBUFS_NAME,header->demoversion);
+			size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN,header->demoversion);
+			size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR,header->demoversion);
+			size_t voicesize = G_DemoStringBufferSize(DEMOBUFS_VOICE,header->demoversion);
+			size_t vehiclesize = G_DemoStringBufferSize(DEMOBUFS_VEHICLES,header->demoversion);
+			size_t followersize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWER,header->demoversion);
+			size_t followercolorsize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWERCOLOR,header->demoversion);
+
+			READSTRINGL(dp, plr->name, namesize+1);
+			READSTRINGL(dp, plr->skin, skinsize+1);
+			READSTRINGL(dp, plr->color, colorsize+1);
 
 			if (dubs)
-				READSTRINGL(dp, plr->voice, 32+1);
+				READSTRINGL(dp, plr->voice, voicesize+1);
 
-			READSTRINGL(dp, plr->follower, 16+1);
-			READSTRINGL(dp, plr->followercolor, 16+1);
+			if (hasvehicles)
+				READSTRINGL(dp, plr->vehicle, vehiclesize+1);
+
+			READSTRINGL(dp, plr->follower, followersize+1);
+			READSTRINGL(dp, plr->followercolor, followercolorsize+1);
 		}
 		else
 		{
@@ -1486,6 +1566,9 @@ void G_ReadDemoExtraData(void)
 
 				player->kartspeed = extra.kartspeed;
 				player->kartweight = extra.kartweight;
+
+				if (extra.vehiclename[0])
+					SetPlayerVehicle(p, extra.vehiclename);
 			}
 			if (extra.flags & DXD_COLOR)
 			{
@@ -1512,6 +1595,7 @@ void G_ReadDemoExtraData(void)
 						break;
 					}
 			}
+
 			if (extra.flags & DXD_RESPAWN)
 			{
 				if (player->mo)
@@ -1545,6 +1629,15 @@ void G_ReadDemoExtraData(void)
 void G_WriteDemoExtraData(void)
 {
 	int32_t i, j;
+
+	size_t namesize = G_DemoStringBufferSize(DEMOBUFS_NAME,DEMOVERSION);
+	size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN,DEMOVERSION);
+	size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR,DEMOVERSION);
+	size_t voicesize = G_DemoStringBufferSize(DEMOBUFS_VOICE,DEMOVERSION);
+	size_t vehiclesize = G_DemoStringBufferSize(DEMOBUFS_VEHICLES,DEMOVERSION);
+	size_t followersize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWER,DEMOVERSION);
+	size_t followercolorsize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWERCOLOR,DEMOVERSION);
+
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
 		if (demo_extradata[i])
@@ -1590,36 +1683,38 @@ void G_WriteDemoExtraData(void)
 			if (demo_extradata[i] & DXD_NAME)
 			{
 				// Name
-				WRITESTRINGL(demobuf.p, player_names[i], 21+1);
+				WRITESTRINGL(demobuf.p, player_names[i], namesize+1);
 			}
 			if (demo_extradata[i] & DXD_SKIN)
 			{
 				// Skin
-				WRITESTRINGL(demobuf.p, skins[players[i].skin]->name, 16+1);
+				WRITESTRINGL(demobuf.p, skins[players[i].skin]->name, skinsize+1);
 
 				// Voice
-				WRITESTRINGL(demobuf.p, skins[players[i].skin]->voices[players[i].voice_id].name, 32+1);
+				WRITESTRINGL(demobuf.p, skins[players[i].skin]->voices[players[i].voice_id].name, voicesize+1);
+
+				// Vehicle
+				WRITESTRINGL(demobuf.p, vehicles[players[i].vehicle].name, vehiclesize+1);
 
 				// Stats
 				WRITEUINT8(demobuf.p, players[i].kartspeed);
 				WRITEUINT8(demobuf.p, players[i].kartweight);
-
 			}
 			if (demo_extradata[i] & DXD_COLOR)
 			{
 				// Color
-				WRITESTRINGL(demobuf.p, skincolors[players[i].skincolor].name, 16+1);
+				WRITESTRINGL(demobuf.p, skincolors[players[i].skincolor].name, colorsize+1);
 			}
 			if (demo_extradata[i] & DXD_FOLLOWER)
 			{
 				// write follower
 				if (players[i].followerskin == -1)
-					WRITESTRINGL(demobuf.p, "None", 16+1);
+					WRITESTRINGL(demobuf.p, "None", followersize+1);
 				else
-					WRITESTRINGL(demobuf.p, followers[players[i].followerskin].skinname, 16+1);
+					WRITESTRINGL(demobuf.p, followers[players[i].followerskin].skinname, followersize+1);
 
 				// write follower color
-				WRITESTRINGL(demobuf.p, Followercolor_cons_t[(uint16_t)(players[i].followercolor+2)].strvalue, 16+1);
+				WRITESTRINGL(demobuf.p, Followercolor_cons_t[(uint16_t)(players[i].followercolor+2)].strvalue, followercolorsize+1);
 
 			}
 			//if (demo_extradata[i] & DXD_RESPAWN) has no extra data
@@ -2302,6 +2397,15 @@ void G_GhostTicker(void)
 			g->mo->renderflags &= ~RF_DONTDRAW;
 		}
 		g->mo->sprite2 = g->oldmo.sprite2;
+
+		if (((skin_t*)g->mo->skin)->flags & SF_OLDPIVOTS)
+		{
+			g->mo->renderflags2 &= ~RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			g->mo->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
 
 		if (zt.flags & GZT_EXTRA)
 		{ // But wait, there's more!
@@ -3158,7 +3262,13 @@ void G_BeginRecording(void)
 	// Lat' 12/05/19: Do note that for the first game you load, everything that gets saved here is total garbage;
 	// The name will always be Player <n>, the skin sonic, the color None and the follower 0. This is only correct on subsequent games.
 	// In the case of said first game, the skin and the likes are updated with Got_NameAndColor, which are then saved in extradata for the demo with DXD_SKIN in r_things.c for instance.
-
+	size_t namesize = G_DemoStringBufferSize(DEMOBUFS_NAME,DEMOVERSION);
+	size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN,DEMOVERSION);
+	size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR,DEMOVERSION);
+	size_t voicesize = G_DemoStringBufferSize(DEMOBUFS_VOICE,DEMOVERSION);
+	size_t vehiclesize = G_DemoStringBufferSize(DEMOBUFS_VEHICLES,DEMOVERSION);
+	size_t followersize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWER,DEMOVERSION);
+	size_t followercolorsize = G_DemoStringBufferSize(DEMOBUFS_FOLLOWERCOLOR,DEMOVERSION);
 
 	for (p = 0; p < MAXPLAYERS; p++) {
 		if (playeringame[p]) {
@@ -3184,22 +3294,25 @@ void G_BeginRecording(void)
 			}
 
 			// Name
-			WRITESTRINGL(demobuf.p, player_names[p], 21+1);
+			WRITESTRINGL(demobuf.p, player_names[p],namesize+1);
 
 			// Skin
-			WRITESTRINGL(demobuf.p, skins[player->skin]->name, 16+1);
+			WRITESTRINGL(demobuf.p, skins[player->skin]->name, skinsize+1);
 
 			// Color
-			WRITESTRINGL(demobuf.p, skincolors[player->skincolor].name, 16+1);
+			WRITESTRINGL(demobuf.p, skincolors[player->skincolor].name, colorsize+1);
 
 			// Voice
-			WRITESTRINGL(demobuf.p, skins[player->skin]->voices[player->voice_id].name, 32+1);
+			WRITESTRINGL(demobuf.p, skins[player->skin]->voices[player->voice_id].name, voicesize+1);
+
+			// Vehicle
+			WRITESTRINGL(demobuf.p, vehicles[player->vehicle].name, vehiclesize+1);
 
 			// Save follower's skin name
 			if (player->followerskin == -1)
-				WRITESTRINGL(demobuf.p, "None", 16+1);
+				WRITESTRINGL(demobuf.p, "None", followersize+1);
 			else
-				WRITESTRINGL(demobuf.p, followers[player->followerskin].name, 16+1);
+				WRITESTRINGL(demobuf.p, followers[player->followerskin].name, followersize+1);
 
 			// Save follower's colour
 			for (j = (numskincolors+2)-1; j > 0; j--)
@@ -3209,7 +3322,7 @@ void G_BeginRecording(void)
 			}
 
 			// Not KartColor_Names because followercolor has extra values such as "Match"
-			WRITESTRINGL(demobuf.p, Followercolor_cons_t[j].strvalue, 16+1);
+			WRITESTRINGL(demobuf.p, Followercolor_cons_t[j].strvalue, followercolorsize+1);
 
 			// Score, since Kart uses this to determine where you start on the map
 			WRITEUINT32(demobuf.p, player->score);
@@ -3298,6 +3411,10 @@ void G_BeginMetal(void)
 
 void G_WriteStanding(uint8_t ranking, char *name, int32_t skinnum, uint16_t color, uint32_t val)
 {
+	size_t namesize = G_DemoStringBufferSize(DEMOBUFS_NAME,DEMOVERSION);
+	size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN,DEMOVERSION);
+	size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR,DEMOVERSION);
+
 	if (demoinfo_p && *(uint32_t *)demoinfo_p == 0)
 	{
 		WRITEUINT8(demobuf.p, DEMOMARKER); // add the demo end marker
@@ -3308,13 +3425,13 @@ void G_WriteStanding(uint8_t ranking, char *name, int32_t skinnum, uint16_t colo
 	WRITEUINT8(demobuf.p, ranking);
 
 	// Name
-	WRITESTRINGL(demobuf.p, name, 21+1);
+	WRITESTRINGL(demobuf.p, name, namesize+1);
 
 	// Skin
-	WRITESTRINGL(demobuf.p, skins[skinnum]->name, 16+1);
+	WRITESTRINGL(demobuf.p, skins[skinnum]->name, skinsize+1);
 
 	// Color
-	WRITESTRINGL(demobuf.p, skincolors[color].name, 16+1);
+	WRITESTRINGL(demobuf.p, skincolors[color].name, colorsize+1);
 
 	// Score/time/whatever
 	WRITEUINT32(demobuf.p, val);
@@ -3765,7 +3882,11 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly, const char *dateformat
 	while (READUINT8(extrainfo_p) == DW_STANDING) // Assume standings are always first in the extrainfo
 	{
 		int32_t i;
-		char temp[17];
+		char temp[64];
+
+		size_t namesize = G_DemoStringBufferSize(DEMOBUFS_NAME,header.demoversion);
+		size_t skinsize = G_DemoStringBufferSize(DEMOBUFS_SKIN,header.demoversion);
+		size_t colorsize = G_DemoStringBufferSize(DEMOBUFS_COLOR,header.demoversion);
 
 		pdemo->standings[count].ranking = READUINT8(extrainfo_p);
 
@@ -3776,7 +3897,7 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly, const char *dateformat
 			pdemo->standings[count].name[16] = '\0';
 		}
 		else
-			READSTRINGL(extrainfo_p, pdemo->standings[count].name, 21+1);
+			READSTRINGL(extrainfo_p, pdemo->standings[count].name, namesize+1);
 
 		// Skin
 		if (header.demoversion <= 0x000C)
@@ -3785,7 +3906,7 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly, const char *dateformat
 			temp[16] = '\0';
 		}
 		else
-			READSTRINGL(extrainfo_p, temp, 16+1);
+			READSTRINGL(extrainfo_p, temp, skinsize+1);
 		pdemo->standings[count].skin = UINT16_MAX;
 
 		uint32_t hash = HASH32(temp, strlen(temp));
@@ -3809,7 +3930,7 @@ void G_LoadDemoInfo(menudemo_t *pdemo, dboolean nameonly, const char *dateformat
 			temp[16] = '\0';
 		}
 		else
-			READSTRINGL(extrainfo_p, temp, 16+1);
+			READSTRINGL(extrainfo_p, temp, colorsize+1);
 		pdemo->standings[count].color = SKINCOLOR_NONE;
 		for (i = 0; i < numskincolors; i++)
 			if (fasticmp(skincolors[i].name,temp))				// SRB2kart
@@ -4228,6 +4349,9 @@ void G_DoPlayDemo(char *defdemoname)
 			player->voice_id = (uint16_t)vce;
 		}
 
+		// Vehicle
+		SetPlayerVehicle(p, plr->vehicle);
+
 		// Follower
 		K_SetFollowerByName(p, plr->follower);
 
@@ -4342,6 +4466,7 @@ void G_AddGhost(char *defdemoname)
 	CLEANUP(Z_Pfree) uint8_t *buffer = NULL;
 	mapthing_t *mthing;
 	skin_t *ghskin = skins[0];
+	vehicle_t *ghvehicle = NULL;
 
 	n = defdemoname+strlen(defdemoname);
 	while (*n != '/' && *n != '\\' && n != defdemoname)
@@ -4459,6 +4584,35 @@ void G_AddGhost(char *defdemoname)
 		CONS_Alert(CONS_NOTICE, M_GetText("Ghost %s: Invalid character. Falling back to %s.\n"), pdemoname, ghskin->name);
 	}
 
+	if (strlen(plr->vehicle) && (ghskin->flags & SF_COMPOSITE))
+	{
+		if (numvehicles == 0)
+			I_Error("No vehicles loaded!?");
+
+		hash = HASH32(plr->vehicle, strlen(plr->vehicle));
+	
+		for (i = 0; i < numvehicles; i++)
+		{
+			if (vehicles[i].namehash != hash)
+				continue;
+	
+			if (fasticmp(vehicles[i].name, plr->vehicle))
+			{
+				ghvehicle = &vehicles[i];
+				break;
+			}
+		}
+	}
+
+	if (i == numvehicles)
+	{
+		if (numvehicles == 0)
+			I_Error("No vehicles loaded!?");
+
+		ghvehicle = &vehicles[0];
+		CONS_Alert(CONS_NOTICE, M_GetText("Ghost %s: Invalid vehicle. Falling back to %s.\n"), pdemoname, ghvehicle->name);
+	}
+
 	gh = Z_Calloc(sizeof(demoghost), PU_LEVEL, NULL);
 	gh->next = ghosts;
 	gh->buffer = buffer;
@@ -4518,6 +4672,9 @@ void G_AddGhost(char *defdemoname)
 			break;
 		}
 	gh->oldmo.color = gh->mo->color;
+
+	R_ApplyVehicle(&gh->oldmo, ghvehicle);
+	R_ApplyVehicle(gh->mo, gh->oldmo.vehicle);
 
 	CONS_Printf(M_GetText("Added ghost %s from %s\n"), plr->name, pdemoname);
 }

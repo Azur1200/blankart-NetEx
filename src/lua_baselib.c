@@ -3917,6 +3917,16 @@ static int lib_kLossSound(lua_State *L)
 	return 0;
 }
 
+static int lib_kIdleSound(lua_State *L)
+{
+	mobj_t *mobj = *((mobj_t **)luaL_checkudata(L, 1, META_MOBJ));
+	NOHUD
+	if (!mobj->player)
+		return luaL_error(L, "K_PlayIdleSound: mobj_t isn't a player object.");	//Nothing bad would happen if we let it run the func, but telling why it ain't doing anything is helpful.
+	K_PlayIdleSound(mobj);
+	return 0;
+}
+
 // Note: Pain, Death and Victory are already exposed.
 
 static int lib_kIsPlayerLosing(lua_State *L)
@@ -6655,6 +6665,7 @@ static luaL_Reg lib[] = {
 	{"K_PlayPowerGloatSound", lib_kGloatSound},
 	{"K_PlayOvertakeSound", lib_kOvertakeSound},
 	{"K_PlayLossSound", lib_kLossSound},
+	{"K_PlayIdleSound", lib_kIdleSound},
 	{"K_PlayPainSound", lib_kPainSound},
 	{"K_PlayHitEmSound", lib_kHitEmSound},
 	{"K_TryHurtSoundExchange", lib_kTryHurtSoundExchange},

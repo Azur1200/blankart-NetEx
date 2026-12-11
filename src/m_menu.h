@@ -561,6 +561,10 @@ void MD_DrawLevelStats(menupanelinst_t *pi);
 void MD_DrawReplayHut(menupanelinst_t *pi);
 void MD_DrawTimeAttackMenu(menupanelinst_t *pi);
 void MD_DrawSetupMultiPlayerMenu(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuCharacter(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuVehicle(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuFollower(menupanelinst_t *pi);
+void MD_DrawSetupMultiPlayerMenuTuning(menupanelinst_t *pi);
 void MD_DrawConnectMenu(menupanelinst_t *pi);
 void MD_DrawVideoMode(menupanelinst_t *pi);
 void MD_DrawAddons(menupanelinst_t *pi);
@@ -631,8 +635,25 @@ extern consvar_t cv_newgametype, cv_nextmap, cv_nextcup, cv_chooseskin, cv_serve
 extern consvar_t cv_dummygpdifficulty, cv_dummygpencore;
 extern consvar_t cv_dummymenuplayer, cv_dummyteam, cv_dummyspectate, cv_dummyscramble;
 extern consvar_t cv_dummystaff;
-extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_dummyfollower, cv_dummycolor;
+extern consvar_t cv_dummymultiplayer, cv_dummyip, cv_dummyname, cv_choosefollower, cv_dummycolor, cv_choosevehicle, cv_dummystats;
 extern consvar_t cv_dummyserverpage;
+
+typedef enum
+{
+	PSET_NONE,
+
+	PSET_CHARACTER,
+	PSET_CHARACTER_JUST,
+
+	PSET_VEHICLE,
+	PSET_VEHICLE_JUST,
+
+	PSET_FOLLOWER,
+	PSET_FOLLOWER_JUST,
+
+	PSET_TUNING,
+	PSET_TUNING_JUST,
+} playersetupstate_e;
 
 extern consvar_t cv_menucaps;
 // allow menu text to be displayed in lowercase
@@ -676,6 +697,8 @@ fixed_t M_GetMapThumbnail(mapnum_t mapnum, patch_t **out);
 
 void Skinsort_option_Onchange(void);
 void Skinselectstyle_option_Onchange(void);
+
+void Vehiclesort_option_Onchange(void);
 
 // Player Setup menu colors linked list
 struct menucolor_t {

@@ -416,6 +416,7 @@ TYPEDEF (portal_t);
 TYPEDEF (kartvoiceinfo_t);
 TYPEDEF (kartvoice_t);
 TYPEDEF (skin_t);
+TYPEDEF (vehicle_t);
 
 // r_splats.h
 TYPEDEF (floorsplat_t);
