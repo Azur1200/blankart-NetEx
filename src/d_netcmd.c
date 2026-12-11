@@ -600,8 +600,8 @@ consvar_t cv_kartstacking_invincibility_stackable = CVAR_INIT ("vanillaboost_inv
 //
 // S-Monitor
 //
-consvar_t cv_kartstacking_smonitor_speedboost = CVAR_INIT ("vanillaboost_smonitor_speedboost", "0.75", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
-consvar_t cv_kartstacking_smonitor_fastestspeed = CVAR_INIT ("vanillaboost_smonitor_fastestspeed", "80", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
+consvar_t cv_kartstacking_smonitor_speedboost = CVAR_INIT ("vanillaboost_smonitor_speedboost", "0.60", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
+consvar_t cv_kartstacking_smonitor_fastestspeed = CVAR_INIT ("vanillaboost_smonitor_fastestspeed", "65", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartstacking_smonitor_accelboost = CVAR_INIT ("vanillaboost_smonitor_accelboost", "3.8", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartstacking_smonitor_handleboost = CVAR_INIT ("vanillaboost_smonitor_handleboost", "0", CV_NETVAR|CV_CHEAT|CV_FLOAT|CV_GUARD, CV_Unsigned, NULL);
 consvar_t cv_kartstacking_smonitor_gripboost_min = CVAR_INIT ("vanillaboost_smonitor_gripboost_min", "0", CV_NETVAR|CV_CHEAT|CV_GUARD, CV_Unsigned, NULL);
@@ -894,6 +894,11 @@ static CV_PossibleValue_t smonitordecaytime_cons_t[] = {{1, "MIN"}, {6, "MAX"}, 
 consvar_t cv_kartsmonitor_decaytime = CVAR_INIT ("smonitor_decaytime", "2", CV_NETVAR|CV_CHEAT|CV_GUARD, smonitordecaytime_cons_t, NULL);
 
 consvar_t cv_kartsmonitor_intangible = CVAR_INIT ("smonitor_intangible", "On", CV_NETVAR|CV_CHEAT|CV_GUARD, CV_OnOff, NULL);
+
+// One minute is PLENTY.
+static CV_PossibleValue_t dnfprevention_cons_t[] = {{0, "MIN"}, {60, "MAX"}, {0, "Off"}, {0, NULL}};
+
+consvar_t cv_kartsmonitor_dnfprevention = CVAR_INIT ("smonitor_dnfprevention", "10", CV_NETVAR|CV_CHEAT|CV_GUARD, dnfprevention_cons_t, NULL);
 
 static CV_PossibleValue_t bubble_health_cons_t[] = {{12, "MIN"}, {255, "MAX"}, {0, NULL}};
 consvar_t cv_kartbubble_health = CVAR_INIT ("kartbubble_health", "51", CV_NETVAR|CV_CHEAT|CV_GUARD, bubble_health_cons_t, NULL);

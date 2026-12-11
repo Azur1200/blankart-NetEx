@@ -3187,6 +3187,8 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	int32_t progdelta = 0;
 	dboolean progupdate = false;
 
+	tic_t dnfprevent = 0;
+
 	tic_t laptime[LAP__MAX];
 
 	// Keep stuff shit
@@ -3316,6 +3318,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		progress = 0;
 		progdelta = 0;
 		progupdate = false;
+		dnfprevent = 0;
 
 		// keepstuff
 		ksflags = 0;
@@ -3378,6 +3381,8 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		itemroulette = players[player].itemroulette > 0 ? 1 : 0;
 		previtemroulette = players[player].previtemroulette > 0 ? 1 : 0;
 		roulettetype = players[player].roulettetype;
+
+		dnfprevent = players[player].dnfprevention;
 
 		if (players[player].itemflags & IF_ITEMOUT)
 		{
@@ -3598,6 +3603,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	p->progressthrumap = progress;
 	p->progressdelta = progdelta;
 	p->progressupdate = progupdate;
+	p->dnfprevention = dnfprevent;
 
 	// keepstuff
 	p->keepstuff.flags = ksflags;
@@ -4325,7 +4331,7 @@ static gametype_t defaultgametypes[] =
 	{
 		"Battle",
 		"GT_BATTLE",
-		GTR_BUMPERS|GTR_POINTS|GTR_RINGS|GTR_KARMA|GTR_WANTED|GTR_WANTEDSPB|GTR_ITEMARROWS|GTR_ITEMBREAKER|GTR_BATTLESTARTS|GTR_TIMELIMIT|GTR_POINTLIMIT|GTR_BATTLEODDS|GTR_CLOSERPLAYERS|GTR_BATTLEBOXES|GTR_BATTLESPEED|GTR_DOUBLEDFLASHTICS,
+		GTR_BUMPERS|GTR_POINTS|GTR_RINGS|GTR_KARMA|GTR_WANTED|GTR_ITEMARROWS|GTR_ITEMBREAKER|GTR_BATTLESTARTS|GTR_TIMELIMIT|GTR_POINTLIMIT|GTR_BATTLEODDS|GTR_CLOSERPLAYERS|GTR_BATTLEBOXES|GTR_BATTLESPEED|GTR_DOUBLEDFLASHTICS,
 		TOL_BATTLE,
 		int_battle,
 		0,

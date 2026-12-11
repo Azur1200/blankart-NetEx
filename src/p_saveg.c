@@ -1026,6 +1026,8 @@ static void P_NetSyncPlayers(savebuffer_t *save)
 
 		SYNC(players[i].postspawnsectordamage);
 		SYNCBOOLEAN(players[i].accelprompt);
+
+		SYNC(players[i].dnfprevention);
 	}
 	TracyCZoneEnd(__zone);
 }

@@ -1154,6 +1154,8 @@ struct player_t
 	// Makes a "HIT THE GAS!" prompt appear above the player
 	dboolean accelprompt;
 
+	tic_t dnfprevention; // Don't "NO CONTEST" this player for this long, no matter what.
+
 #ifdef HWRENDER
 	fixed_t fovadd; // adjust FOV for hw rendering
 #endif

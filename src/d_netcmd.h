@@ -236,6 +236,7 @@ extern consvar_t cv_kartsmonitor_congadist;
 extern consvar_t cv_kartsmonitor_decaydist;
 extern consvar_t cv_kartsmonitor_decaytime;
 extern consvar_t cv_kartsmonitor_intangible;
+extern consvar_t cv_kartsmonitor_dnfprevention;
 
 // Rank-score bounds
 extern consvar_t cv_kartrank_lowestscore, cv_kartrank_highestscore;

@@ -194,6 +194,9 @@ extern vector3_t clusterpoint, clusterdtf;
 #define SMONITORDECAYTIME CV_Get(&cv_kartsmonitor_decaytime)
 #define SMONITORINTANGIBLE CV_Get(&cv_kartsmonitor_intangible)
 
+// DNF Prevention
+#define DNFPREVENTIONTIME CV_Get(&cv_kartsmonitor_dnfprevention)
+
 // Precalculated constants for stacked boost diminishing
 // *Somewhat* matches old calc but doesn't use arrays, which makes it faster and more memory efficent
 #define DIMINISHPARAM CV_Get(&cv_kartstacking_diminishparam)
