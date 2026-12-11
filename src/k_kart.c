@@ -625,6 +625,8 @@ void K_RegisterKartStuff(void)
 
 	CV_RegisterVar(&cv_kartsmonitor_intangible);
 
+	CV_RegisterVar(&cv_kartsmonitor_dnfprevention);
+
 	// Ranking point values
 	CV_RegisterVar(&cv_kartrank_highestscore);
 	CV_RegisterVar(&cv_kartrank_lowestscore);
@@ -8969,6 +8971,9 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 
 	if (player->smonitortimer)
 	{
+		// Set DNF prevention if we have an S-Monitor going...
+		player->dnfprevention = (tic_t)(DNFPREVENTIONTIME * TICRATE) + 1;
+
 		if (player->smonitortimer > 2)
 		{
 			int16_t pingame = 0;

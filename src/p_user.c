@@ -4840,6 +4840,9 @@ void P_PlayerThink(player_t *player)
 	// Counters, time dependent power ups.
 	// Time Bonus & Ring Bonus count settings
 
+	if (player->dnfprevention)
+		player->dnfprevention--;
+
 	if (player->bumpertime)
 		player->bumpertime--;
 

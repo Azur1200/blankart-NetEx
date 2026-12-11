@@ -880,6 +880,11 @@ consvar_t cv_kartsmonitor_decaytime = CVAR_INIT ("smonitor_decaytime", "2", CV_N
 
 consvar_t cv_kartsmonitor_intangible = CVAR_INIT ("smonitor_intangible", "On", CV_NETVAR|CV_CHEAT|CV_GUARD, CV_OnOff, NULL);
 
+// One minute is PLENTY.
+static CV_PossibleValue_t dnfprevention_cons_t[] = {{0, "MIN"}, {60, "MAX"}, {0, "Off"}, {0, NULL}};
+
+consvar_t cv_kartsmonitor_dnfprevention = CVAR_INIT ("smonitor_dnfprevention", "10", CV_NETVAR|CV_CHEAT|CV_GUARD, dnfprevention_cons_t, NULL);
+
 static CV_PossibleValue_t bubble_health_cons_t[] = {{12, "MIN"}, {255, "MAX"}, {0, NULL}};
 consvar_t cv_kartbubble_health = CVAR_INIT ("kartbubble_health", "51", CV_NETVAR|CV_CHEAT|CV_GUARD, bubble_health_cons_t, NULL);
 
