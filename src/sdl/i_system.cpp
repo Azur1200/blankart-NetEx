@@ -143,6 +143,12 @@ typedef LPVOID (WINAPI *p_MapViewOfFile) (HANDLE, DWORD, DWORD, DWORD, SIZE_T);
 #include <time.h>
 #endif
 
+#ifdef _WIN32
+#define MIN_SLEEP_DURATION_MS 1.6
+#else
+#define MIN_SLEEP_DURATION_MS 2.1
+#endif
+
 const char *wadDefaultPaths[] = {
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
 	"/usr/local/share/games/SRB2Kart-V2",
