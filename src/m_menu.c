@@ -10867,8 +10867,8 @@ static void HandlePlayerSetupVehicleCleanup(void)
 
 static void HandlePlayerSetupTuningCleanup(void)
 {
-	uint8_t speed = css_sel_x;
-	uint8_t weight = css_sel_y;
+	uint8_t speed = CLAMP(css_sel_x, 0, 9);
+	uint8_t weight = CLAMP(css_sel_y, 0, 9);
 
 	CV_SetValue(&cv_dummystats, weight * TUNINGGRIDWIDTH + speed);
 }
@@ -11676,7 +11676,7 @@ int32_t MR_SetupMultiPlayer(int32_t arg)
 
 	if (cv_dummyrestatspeed[arg].value || cv_dummyrestatweight[arg].value)
 	{
-		CV_SetValue(&cv_dummystats, (cv_dummyrestatweight[arg].value - 1) * TUNINGGRIDWIDTH + (cv_dummyrestatspeed[arg].value - 1));
+		CV_SetValue(&cv_dummystats, (CLAMP(cv_dummyrestatweight[arg].value, 0, 9) - 1) * TUNINGGRIDWIDTH + (CLAMP(cv_dummyrestatspeed[arg].value, 0, 9) - 1));
 		css_tuning_active = true;
 	}
 	else
