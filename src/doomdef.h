@@ -227,9 +227,9 @@ enum {
 
 // Name of local directory for config files and savegames
 #if (((defined (__unix__) && !defined (MSDOS)) || defined (UNIXCOMMON)) && !defined (__CYGWIN__)) && !defined (__APPLE__)
-#define DEFAULTDIR ".srb2kart-v2"
+#define DEFAULTDIR ".blankart"
 #else
-#define DEFAULTDIR "srb2kart-v2"
+#define DEFAULTDIR "blankart"
 #endif
 
 #include "g_state.h"

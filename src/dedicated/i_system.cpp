@@ -153,13 +153,13 @@ typedef LPVOID (WINAPI *p_MapViewOfFile) (HANDLE, DWORD, DWORD, DWORD, SIZE_T);
 
 const char *wadDefaultPaths[] = {
 #if defined (__unix__) || defined(__APPLE__) || defined (UNIXCOMMON)
-	"/usr/local/share/games/SRB2Kart-V2",
-	"/usr/local/games/SRB2Kart-V2",
-	"/usr/share/games/SRB2Kart-V2",
-	"/usr/games/SRB2Kart-V2",
+	"/usr/local/share/games/Blankart",
+	"/usr/local/games/Blankart",
+	"/usr/share/games/Blankart",
+	"/usr/games/Blankart",
 #elif defined (_WIN32)
-	"c:\\games\\SRB2Kart-V2",
-	"\\games\\SRB2Kart-V2",
+	"c:\\games\\Blankart",
+	"\\games\\Blankart",
 #endif
 	NULL
 };
