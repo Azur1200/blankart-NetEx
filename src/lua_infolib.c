@@ -874,8 +874,6 @@ static int lib_setState(lua_State *L)
 			default: // ?!
 				return luaL_typerror(L, 3, "function");
 			}
-
-			break;
 		} else if (i == 5 || (str && fastcmp(str, "var1"))) {
 			state->var1 = (int32_t)luaL_checkinteger(L, 3);
 		} else if (i == 6 || (str && fastcmp(str, "var2"))) {
