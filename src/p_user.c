@@ -4065,7 +4065,7 @@ void P_DoTimeOver(player_t *player)
 		
 		if ((!P_MobjWasRemoved(player->mo)) && !(skins[player->skin]->flags & SF_OLDDEATH))
 		{
-			P_SetMobjState(player->mo, player->mo->info->xdeathstate);
+			P_SetPlayerMobjState(player->mo, player->mo->info->xdeathstate);
 		}
 	}
 
