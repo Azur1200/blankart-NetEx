@@ -373,6 +373,10 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 			}
 			return voice->good;
 		case sfx_kdnf: // Killed by DNF
+			if (!voice->dnf)
+			{
+				return voice->lose;
+			}
 			return voice->dnf;
 		case sfx_kcsel: // CSS select
 			if (!voice->select)
