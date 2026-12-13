@@ -1149,7 +1149,7 @@ void D_SRB2Loop(void)
 		{
 			renderdeltatics = FLOAT_TO_FIXED(deltatics);
 
-			const dboolean lagging = ((deltatics >= 1.0) || hu_stopped);
+			const dboolean lagging = ((deltatics >= 1.0) || (hu_stopped && !CL_PredIsSmoothingActive()));
 
 			I_UpdateTime(cv_timescale.value);
 

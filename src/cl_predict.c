@@ -66,7 +66,7 @@ dboolean cl_pred_active_flag = false;
 // Netcode: Console settings (CVars) for tuning prediction & netcode features
 // =========================================================================
 
-static CV_PossibleValue_t cl_movement_maxtics_cons_t[] = {{0, "MIN"}, {16, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t cl_movement_maxtics_cons_t[] = {{0, "MIN"}, {24, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t cl_movement_smoothrate_cons_t[] = {{1, "MIN"}, {100, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t cl_netrepeatinput_cons_t[] = {{0, "MIN"}, {CLPRED_MAX_REPEAT, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t cl_movement_debug_cons_t[] = {{0, "MIN"}, {2, "MAX"}, {0, NULL}};
@@ -74,7 +74,7 @@ static CV_PossibleValue_t cl_movement_selftest_cons_t[] = {{0, "MIN"}, {12, "MAX
 static CV_PossibleValue_t cl_newcollision_hardness_cons_t[] = {{0, "MIN"}, {800, "MAX"}, {0, NULL}};
 
 consvar_t cv_cl_movement = CVAR_INIT("cl_movement", "On", CV_SAVE, CV_OnOff, NULL); // Turn client-side kart prediction On/Off
-consvar_t cv_cl_movement_maxtics = CVAR_INIT("cl_movement_maxtics", "12", CV_SAVE, cl_movement_maxtics_cons_t, NULL); // Max game tics to predict ahead (12 tics ~= 340 ms)
+consvar_t cv_cl_movement_maxtics = CVAR_INIT("cl_movement_maxtics", "16", CV_SAVE, cl_movement_maxtics_cons_t, NULL); // Max game tics to predict ahead (16 tics ~= 455 ms)
 consvar_t cv_cl_movement_smooth = CVAR_INIT("cl_movement_smooth", "On", CV_SAVE, CV_OnOff, NULL); // Smoothly blend away server corrections instead of snapping
 consvar_t cv_cl_movement_smoothrate = CVAR_INIT("cl_movement_smoothrate", "35", CV_SAVE, cl_movement_smoothrate_cons_t, NULL); // How fast visual correction error fades out
 consvar_t cv_cl_netrepeatinput = CVAR_INIT("cl_netrepeatinput", "2", CV_SAVE, cl_netrepeatinput_cons_t, NULL); // Extra recent backup inputs packed in each packet for packet loss
@@ -238,9 +238,12 @@ dboolean CL_DecodeTiccmdDelta(ticcmd_t *out_cmd, const ticcmd_t *base, const uin
 // redundant backups, and remembers which input number ran on each game tic.
 // =========================================================================
 
-#define CLPRED_SV_QUEUE_CAP      8
-#define CLPRED_SV_MAX_QUEUE      5
+#define CLPRED_SV_QUEUE_CAP      10
+#define CLPRED_SV_MAX_QUEUE      7
 #define CLPRED_SV_DRAIN_TICS     12
+#define CLPRED_SV_MIN_CUSHION    1
+#define CLPRED_SV_MAX_CUSHION    3
+#define CLPRED_SV_DECAY_TICS     (30 * TICRATE)
 
 typedef struct sv_pred_entry_s
 {
@@ -260,6 +263,8 @@ typedef struct sv_pred_node_s
 	sv_pred_entry_t queue[CLPRED_SV_QUEUE_CAP];
 	uint8_t queue_len;
 	uint8_t high_queue_tics;
+	uint8_t target_cushion;
+	uint16_t clean_tics;
 
 	tic_t tic_ack_tic[BACKUPTICS];
 	uint32_t tic_ack_seq[BACKUPTICS];
@@ -420,16 +425,20 @@ void SV_PredPopPlayerCmd(int32_t node, tic_t tic, ticcmd_t *out_cmd)
 
 	if (pn->queue_len > 0)
 	{
-		// Maintain a steady 1-tic post-pop jitter/loss cushion (queue_len == 2 before pop)
-		// so +-14ms jitter or single dropped packets recovered via cl_netrepeatinput
-		// cause zero underruns and zero reconciliations. Hard ceiling: 2 post-pop tics.
-		while (pn->queue_len > 3)
+		// Adaptive per-player post-pop jitter cushion: stays at 1 tic (~28ms) on clean
+		// connections, gently widens up to 3 tics (~85ms) after jitter underruns, and
+		// tightens back down after 30 seconds of clean delivery.
+		uint8_t cushion = (pn->target_cushion >= CLPRED_SV_MIN_CUSHION)
+			? pn->target_cushion : CLPRED_SV_MIN_CUSHION;
+		uint8_t hard_cap = (uint8_t)(cushion + 2);
+
+		while (pn->queue_len > hard_cap)
 		{
 			SV_PredQueueShiftOldest(pn);
 			pn->trimmed++;
 		}
 
-		if (pn->queue_len >= 3)
+		if (pn->queue_len >= hard_cap)
 		{
 			pn->high_queue_tics++;
 			if (pn->high_queue_tics >= CLPRED_SV_DRAIN_TICS)
@@ -449,11 +458,29 @@ void SV_PredPopPlayerCmd(int32_t node, tic_t tic, ticcmd_t *out_cmd)
 		pn->last_exec_seq = pn->queue[0].seq;
 		pn->last_underrun = false;
 		SV_PredQueueShiftOldest(pn);
+
+		if (cushion > CLPRED_SV_MIN_CUSHION)
+		{
+			if (++pn->clean_tics >= CLPRED_SV_DECAY_TICS)
+			{
+				pn->target_cushion = (uint8_t)(cushion - 1);
+				pn->clean_tics = 0;
+			}
+		}
 	}
 	else
 	{
-		// True underrun: hold previous controls, mark not received
+		// True underrun: hold previous controls, mark not received, and widen this player's
+		// jitter cushion by 1 tic per underrun episode (up to CLPRED_SV_MAX_CUSHION).
 		pn->high_queue_tics = 0;
+		pn->clean_tics = 0;
+		if (!pn->last_underrun)
+		{
+			uint8_t cur = (pn->target_cushion >= CLPRED_SV_MIN_CUSHION)
+				? pn->target_cushion : CLPRED_SV_MIN_CUSHION;
+			if (cur < CLPRED_SV_MAX_CUSHION)
+				pn->target_cushion = (uint8_t)(cur + 1);
+		}
 		out_cmd->flags &= ~TICCMD_RECEIVED;
 		pn->last_underrun = true;
 		pn->underruns++;
@@ -466,8 +493,10 @@ void SV_PredPopPlayerCmd(int32_t node, tic_t tic, ticcmd_t *out_cmd)
 
 	if (cv_cl_movement_debug.value >= 2 && (tic % TICRATE) == 0)
 	{
-		CONS_Printf("[SV_PRED] node=%d tic=%u exec_seq=%u recv_seq=%u qlen=%u pkts=%u queued=%u recov=%u under=%u trim=%u\n",
-			node, tic, pn->last_exec_seq, pn->last_recv_seq, pn->queue_len,
+		uint8_t cur_cush = (pn->target_cushion >= CLPRED_SV_MIN_CUSHION)
+			? pn->target_cushion : CLPRED_SV_MIN_CUSHION;
+		CONS_Printf("[SV_PRED] node=%d tic=%u exec_seq=%u recv_seq=%u qlen=%u cush=%u pkts=%u queued=%u recov=%u under=%u trim=%u\n",
+			node, tic, pn->last_exec_seq, pn->last_recv_seq, pn->queue_len, cur_cush,
 			pn->packets_recv, pn->cmds_queued, pn->cmds_recovered, pn->underruns, pn->trimmed);
 	}
 }
@@ -731,6 +760,7 @@ typedef struct cl_pred_state_s
 	uint32_t smooth_reconciles;
 	uint32_t smooth_snaps;
 	fixed_t max_reconcile_xy;
+	tic_t last_hud_countdown_tic;
 
 	// Netcode: Central dynamic sound filter + client-only 3D ghost visual-effect pool
 #define CLPRED_MAX_SOUND_EVENTS   64
@@ -876,7 +906,7 @@ typedef struct cl_pred_state_s
 #define CLPRED_VIS_OWNER_HASH_SIZE    2048
 #define CLPRED_MAX_LAUNCH_ITEMS       16
 #define CLPRED_MAX_NEAR_BOXES         24
-#define CLPRED_EXTRAP_STEPS           16
+#define CLPRED_EXTRAP_STEPS           24
 #define CLPRED_MAX_EXTRAP_PLAYERS     12
 #define CLPRED_MAX_RIVAL_ATTACHED     384
 #define CLPRED_MAX_UNLINKED_FOLLOWERS 64
@@ -1401,6 +1431,7 @@ static void CL_PredResetVisualState(void)
 	cl_pred.pose_old.valid = false;
 	cl_pred.pose_new.valid = false;
 	cl_pred.last_head_seq = 0;
+	cl_pred.last_hud_countdown_tic = 0;
 	CL_PredClearLocalSmoothErr();
 	cl_pred.in_confirmed_tic = false;
 	cl_pred.emitting_pred_audio = false;
@@ -2212,6 +2243,8 @@ static void CL_PredReplayOnConsolePlayer(
 			work_mo.scale = saved_pre_scale;
 		CL_PredApplyLuaPostBoost(&players[consoleplayer], lvis);
 
+		// Mirror THINK_MAIN surface thinkers (carrying conveyors, sector/FOF friction, wind/water pushers)
+		P_PredApplySurfaceThinkers(&work_mo);
 		P_PredPlayerMobjThink(&work_mo);
 
 		if (allow_dynamic_extrap)
@@ -4029,12 +4062,40 @@ const player_t *CL_PredGetTurnPlayer(void)
 	return &cl_pred.shadow_player;
 }
 
-// Netcode: Return our predicted kart for local HUD elements (speedometer, drift meter, laps, items)
+// Netcode: Return our predicted kart for local HUD elements (speedometer, drift meter, laps, items, input display)
 const player_t *CL_PredGetHudPlayer(const player_t *stplyr)
 {
 	if (stplyr && CL_PredShadowReady() && gamestate == GS_LEVEL && stplyr == &players[consoleplayer])
 		return &cl_pred.shadow_player;
 	return stplyr;
+}
+
+// Netcode: Keep the start-of-race "3, 2, 1, GO!" countdown synced to our predicted kart's launch tick
+tic_t CL_PredGetHudLeveltime(const player_t *stplyr)
+{
+	tic_t hudtime;
+
+	if (leveltime < introtime)
+		cl_pred.last_hud_countdown_tic = 0;
+
+	if (!stplyr || !CL_PredShadowReady() || gamestate != GS_LEVEL || stplyr != &players[consoleplayer])
+		return leveltime;
+
+	hudtime = leveltime + cl_pred.predicted_tics;
+	if (hudtime < cl_pred.last_hud_countdown_tic)
+		hudtime = cl_pred.last_hud_countdown_tic;
+	else
+		cl_pred.last_hud_countdown_tic = hudtime;
+
+	return hudtime;
+}
+
+// Netcode: True when prediction is actively stepping camera 0 without being stuck at the cap
+dboolean CL_PredIsSmoothingActive(void)
+{
+	return CL_PredIsDrivingCamera0()
+		&& cv_cl_movement_maxtics.value > 0
+		&& cl_pred.queue_len < (uint32_t)cv_cl_movement_maxtics.value;
 }
 
 // Netcode: Gradually shrink visual correction offsets each rendered frame so server fixes glide smoothly
@@ -6077,6 +6138,7 @@ static void CL_PredReplayRivalPlayer(
 			work_mo.scale = saved_pre_scale;
 		CL_PredApplyLuaPostBoost(&players[pidx], lvis);
 
+		P_PredApplySurfaceThinkers(&work_mo);
 		P_PredPlayerMobjThink(&work_mo);
 		CL_PredApplyAfterThinkTail(&players[pidx], &work_mo);
 

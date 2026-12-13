@@ -122,6 +122,7 @@ void P_PredInitTouchingSectorsFromList(struct sector_t *const *secs, int32_t cou
 void P_PredUpdateTouchingSectors(mobj_t *thing);
 int32_t P_PredGetTouchingSectors(struct sector_t **out_sectors, int32_t max_sectors);
 void P_PredPlayerThink(player_t *player);
+void P_PredApplySurfaceThinkers(mobj_t *thing);
 void P_PredPlayerMobjThink(mobj_t *mobj);
 void P_PredCheckDashPanels(player_t *player);
 void P_PredCheckSneakerPanelsAtPos(mobj_t *thing);
@@ -142,8 +143,10 @@ dboolean CL_PredGetRivalStepPos(int32_t rival_idx, uint32_t pred_step, fixed_t *
 // Draws our kart, camera, steering feel, and HUD using the smooth predicted position instead of the delayed server one
 const player_t *CL_PredGetTurnPlayer(void);
 const player_t *CL_PredGetHudPlayer(const player_t *stplyr);
+tic_t CL_PredGetHudLeveltime(const player_t *stplyr);
 dboolean CL_PredIsDrivingCamera0(void);
 dboolean CL_PredIsSteppingCamera0(void);
+dboolean CL_PredIsSmoothingActive(void);
 
 // Netcode: Snapshot native vs. Lua-modified kart visuals and boost tweaks on each confirmed tic
 // so client prediction preserves mod animations, colors, tilts, and boost feel with 100% BLua compatibility

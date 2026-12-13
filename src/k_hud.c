@@ -5960,19 +5960,19 @@ static void K_drawKartFinish(void)
 	}
 }
 
-static void K_drawKartStartCountdown(void)
+static void K_drawKartStartCountdown(tic_t hudtime)
 {
 	int32_t pnum = 0;
 
-	if (leveltime > starttime-(3*TICRATE))
+	if (hudtime > starttime-(3*TICRATE))
 	{
 
-		if (leveltime >= starttime-(2*TICRATE)) // 2
+		if (hudtime >= starttime-(2*TICRATE)) // 2
 			pnum++;
-		if (leveltime >= starttime-TICRATE) // 1
+		if (hudtime >= starttime-TICRATE) // 1
 			pnum++;
 
-		if (leveltime >= starttime) // GO!
+		if (hudtime >= starttime) // GO!
 		{
 			uint8_t i;
 			uint8_t numplayers = 0;
@@ -5995,7 +5995,7 @@ static void K_drawKartStartCountdown(void)
 			}*/
 		}
 
-		if ((leveltime % (2*5)) / 5) // blink
+		if ((hudtime % (2*5)) / 5) // blink
 			pnum += 5;
 		if (r_splitscreen) // splitscreen
 			pnum += 10;
@@ -6294,8 +6294,9 @@ static void K_drawInput(void)
 	const int32_t accent2 = splitflags | skincolors[hudcolor].ramp[9];
 	const uint8_t *hudcolormap = R_GetTranslationColormap(0, hudcolor, GTC_CACHE);
 
-	dboolean usingtilt = (stplyr->cmd.flags & TICCMD_USINGTILT);
-	dboolean excesstilt = (stplyr->cmd.flags & TICCMD_EXCESSTILT);
+	const player_t *inplyr = CL_PredGetHudPlayer(stplyr);
+	dboolean usingtilt = (inplyr->cmd.flags & TICCMD_USINGTILT);
+	dboolean excesstilt = (inplyr->cmd.flags & TICCMD_EXCESSTILT);
 	fixed_t tilt;
 	uint8_t *colormap;
 
@@ -6314,7 +6315,7 @@ static void K_drawInput(void)
 #define BUTTH 11
 
 #define drawbutt(xoffs, butt, symb)\
-	if ((K_GetKartButtons(stplyr) & butt))\
+	if ((K_GetKartButtons(inplyr) & butt))\
 	{\
 		offs = 2*FRACUNIT;\
 		col = accent1;\
@@ -6342,7 +6343,7 @@ static void K_drawInput(void)
 
 	if (cv_showinput.value > 1)
 	{
-		int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
+		int16_t turning = encoremode ? -inplyr->cmd.turning : inplyr->cmd.turning;
 		int32_t joyx, joyxoffs, joyy, joyyoffs;
 		joyxoffs = -8, joyyoffs = -24;
 		joyx = x>>FRACBITS, joyy = y>>FRACBITS;
@@ -6361,22 +6362,22 @@ static void K_drawInput(void)
 
 		if (cv_showinput.value == 2)
 		{
-			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/80), ((joyy+joyyoffs+2)<<FRACBITS)-((stplyr->cmd.throwdir<<FRACBITS)/80), FRACUNIT, splitflags, joyknob, shadowcolormap);
-			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/64), ((joyy+joyyoffs+1)<<FRACBITS)-((stplyr->cmd.throwdir<<FRACBITS)/64), FRACUNIT, splitflags, joyknob, hudcolormap);
+			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/80), ((joyy+joyyoffs+2)<<FRACBITS)-((inplyr->cmd.throwdir<<FRACBITS)/80), FRACUNIT, splitflags, joyknob, shadowcolormap);
+			V_DrawFixedPatch(((joyx+joyxoffs+3)<<FRACBITS)-((turning<<FRACBITS)/64), ((joyy+joyyoffs+1)<<FRACBITS)-((inplyr->cmd.throwdir<<FRACBITS)/64), FRACUNIT, splitflags, joyknob, hudcolormap);
 		}
 		else
 		{
 			// joystick hole
-			if (stplyr->cmd.turning || stplyr->cmd.throwdir)
+			if (inplyr->cmd.turning || inplyr->cmd.throwdir)
 			{
 				V_DrawFill(joyx+joyxoffs+5, joyy+joyyoffs+4, 6, 6, splitflags|accent1);
 			}
 			// joystick top and back
 			V_DrawFill(joyx+joyxoffs+3-turning/80,
-				joyy+joyyoffs+2-stplyr->cmd.throwdir/80,
+				joyy+joyyoffs+2-inplyr->cmd.throwdir/80,
 				10, 10, splitflags|31);
 			V_DrawFill(joyx+joyxoffs+3-turning/64,
-				joyy+joyyoffs+1-stplyr->cmd.throwdir/64,
+				joyy+joyyoffs+1-inplyr->cmd.throwdir/64,
 				10, 10, splitflags|accent1);
 		}
 
@@ -6410,7 +6411,7 @@ static void K_drawInput(void)
 		patch_t *workingPic = kp_inputwheel;
 		patch_t *shadowPic = kp_inputwheel_shadow;
 
-		int16_t turning = encoremode ? -stplyr->cmd.turning : stplyr->cmd.turning;
+		int16_t turning = encoremode ? -inplyr->cmd.turning : inplyr->cmd.turning;
 		angle_t rotate = FixedAngle(60 * FixedDiv(abs(turning), 1024) * intsign(turning));
 
 		if (!K_GetHudColor())
@@ -7544,22 +7545,25 @@ void K_drawKartHUD(void)
 	}
 
 	// Draw the countdowns after everything else.
-	if (!(gametypes[gametype]->rules & GTR_NOCOUNTDOWN) && starttime != introtime
-	&& leveltime >= introtime
-	&& leveltime < starttime+TICRATE)
 	{
-		K_drawKartStartCountdown();
-	}
-	else if (racecountdown && (!r_splitscreen || !stplyr->exiting))
-	{
-		char *countstr = va("%d", racecountdown/TICRATE);
-
-		if (r_splitscreen > 1)
-			V_DrawCenteredString(BASEVIDWIDTH/4, LAPS_Y+1, V_SPLITSCREEN, countstr);
-		else
+		tic_t countdown_time = CL_PredGetHudLeveltime(stplyr);
+		if (!(gametypes[gametype]->rules & GTR_NOCOUNTDOWN) && starttime != introtime
+		&& countdown_time >= introtime
+		&& countdown_time < starttime+TICRATE)
 		{
-			int32_t karlen = strlen(countstr)*6; // half of 12
-			V_DrawKartString((BASEVIDWIDTH/2)-karlen, LAPS_Y+3, V_SNAPTOBOTTOM, countstr);
+			K_drawKartStartCountdown(countdown_time);
+		}
+		else if (racecountdown && (!r_splitscreen || !stplyr->exiting))
+		{
+			char *countstr = va("%d", racecountdown/TICRATE);
+
+			if (r_splitscreen > 1)
+				V_DrawCenteredString(BASEVIDWIDTH/4, LAPS_Y+1, V_SPLITSCREEN, countstr);
+			else
+			{
+				int32_t karlen = strlen(countstr)*6; // half of 12
+				V_DrawKartString((BASEVIDWIDTH/2)-karlen, LAPS_Y+3, V_SNAPTOBOTTOM, countstr);
+			}
 		}
 	}
 

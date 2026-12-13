@@ -6017,6 +6017,18 @@ static void P_PredProcessSectorDashPanels(player_t *player, sector_t *sector, se
 	isTouching = (roversector != NULL) || P_IsMobjTouchingSectorPlane(player->mo, sector);
 	panelcoltype = K_GetPanelGrazeType();
 
+	if (sector->specialflags & SSF_WINDCURRENT)
+		player->onconveyor = 2;
+	if (sector->specialflags & SSF_CONVEYOR)
+		player->onconveyor = 4;
+	if (sector->specialflags & SSF_FAN)
+	{
+		player->mo->momz += mobjinfo[MT_FAN].mass / 4;
+		if (player->mo->momz > mobjinfo[MT_FAN].mass)
+			player->mo->momz = mobjinfo[MT_FAN].mass;
+		P_ResetPlayer(player);
+	}
+
 	if (panelcoltype == PANELCOL_CENTER || panelcoltype == PANELCOL_GRAZE)
 	{
 		if (sector->specialflags & SSF_SNEAKERPANEL)
@@ -6046,6 +6058,13 @@ static void P_PredProcessSectorDashPanels(player_t *player, sector_t *sector, se
 
 	if (!udmf && mapnamespace == MNS_SRB2KART)
 	{
+		if (GETSECSPECIAL(sector->special, 4) == 5 && !(sector->specialflags & SSF_FAN))
+		{
+			player->mo->momz += mobjinfo[MT_FAN].mass / 4;
+			if (player->mo->momz > mobjinfo[MT_FAN].mass)
+				player->mo->momz = mobjinfo[MT_FAN].mass;
+			P_ResetPlayer(player);
+		}
 		if (GETSECSPECIAL(sector->special, 4) == 6
 			&& !(sector->specialflags & SSF_SNEAKERPANEL)
 			&& (roversector || isTouching))
@@ -6100,6 +6119,9 @@ void P_PredCheckDashPanels(player_t *player)
 	// 0. Check static MT_SNEAKERPANEL objects at final post-move position
 	// (mirrors MT_SNEAKERPANEL's own P_TryMove(panel, panel->x, panel->y) thinker in P_RunThinkers)
 	P_PredCheckSneakerPanelsAtPos(player->mo);
+
+	// 0b. Read-only terrain friction and outrun flags (mirrors K_ProcessTerrainEffect regardless of panelcoltype)
+	K_PredProcessTerrainSurface(player);
 
 	// 1. Terrain-based sneaker / waterrun / spring panels (mirrors K_ProcessTerrainEffect)
 	if (player->mo->terrain && K_AffectingTerrainActive()
@@ -10285,6 +10307,367 @@ void T_Pusher(void *thinker)
 			if (p->exclusive)
 				thing->eflags |= MFE_PUSHED;
 		}
+	}
+}
+
+static inline dboolean P_PredSectorInList(sector_t *const *secs, int32_t count, const sector_t *target)
+{
+	int32_t i;
+
+	for (i = 0; i < count; i++)
+	{
+		if (secs[i] == target)
+			return true;
+	}
+	return false;
+}
+
+static void P_PredApplyScroll(const scroll_t *s, mobj_t *thing, sector_t *const *secs, int32_t sec_count)
+{
+	fixed_t dx, dy;
+	sector_t *sec;
+	dboolean is3dblock = false;
+	size_t i;
+	int32_t sect;
+	ffloor_t *rover;
+
+	if (s->type != sc_carry && s->type != sc_carry_ceiling)
+		return;
+	if (s->affectee < 0 || (size_t)s->affectee >= numsectors)
+		return;
+
+	dx = s->dx;
+	dy = s->dy;
+
+	if (s->control != -1)
+	{
+		fixed_t height, delta;
+		if (s->control < 0 || (size_t)s->control >= numsectors)
+			return;
+		height = sectors[s->control].floorheight + sectors[s->control].ceilingheight;
+		delta = height - s->last_height;
+		dx = FixedMul(dx, delta);
+		dy = FixedMul(dy, delta);
+	}
+
+	if (s->accel)
+	{
+		dx += s->vdx;
+		dy += s->vdy;
+	}
+
+	sec = sectors + s->affectee;
+
+	if (s->type == sc_carry)
+	{
+		for (i = 0; i < sec->linecount; i++)
+		{
+			line_t *line = sec->lines[i];
+
+			if (line->special < 100 || line->special >= 300)
+				is3dblock = false;
+			else
+				is3dblock = true;
+
+			if (!is3dblock)
+				continue;
+
+			TAG_ITER_SECTORS(line->args[0], sect)
+			{
+				sector_t *psec = sectors + sect;
+				fixed_t height;
+
+				if (!P_PredSectorInList(secs, sec_count, psec))
+					continue;
+
+				for (rover = psec->ffloors; rover; rover = rover->next)
+				{
+					if (rover->master == line)
+						break;
+				}
+				if (!rover || !(rover->fofflags & FOF_EXISTS))
+					continue;
+
+				if (thing->eflags & MFE_PUSHED)
+					continue;
+
+				height = P_GetSpecialBottomZ(thing, sec, psec);
+
+				if (!(thing->flags & MF_NOCLIP) &&
+					(!(thing->flags & MF_NOGRAVITY || thing->z + thing->height != height)))
+				{
+					P_DoScrollMove(thing, dx, dy, s->exclusive);
+				}
+			}
+		}
+
+		if (!is3dblock && P_PredSectorInList(secs, sec_count, sec) && !(thing->eflags & MFE_PUSHED))
+		{
+			fixed_t height = P_GetSpecialBottomZ(thing, sec, sec);
+
+			if (!(thing->flags & MF_NOCLIP) &&
+				(!(thing->flags & MF_NOGRAVITY || thing->z > height)))
+			{
+				P_DoScrollMove(thing, dx, dy, s->exclusive);
+			}
+		}
+	}
+	else // sc_carry_ceiling
+	{
+		for (i = 0; i < sec->linecount; i++)
+		{
+			line_t *line = sec->lines[i];
+
+			if (line->special < 100 || line->special >= 300)
+				is3dblock = false;
+			else
+				is3dblock = true;
+
+			if (!is3dblock)
+				continue;
+
+			TAG_ITER_SECTORS(line->args[0], sect)
+			{
+				sector_t *psec = sectors + sect;
+				fixed_t height;
+
+				if (!P_PredSectorInList(secs, sec_count, psec))
+					continue;
+
+				for (rover = psec->ffloors; rover; rover = rover->next)
+				{
+					if (rover->master == line)
+						break;
+				}
+				if (!rover || !(rover->fofflags & FOF_EXISTS))
+					continue;
+
+				if (thing->eflags & MFE_PUSHED)
+					continue;
+
+				height = P_GetSpecialTopZ(thing, sec, psec);
+
+				if (!(thing->flags & MF_NOCLIP) &&
+					(!(thing->flags & MF_NOGRAVITY || thing->z != height)))
+				{
+					P_DoScrollMove(thing, dx, dy, s->exclusive);
+				}
+			}
+		}
+
+		if (!is3dblock && P_PredSectorInList(secs, sec_count, sec) && !(thing->eflags & MFE_PUSHED))
+		{
+			fixed_t height = P_GetSpecialTopZ(thing, sec, sec);
+
+			if (!(thing->flags & MF_NOCLIP) &&
+				(!(thing->flags & MF_NOGRAVITY || thing->z + thing->height < height)))
+			{
+				P_DoScrollMove(thing, dx, dy, s->exclusive);
+			}
+		}
+	}
+}
+
+static void P_PredApplyFriction(const friction_t *f, mobj_t *thing, sector_t *const *secs, int32_t sec_count)
+{
+	sector_t *sec, *referrer = NULL;
+
+	if (f->affectee < 0 || (size_t)f->affectee >= numsectors)
+		return;
+
+	sec = sectors + f->affectee;
+	if (!P_PredSectorInList(secs, sec_count, sec))
+		return;
+
+	if (f->roverfriction)
+	{
+		if (f->referrer < 0 || (size_t)f->referrer >= numsectors)
+			return;
+		referrer = sectors + f->referrer;
+	}
+
+	if ((!(thing->flags & (MF_NOGRAVITY | MF_NOCLIP)) && thing->z == thing->floorz) && P_AllowFriction(thing))
+	{
+		if (f->roverfriction)
+		{
+			if (thing->floorz != P_GetSpecialTopZ(thing, referrer, sec))
+				return;
+
+			if ((thing->friction == ORIG_FRICTION) || (f->friction < thing->friction))
+			{
+				thing->friction = f->friction;
+				if (thing->player)
+					thing->movefactor = f->movefactor;
+			}
+		}
+		else if (P_GetSpecialBottomZ(thing, sec, sec) == thing->floorz
+			&& ((thing->friction == ORIG_FRICTION) || (f->friction < thing->friction)))
+		{
+			thing->friction = f->friction;
+			if (thing->player)
+				thing->movefactor = f->movefactor;
+		}
+	}
+}
+
+static void P_PredApplyPusher(const pusher_t *p, mobj_t *thing, sector_t *const *secs, int32_t sec_count)
+{
+	sector_t *sec, *referrer = NULL;
+	fixed_t x_mag, y_mag, z_mag;
+	fixed_t xspeed = 0, yspeed = 0, zspeed = 0;
+	dboolean inFOF = false, touching = false, moved = false;
+
+	if (p->affectee < 0 || (size_t)p->affectee >= numsectors)
+		return;
+
+	sec = sectors + p->affectee;
+	if (!P_PredSectorInList(secs, sec_count, sec))
+		return;
+
+	if (p->roverpusher)
+	{
+		if (p->referrer < 0 || (size_t)p->referrer >= numsectors)
+			return;
+		referrer = sectors + p->referrer;
+		if (mapnamespace == MNS_SRB2KART && !(referrer->specialflags & SSF_WINDCURRENT))
+			return;
+	}
+
+	if (thing->flags & (MF_NOGRAVITY | MF_NOCLIP))
+		return;
+	if (thing->eflags & MFE_PUSHED)
+		return;
+
+	x_mag = p->x_mag >> PUSH_FACTOR;
+	y_mag = p->y_mag >> PUSH_FACTOR;
+	z_mag = p->z_mag >> PUSH_FACTOR;
+
+	if (p->roverpusher)
+	{
+		fixed_t top = P_GetSpecialTopZ(thing, referrer, sec);
+		fixed_t bottom = P_GetSpecialBottomZ(thing, referrer, sec);
+
+		if (thing->eflags & MFE_VERTICALFLIP)
+		{
+			if (bottom > thing->z + thing->height
+				|| top < (thing->z + (thing->height >> 1)))
+				return;
+
+			if (thing->z < bottom)
+				touching = true;
+			if (thing->z + (thing->height >> 1) > bottom)
+				inFOF = true;
+		}
+		else
+		{
+			if (top < thing->z || bottom > (thing->z + (thing->height >> 1)))
+				return;
+
+			if (thing->z + thing->height > top)
+				touching = true;
+			if (thing->z + (thing->height >> 1) < top)
+				inFOF = true;
+		}
+	}
+	else
+	{
+		if (thing->z == P_GetSpecialBottomZ(thing, sec, sec))
+			touching = true;
+		else if (udmf || p->type != p_current || z_mag != 0)
+			inFOF = true;
+	}
+
+	if (!touching && !inFOF)
+		return;
+
+	if (mapnamespace == MNS_SRB2KART && p->type == p_wind && touching)
+	{
+		xspeed = x_mag >> 1;
+		yspeed = y_mag >> 1;
+		zspeed = z_mag >> 1;
+		moved = true;
+	}
+	else if (inFOF || (p->type == p_current && (mapnamespace == MNS_SRB2KART || touching)))
+	{
+		xspeed = x_mag;
+		yspeed = y_mag;
+		zspeed = z_mag;
+		moved = true;
+	}
+	else if (p->type == p_wind && touching)
+	{
+		xspeed = x_mag >> 1;
+		yspeed = y_mag >> 1;
+		zspeed = z_mag >> 1;
+		moved = true;
+	}
+
+	thing->momx += xspeed;
+	thing->momy += yspeed;
+	thing->momz += zspeed;
+
+	if (thing->player)
+	{
+		thing->player->cmomx += xspeed;
+		thing->player->cmomy += yspeed;
+		thing->player->cmomx = FixedMul(thing->player->cmomx, ORIG_FRICTION);
+		thing->player->cmomy = FixedMul(thing->player->cmomy, ORIG_FRICTION);
+
+		if ((zspeed * P_MobjFlip(thing) > 0) && (thing->player->airdropflags & PAF_AIRDROP_HEAVY))
+		{
+			thing->player->airdroptime = 0;
+			thing->player->airdroppredelay = 0;
+			thing->player->airdropflags &= ~PAF_AIRDROP_MASK;
+		}
+	}
+
+	if (moved)
+	{
+		if (p->slider && thing->player && !thing->player->carry)
+		{
+			P_ResetPlayer(thing->player);
+			thing->player->carry = CR_SLIDING;
+			thing->angle = R_PointToAngle2(0, 0, xspeed, yspeed);
+			thing->player->angleturn = thing->angle;
+		}
+
+		if (p->exclusive)
+			thing->eflags |= MFE_PUSHED;
+	}
+}
+
+// Netcode: Read-only THINK_MAIN surface physics pass for a predicted shadow kart
+// Applies active carrying conveyors (T_Scroll), custom friction (T_Friction), and
+// wind/current pushers (T_Pusher) in exact engine order without touching world state.
+void P_PredApplySurfaceThinkers(mobj_t *thing)
+{
+	sector_t *secs[32];
+	int32_t sec_count;
+	const thinker_t *th;
+
+	I_Assert(P_IsPredicting());
+
+	if (!thing || !thing->player || thing->player->spectator || thing->player->playerstate != PST_LIVE)
+		return;
+
+	sec_count = P_PredGetTouchingSectors(secs, 32);
+	if (thing->subsector && thing->subsector->sector
+		&& !P_PredSectorInList(secs, sec_count, thing->subsector->sector)
+		&& sec_count < 32)
+	{
+		secs[sec_count++] = thing->subsector->sector;
+	}
+	if (sec_count == 0)
+		return;
+
+	for (th = thlist[THINK_MAIN].next; th != &thlist[THINK_MAIN]; th = th->next)
+	{
+		if (th->function == (actionf_p1)T_Scroll)
+			P_PredApplyScroll((const scroll_t *)th, thing, secs, sec_count);
+		else if (th->function == (actionf_p1)T_Friction)
+			P_PredApplyFriction((const friction_t *)th, thing, secs, sec_count);
+		else if (th->function == (actionf_p1)T_Pusher)
+			P_PredApplyPusher((const pusher_t *)th, thing, secs, sec_count);
 	}
 }
 

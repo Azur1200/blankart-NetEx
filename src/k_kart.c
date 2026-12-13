@@ -9830,8 +9830,16 @@ void K_KartPlayerThink(player_t *player, ticcmd_t *cmd)
 		if (!S_SoundPlaying(player->mo, sfx_s3kd3l) && player->flamestore > 0)
 			S_StartSound(player->mo, sfx_s3kd3l);
 
-		if (player->flametimer == 0 && !P_IsPredicting())
-			K_PopPlayerShield(player);
+		if (player->flametimer == 0)
+		{
+			if (!P_IsPredicting())
+				K_PopPlayerShield(player);
+			else
+			{
+				player->equippeditem = KITEM_NONE;
+				player->itemflags &= ~IF_ITEMOUT;
+			}
+		}
 	}
 	else
 	{
@@ -14171,6 +14179,16 @@ dboolean K_SlopeResistance(const player_t *player)
 
 int32_t K_GetShieldFromPlayer(const player_t *player)
 {
+	if (P_IsPredicting())
+	{
+		if (player->equippeditem == KITEM_FLAMESHIELD)
+			return KSHIELD_FLAME;
+		if (player->equippeditem == KITEM_BUBBLESHIELD)
+			return KSHIELD_BUBBLE;
+		if (player->equippeditem == KITEM_NONE)
+			return KSHIELD_NONE;
+	}
+
 	if (P_MobjWasRemoved(player->shieldtracer))
 		return KSHIELD_NONE;
 
@@ -14574,57 +14592,45 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 			const dboolean fresh_roulette_item = (player->equippeditem == KITEM_NONE && player->itemblink >= TICRATE - 2);
 			kartitemtype_e active_type = (player->equippeditem != KITEM_NONE) ? player->equippeditem : player->itemtype;
 
-			// 1. Bubble Shield continuous hold-to-blowup / overcharge boost (mirrors K_ItemThink_BubbleShield)
-			if (active_type == KITEM_BUBBLESHIELD && player->equippeditem == KITEM_BUBBLESHIELD)
+			// 1. Bubble Shield auto-equip + hold-to-blowup / overcharge boost (mirrors K_ItemThink_BubbleShield)
+			if (active_type == KITEM_BUBBLESHIELD)
 			{
-				if ((attack_held && (player->itemflags & IF_HOLDREADY))
-					|| (player->bubbleblowup > 0 && player->bubblecool <= bubbletime/2))
+				if (player->equippeditem != KITEM_BUBBLESHIELD)
 				{
-					if (player->bubblecool < bubbletime && player->bubblehealth > 0)
+					if (!fresh_roulette_item && player->itemamount > 0)
 					{
-						player->bubbleblowup += 3;
-						player->bubblehealth--;
-					}
-					else if (player->bubblecool >= bubbletime)
-						player->bubbleblowup++;
-
-					if (++player->bubblecool >= bubbletime + TICRATE/2)
-					{
-						player->bubbleblowup = 0;
-						player->bubblecool = 0;
-						player->bubblehealth = 0;
-						player->equippeditem = KITEM_NONE;
-						if (player->itemamount > 0)
-							player->itemamount--;
-						if (player->itemamount <= 0)
-						{
-							player->itemamount = 0;
-							player->itemtype = KITEM_NONE;
-							player->itemflags &= ~(IF_ITEMOUT|IF_EGGMANOUT);
-						}
-						if (onground || player->pogospring)
-							S_StartSoundAtVolume(player->mo, sfx_cdfm57, 170);
-						if (cv_kartbubble_boost_allow.value)
-							player->bubbleboost = BUBBLEBOOSTTIME;
-						player->flashing = 4*TICRATE/7;
+						S_StartSound(player->mo, sfx_s3k3f);
+						if (player->bubblehealth <= 0 || player->bubblehealth > MAXBUBBLEHEALTH)
+							player->bubblehealth = MAXBUBBLEHEALTH;
+						player->bubblebuffer = TICRATE/2;
+						player->equippeditem = KITEM_BUBBLESHIELD;
+						player->itemflags |= IF_ITEMOUT;
+						player->itemflags &= ~IF_HOLDREADY;
 					}
 				}
 				else
 				{
-					if (player->bubblecool > bubbletime)
-						player->bubblecool = bubbletime;
-					if (player->bubbleblowup > 0)
+					if ((attack_held && (player->itemflags & IF_HOLDREADY))
+						|| (player->bubbleblowup > 0 && player->bubblecool <= bubbletime/2))
 					{
-						player->bubbleblowup--;
-						if (player->bubblecool < bubbletime)
-							player->bubblecool++;
-					}
-					if (player->bubbleblowup == 0 && player->bubblecool > 0)
-					{
-						player->bubblecool--;
-						if (player->bubblecool == 0 && player->bubblehealth <= 0)
+						if (player->bubbleblowup <= 0 && player->bubblecool <= 0)
+							S_StartSound(player->mo, sfx_s3k75);
+
+						if (player->bubblecool < bubbletime && player->bubblehealth > 0)
 						{
+							player->bubbleblowup += 3;
+							player->bubblehealth--;
+						}
+						else if (player->bubblecool >= bubbletime)
+							player->bubbleblowup++;
+
+						if (++player->bubblecool >= bubbletime + TICRATE/2)
+						{
+							player->bubbleblowup = 0;
+							player->bubblecool = 0;
+							player->bubblehealth = 0;
 							player->equippeditem = KITEM_NONE;
+							player->itemflags &= ~IF_ITEMOUT;
 							if (player->itemamount > 0)
 								player->itemamount--;
 							if (player->itemamount <= 0)
@@ -14633,19 +14639,53 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 								player->itemtype = KITEM_NONE;
 								player->itemflags &= ~(IF_ITEMOUT|IF_EGGMANOUT);
 							}
+							if (onground || player->pogospring)
+								S_StartSoundAtVolume(player->mo, sfx_cdfm57, 170);
+							if (cv_kartbubble_boost_allow.value)
+								player->bubbleboost = BUBBLEBOOSTTIME;
+							player->flashing = 4*TICRATE/7;
 						}
 					}
-				}
+					else
+					{
+						if (player->bubblecool > bubbletime)
+							player->bubblecool = bubbletime;
+						if (player->bubbleblowup > 0)
+						{
+							player->bubbleblowup--;
+							if (player->bubblecool < bubbletime)
+								player->bubblecool++;
+						}
+						if (player->bubbleblowup == 0 && player->bubblecool > 0)
+						{
+							player->bubblecool--;
+							if (player->bubblecool == 0 && player->bubblehealth <= 0)
+							{
+								player->equippeditem = KITEM_NONE;
+								player->itemflags &= ~IF_ITEMOUT;
+								if (player->itemamount > 0)
+									player->itemamount--;
+								if (player->itemamount <= 0)
+								{
+									player->itemamount = 0;
+									player->itemtype = KITEM_NONE;
+									player->itemflags &= ~(IF_ITEMOUT|IF_EGGMANOUT);
+								}
+							}
+						}
+					}
 
-				if (player->bubblecool > 0 && !attack_held)
-					player->itemflags &= ~IF_HOLDREADY;
-				else if (player->bubblecool <= 0 && !attack_held)
-					player->itemflags |= IF_HOLDREADY;
+					if (player->bubblecool > 0 && !attack_held)
+						player->itemflags &= ~IF_HOLDREADY;
+					else if (player->bubblecool <= 0 && !attack_held)
+						player->itemflags |= IF_HOLDREADY;
+				}
 			}
 			// 2. Flame Shield equip + hold-to-dash + release ready flag (mirrors K_Use/Hold/Release FlameShield)
 			else if (active_type == KITEM_FLAMESHIELD)
 			{
-				if (ATTACK_IS_DOWN && NO_HYUDORO && player->equippeditem == KITEM_NONE && player->itemamount > 0)
+				if (ATTACK_IS_DOWN && NO_HYUDORO && !fresh_roulette_item
+					&& player->equippeditem == KITEM_NONE && player->itemamount > 0)
 				{
 					player->itemamount--;
 					if (player->itemamount <= 0)
@@ -14656,10 +14696,15 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 					}
 					player->flametimer = flametime;
 					player->flamedash = 0;
+					S_StartSound(player->mo, sfx_s3k3e);
 					player->equippeditem = KITEM_FLAMESHIELD;
+					player->itemflags |= IF_ITEMOUT;
 					player->itemflags &= ~IF_HOLDREADY;
 				}
-				else if (attack_held && !ATTACK_IS_DOWN && player->equippeditem == KITEM_FLAMESHIELD && (player->itemflags & IF_HOLDREADY))
+
+				if (attack_held && (!ATTACK_IS_DOWN || NO_HYUDORO)
+					&& player->equippeditem == KITEM_FLAMESHIELD
+					&& (player->itemflags & IF_HOLDREADY))
 				{
 					int8_t incr = (gametypes[gametype]->rules & GTR_CLOSERPLAYERS) ? 3 : 2;
 					int8_t metincr = (gametypes[gametype]->rules & GTR_CLOSERPLAYERS) ? 4 : 3;
@@ -14690,8 +14735,8 @@ void K_MoveKartPlayer(player_t *player, dboolean onground)
 					if (player->flametimer <= 0)
 					{
 						player->flametimer = 0;
-						player->flamestore = 0;
 						player->equippeditem = KITEM_NONE;
+						player->itemflags &= ~IF_ITEMOUT;
 					}
 				}
 

@@ -522,6 +522,7 @@ void K_UpdateMobjTerrain(mobj_t *mo, int32_t flatID);
 --------------------------------------------------*/
 
 void K_ProcessTerrainEffect(mobj_t *mo);
+void K_PredProcessTerrainSurface(player_t *player);
 
 
 /*--------------------------------------------------

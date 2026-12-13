@@ -548,6 +548,29 @@ static void K_SetTerrainFriction(mobj_t *mo)
 	}
 }
 
+// Netcode: Read-only terrain surface physics for prediction (friction + outrun, no particle spawns/damage)
+void K_PredProcessTerrainSurface(player_t *player)
+{
+	mobj_t *mo;
+	terrain_t *terrain;
+
+	if (player == NULL || player->mo == NULL || P_MobjWasRemoved(player->mo))
+		return;
+
+	mo = player->mo;
+	if (mo->terrain == NULL || !K_AffectingTerrainActive())
+		return;
+
+	terrain = mo->terrain;
+
+	if (terrain->friction)
+		K_SetTerrainFriction(mo);
+
+	player->outrun = terrain->outrun;
+	if (terrain->outrun)
+		player->outruntime = sneakertime;
+}
+
 void K_ProcessSpringTerrainEffect(player_t *player, terrain_t *terrain)
 {
 	if (player == NULL || player->mo == NULL || terrain == NULL)
