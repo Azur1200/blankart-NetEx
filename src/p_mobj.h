@@ -398,6 +398,8 @@ struct mobj_t
 	// the game attempts to use tke skin's voice, should this object have a skin assigned.
 	kartvoice_t *voice;
 
+	vehicle_t *vehicle;
+
 	uint16_t color; // This replaces MF_TRANSLATION. Use 0 for default (no translation).
 
 	// More list: links in sector (if needed)

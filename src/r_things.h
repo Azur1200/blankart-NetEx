@@ -33,11 +33,17 @@ extern "C" {
 
 void R_AddKartFaces(skin_t *skin);
 void R_AddKartItemSprites(kartitem_t *item, dboolean alt);
+void R_GenerateCompositePlayerSprites(spritedef_t spritedefs[128]);
+void R_GenerateVehicleSprites(spritedef_t spritedefs[128]);
 dboolean R_AddSingleSpriteDef(const char *sprname, spritedef_t *spritedef, uint16_t wadnum, uint16_t startlump, uint16_t endlump);
 
 //faB: find sprites in wadfile, replace existing, add new ones
 //     (only sprites from namelist are added or replaced)
 void R_AddSpriteDefs(uint16_t wadnum);
+
+#ifdef ROTSPRITE
+void R_BakeAndExportRotatedSprite(mobj_t *thing, size_t rot, spriterotateflags_t rotateflags, uint16_t hasdupe);
+#endif
 
 // ---------------------
 // MASKED COLUMN DRAWING

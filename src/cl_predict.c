@@ -574,6 +574,8 @@ typedef struct cl_pred_pose_s
 	spritenum_t sprite;
 	uint8_t sprite2;
 	uint32_t frame;
+	uint32_t renderflags2;
+	int16_t rollingxoffset, rollingyoffset;
 	uint16_t color;
 	dboolean colorized;
 	subsector_t *subsector;
@@ -2366,6 +2368,9 @@ static void CL_PredCapturePose(const player_t *p, const mobj_t *mo, cl_pred_pose
 	out->sprite = mo->sprite;
 	out->sprite2 = mo->sprite2;
 	out->frame = mo->frame;
+	out->renderflags2 = mo->renderflags2;
+	out->rollingxoffset = mo->rollingxoffset;
+	out->rollingyoffset = mo->rollingyoffset;
 	out->color = mo->color;
 	out->colorized = mo->colorized;
 	out->subsector = mo->subsector;
@@ -4393,6 +4398,33 @@ angle_t CL_PredGetRenderRollAngle(const mobj_t *mobj)
 	}
 
 	return mobj->rollangle;
+}
+
+uint32_t CL_PredGetRenderFlags2(const mobj_t *mobj)
+{
+	if (!mobj)
+		return 0;
+	if (CL_PredShouldRenderMobj(mobj))
+		return cl_pred.pose_new.renderflags2;
+	return mobj->renderflags2;
+}
+
+void CL_PredGetRenderRollingOffsets(const mobj_t *mobj, int16_t *out_rx, int16_t *out_ry)
+{
+	if (!mobj)
+	{
+		if (out_rx) *out_rx = 0;
+		if (out_ry) *out_ry = 0;
+		return;
+	}
+	if (CL_PredShouldRenderMobj(mobj))
+	{
+		if (out_rx) *out_rx = cl_pred.pose_new.rollingxoffset;
+		if (out_ry) *out_ry = cl_pred.pose_new.rollingyoffset;
+		return;
+	}
+	if (out_rx) *out_rx = mobj->rollingxoffset;
+	if (out_ry) *out_ry = mobj->rollingyoffset;
 }
 
 void CL_PredGetRenderColor(const mobj_t *mobj, uint16_t *out_color, dboolean *out_colorized)

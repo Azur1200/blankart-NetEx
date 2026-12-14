@@ -39,7 +39,7 @@ extern "C" {
 //
 // Now they are an enum! -- Monster Iestyn 15/02/18
 //
-enum
+typedef enum
 {
 	// Tags < PU_LEVEL are not purged until freed explicitly.
 	PU_STATIC                = 0, // static entire execution time
@@ -52,6 +52,7 @@ enum
 	PU_PATCH, // static entire execution time
 	PU_PATCH_LOWPRIORITY, // lower priority patch, static until level exited
 	PU_PATCH_ROTATED, // rotated patch, static until level exited or WAD added
+	PU_PATCH_WRITECOMPOSITE, // Rotated patch generated with `writecompositesprites`, freed after export
 	PU_PATCH_DATA, // patch data, lifetime depends on the patch that owns it
 	PU_SPRITE, // sprite patch, static until WAD added
 	PU_HUDGFX, // HUD patch, static until WAD added
@@ -77,7 +78,7 @@ enum
 	PU_HWRMODELTEXTURE_UNLOCKED, // 'unlocked' PU_HWRMODELTEXTURE memory
 
 	NUM_PURGETAGS
-};
+} ATTRPACK purgetag_e;
 
 //
 // Zone memory initialisation

@@ -2379,6 +2379,19 @@ void CV_AddValue(consvar_t *var, int32_t increment)
 				newvalue = M_GetColorBefore(newvalue);
 			while (!skincolors[newvalue].accessible);
 	}
+	else if (var == &cv_choosevehicle)
+	{
+		int32_t oldvalue = var->value;
+		newvalue = var->value;
+		do
+		{
+			newvalue += increment;
+			if (newvalue < 0)
+				newvalue = numvehicles-1;
+			else if (newvalue >= numvehicles)
+				newvalue = 0;
+		} while (oldvalue != newvalue && !R_VehicleUsable(-1, newvalue, -1));
+	}
 	else
 		newvalue = var->value + increment;
 

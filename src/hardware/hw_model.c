@@ -102,6 +102,9 @@ void UnloadModel(model_t *model)
 			Z_Free(mesh->tinyframes);
 		}
 
+		if (mesh->originaluvs != mesh->uvs)
+			Z_Free(mesh->originaluvs);
+
 		if (mesh->uvs)
 			Z_Free(mesh->uvs);
 
@@ -146,56 +149,12 @@ tag_t *GetTagByName(model_t *model, char *name, int frame)
 // convert it to the
 // internal format.
 //
-model_t *LoadModel(const char *filename, int ztag, modeltype_t modeltype)
+model_t *LoadModel(unsigned char *buffer, size_t bufsize, dboolean ismd3, dboolean floatconv, int ztag, modeltype_t modeltype)
 {
-	model_t *model;
-
-	// What type of file?
-	const char *extension = NULL;
 	int i;
-	for (i = (int)strlen(filename)-1; i >= 0; i--)
-	{
-		if (filename[i] != '.')
-			continue;
-
-		extension = &filename[i];
-		break;
-	}
-
-	if (!extension)
-	{
-		CONS_Printf("Model %s is lacking a file extension, unable to determine type!\n", filename);
+	model_t *model = (ismd3 ? MD3_LoadModel : MD2_LoadModel)(buffer, bufsize, ztag, floatconv);
+	if (model == NULL)
 		return NULL;
-	}
-
-	if (fastcmp(extension, ".md3"))
-	{
-		if (!(model = MD3_LoadModel(filename, ztag, false)))
-			return NULL;
-	}
-	else if (fastcmp(extension, ".md3s")) // MD3 that will be converted in memory to use full floats
-	{
-		if (!(model = MD3_LoadModel(filename, ztag, true)))
-			return NULL;
-	}
-	else if (fastcmp(extension, ".md2"))
-	{
-		if (!(model = MD2_LoadModel(filename, ztag, false)))
-			return NULL;
-	}
-	else if (fastcmp(extension, ".md2s"))
-	{
-		if (!(model = MD2_LoadModel(filename, ztag, true)))
-			return NULL;
-	}
-	else
-	{
-		CONS_Printf("Unknown model format: %s\n", extension);
-		return NULL;
-	}
-
-	model->mdlFilename = (char*)Z_Malloc(strlen(filename)+1, ztag, 0);
-	strcpy(model->mdlFilename, filename);
 
 	Optimize(model);
 	GeneratePolygonNormals(model, ztag);
@@ -316,7 +275,7 @@ void LoadModelSprite2(model_t *model, modeltype_t modeltype)
 			size_t j;
 			spr2idx = SPR2_KART;
 			if (!spr2frames)
-				spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES*2, PU_STATIC, NULL);
+				spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES, PU_STATIC, NULL);
 
 			// i don't care, just iterate the whole array for every model frame
 			for (j = 0; j < sizeof(kart2spr2)/sizeof(*kart2spr2); j++)
@@ -345,9 +304,11 @@ void LoadModelSprite2(model_t *model, modeltype_t modeltype)
 			continue; // not found
 
 		if (!spr2frames)
-			spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES*2, PU_STATIC, NULL);
+			spr2frames = (modelspr2frames_t*)Z_Calloc(sizeof(modelspr2frames_t)*NUMPLAYERSPRITES, PU_STATIC, NULL);
+#if 0
 		if (super)
 			spr2idx |= FF_SPR2SUPER;
+#endif
 
 		if (framechars[0])
 		{

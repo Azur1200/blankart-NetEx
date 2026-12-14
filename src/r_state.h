@@ -34,6 +34,10 @@ struct sprcache_t
 	fixed_t offset;
 	fixed_t topoffset;
 	fixed_t height;
+
+	// "Dupe data" to reference to and from duplicates, mainly for patch exports.
+	// High byte is the frame, low byte is the rotation
+	uint16_t dupe;
 };
 
 extern sprcache_t *spritecachedinfo;

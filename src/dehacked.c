@@ -322,6 +322,28 @@ int32_t DEH_ReadFreeslot(const char *type, const char *word, int32_t *out)
 			}
 		}
 	}
+	else if (fastcmp(type, "SPRV"))
+	{
+		// Search if we already have an SPRV by that name...
+		for (i = SPRV_FIRSTFREESLOT; i < free_sprV; i++)
+			if (memcmp(sprVnames[i],word,4) == 0)
+				break;
+		// We don't, so allocate a new one.
+		if (i >= free_sprV) {
+			if (free_sprV < NUMVEHICLESPRITES)
+			{
+				CONS_Printf("Sprite SPRV_%s allocated.\n",word);
+				strncpy(sprVnames[free_sprV],word,4);
+				sprVdefaults[free_sprV] = 0;
+				*out = free_sprV;
+				sprVnames[free_sprV++][4] = 0;
+				return 0;
+			} else {
+				CONS_Alert(CONS_WARNING, "Ran out of free SPRV slots!\n");
+				return -1;
+			}
+		}
+	}
 	else if (fastcmp(type, "TOL"))
 	{
 		// Search if we already have a typeoflevel by that name...
@@ -569,6 +591,18 @@ static void DEH_LoadDehackedFile(MYFILE *f, dboolean mainfile)
 					else
 					{
 						deh_warning("Sprite2 number %d out of range (%d - %d)", i, SPR2_FIRSTFREESLOT, free_spr2-1);
+						ignorelines(f);
+					}
+				}
+				else if (fastcmp(word, "SPRITEV"))
+				{
+					if (i == 0 && word2[0] != '0') // If word2 isn't a number
+						i = get_spriteV(word2); // find a sprite by name
+					if (i < (int32_t)free_sprV && i >= (int32_t)SPRV_FIRSTFREESLOT)
+						readspriteV(f, i);
+					else
+					{
+						deh_warning("SpriteV number %d out of range (%d - %d)", i, SPRV_FIRSTFREESLOT, free_sprV-1);
 						ignorelines(f);
 					}
 				}

@@ -166,6 +166,7 @@ extern char logfilename[1024];
 #define MAXFOLLOWERS UINT16_MAX
 #define MAXSKINUNAVAILABLE 128
 #define MAXAVAILABILITY MAXSKINUNAVAILABLE/8
+#define MAXVEHICLES 72 // same as ROTANGLES since we use the same rendering path
 
 #define COLORRAMPSIZE 16
 #define MAXCOLORNAME 32
@@ -226,9 +227,9 @@ enum {
 
 // Name of local directory for config files and savegames
 #if (((defined (__unix__) && !defined (MSDOS)) || defined (UNIXCOMMON)) && !defined (__CYGWIN__)) && !defined (__APPLE__)
-#define DEFAULTDIR ".srb2kart-v2"
+#define DEFAULTDIR ".blankart"
 #else
-#define DEFAULTDIR "srb2kart-v2"
+#define DEFAULTDIR "blankart"
 #endif
 
 #include "g_state.h"

@@ -121,9 +121,16 @@ static inline int32_t randomframe (mobj_t *mobj, int32_t n)
 //
 static void P_SetupStateAnimation(mobj_t *mobj, state_t *st)
 {
-	int32_t animlength = (mobj->sprite == SPR_PLAY && mobj->skin)
-		? (int32_t)(((skin_t *)mobj->skin)->sprites[mobj->sprite2].numframes) - 1
-		: st->var1;
+	int32_t animlength = st->var1;
+	
+	if (mobj->sprite == SPR_PLAY && mobj->skin)
+	{
+		animlength = (uint32_t)(((skin_t *)mobj->skin)->sprites[mobj->sprite2].numframes) - 1;
+	}
+	else if (mobj->sprite == SPR_VCHL && mobj->vehicle)
+	{
+		animlength = (uint32_t)(mobj->vehicle->sprites[mobj->sprite2].numframes) - 1;
+	}
 
 	if (!(st->frame & FF_ANIMATE))
 		return;
@@ -161,7 +168,7 @@ FUNCINLINE static ATTRINLINE void P_CycleStateAnimation(mobj_t *mobj)
 
 	mobj->anim_duration = (uint16_t)mobj->state->var2;
 
-	if (mobj->sprite != SPR_PLAY)
+	if (mobj->sprite != SPR_PLAY && mobj->sprite != SPR_VCHL)
 	{
 		const uint8_t start = mobj->state->frame & FF_FRAMEMASK;
 
@@ -174,13 +181,21 @@ FUNCINLINE static ATTRINLINE void P_CycleStateAnimation(mobj_t *mobj)
 			frame = start;
 
 		mobj->frame = frame | (mobj->frame & ~FF_FRAMEMASK);
-
 		return;
 	}
-
-	// sprite2 version of above
-	if (mobj->skin && (((++mobj->frame) & FF_FRAMEMASK) >= (uint32_t)(((skin_t *)mobj->skin)->sprites[mobj->sprite2].numframes)))
-		mobj->frame &= ~FF_FRAMEMASK;
+	
+	if (mobj->sprite == SPR_PLAY)
+	{
+		// sprite2 version of above
+		if (mobj->skin && (((++mobj->frame) & FF_FRAMEMASK) >= (uint32_t)(((skin_t *)mobj->skin)->sprites[mobj->sprite2].numframes)))
+			mobj->frame &= ~FF_FRAMEMASK;
+	}
+	else if (mobj->sprite == SPR_VCHL)
+	{
+		// sprite2 version of above
+		if (mobj->vehicle && (((++mobj->frame) & FF_FRAMEMASK) >= (uint32_t)(mobj->vehicle->sprites[mobj->sprite2].numframes)))
+			mobj->frame &= ~FF_FRAMEMASK;
+	}
 }
 
 //
@@ -289,6 +304,7 @@ dboolean P_SetPlayerMobjState(mobj_t *mobj, statenum_t state)
 			break;
 		case S_KART_SPINOUT:
 		case S_KART_DEAD:
+		case S_KART_DNF:
 			player->panim = PA_HURT;
 			break;
 		default:
@@ -341,6 +357,60 @@ dboolean P_SetPlayerMobjState(mobj_t *mobj, statenum_t state)
 			else if (mobj->sprite2 != spr2)
 			{
 				if ((st->frame & FF_SPR2MIDSTART) && numframes && !P_IsPredicting() && P_RandomChance(PR_RANDOMANIM, FRACUNIT/2))
+					frame = numframes/2;
+				else
+					frame = 0;
+			}
+
+			if (frame >= numframes)
+			{
+				if (st->frame & FF_SPR2ENDSTATE) // no frame advancement
+				{
+					if (st->var1 == mobj->state-states)
+						frame--;
+					else
+					{
+						if (mobj->frame & FF_FRAMEMASK)
+							mobj->frame--;
+						return P_SetPlayerMobjState(mobj, st->var1);
+					}
+				}
+				else
+					frame = 0;
+			}
+
+			mobj->sprite2 = spr2;
+			mobj->frame = frame|(st->frame&~FF_FRAMEMASK);
+			if (P_PlayerFullbright(player))
+				mobj->frame |= FF_FULLBRIGHT;
+		}
+		// Vehicle animations
+		else if (st->sprite == SPR_VCHL)
+		{
+			vehicle_t *vehicle = ((vehicle_t *)mobj->vehicle);
+			uint16_t frame = (mobj->frame & FF_FRAMEMASK)+1;
+			uint8_t numframes, spr2;
+
+			if (vehicle)
+			{
+				spr2 = P_GetVehicleSprite2(vehicle, st->frame & FF_FRAMEMASK);
+				numframes = vehicle->sprites[spr2].numframes;
+			}
+			else
+			{
+				spr2 = 0;
+				frame = 0;
+				numframes = 0;
+			}
+
+			if (mobj->sprite != SPR_VCHL)
+			{
+				mobj->sprite = SPR_VCHL;
+				frame = 0;
+			}
+			else if (mobj->sprite2 != spr2)
+			{
+				if ((st->frame & FF_SPR2MIDSTART) && numframes && P_RandomChance(PR_RANDOMANIM, FRACUNIT/2))
 					frame = numframes/2;
 				else
 					frame = 0;
@@ -467,6 +537,58 @@ dboolean P_SetMobjState(mobj_t *mobj, statenum_t state)
 			else if (mobj->sprite2 != spr2)
 			{
 				if ((st->frame & FF_SPR2MIDSTART) && numframes && !P_IsPredicting() && P_RandomChance(PR_RANDOMANIM, FRACUNIT/2))
+					frame = numframes/2;
+				else
+					frame = 0;
+			}
+
+			if (frame >= numframes)
+			{
+				if (st->frame & FF_SPR2ENDSTATE) // no frame advancement
+				{
+					if (st->var1 == mobj->state-states)
+						frame--;
+					else
+					{
+						if (mobj->frame & FF_FRAMEMASK)
+							mobj->frame--;
+						return P_SetMobjState(mobj, st->var1);
+					}
+				}
+				else
+					frame = 0;
+			}
+
+			mobj->sprite2 = spr2;
+			mobj->frame = frame|(st->frame&~FF_FRAMEMASK);
+		}
+		// Vehicle animations
+		else if (st->sprite == SPR_VCHL)
+		{
+			vehicle_t *vehicle = mobj->vehicle;
+			uint16_t frame = (mobj->frame & FF_FRAMEMASK)+1;
+			uint8_t numframes, spr2;
+
+			if (vehicle)
+			{
+				spr2 = P_GetVehicleSprite2(vehicle, st->frame & FF_FRAMEMASK);
+				numframes = vehicle->sprites[spr2].numframes;
+			}
+			else
+			{
+				spr2 = 0;
+				frame = 0;
+				numframes = 0;
+			}
+
+			if (mobj->sprite != SPR_VCHL)
+			{
+				mobj->sprite = SPR_VCHL;
+				frame = 0;
+			}
+			else if (mobj->sprite2 != spr2)
+			{
+				if ((st->frame & FF_SPR2MIDSTART) && numframes && P_RandomChance(PR_RANDOMANIM, FRACUNIT/2))
 					frame = numframes/2;
 				else
 					frame = 0;
@@ -7127,7 +7249,9 @@ static void P_PlayerSMonitorOverlay(mobj_t *thing)
 	thing->frame = thing->target->frame | FF_FULLBRIGHT | FF_ADD;
 	thing->tics = -1;
 	thing->renderflags = (thing->target->renderflags & ~RF_TRANSMASK)|P_GetTranslucencyForSMonitor(thing->target);
+	thing->renderflags2 = thing->target->renderflags2;
 	thing->skin = thing->target->skin;
+	thing->vehicle = thing->target->vehicle;
 	thing->standingslope = thing->target->standingslope;
 
 	thing->sprxoff = thing->target->sprxoff;
@@ -7630,9 +7754,18 @@ static void P_MobjSceneryThink(mobj_t *mobj)
 		if (!P_ParticleGenSceneryThink(mobj))
 			return;
 		break;
+	case MT_BANANA_SHIELD:
+		if (P_IsObjectOnGround(mobj))
+		{
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
+		}
+		/* FALLTHRU */
 	case MT_ORBINAUT_SHIELD: // Kart orbit/trail items
 	case MT_JAWZ_SHIELD:
-	case MT_BANANA_SHIELD:
 	case MT_SSMINE_SHIELD:
 	case MT_EGGMANITEM_SHIELD:
 	case MT_EGGMINE_SHIELD:
@@ -7658,6 +7791,9 @@ static void P_MobjSceneryThink(mobj_t *mobj)
 			mobj->fuse = TICRATE;
 		}
 
+		goto dofuse;
+	case MT_KART_TIRE:
+		mobj->rollangle += ((720 * mobj->extravalue1)/TICRATE)*ANG1;
 		goto dofuse;
 	case MT_SMOLDERING:
 		if (leveltime % 2 == 0)
@@ -9361,11 +9497,19 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 			}
 		}
 
-		if (grounded && mobj->health > 1)
+		if (grounded)
 		{
-			S_StartSound(mobj, mobj->info->activesound);
-			mobj->momx = mobj->momy = 0;
-			mobj->health = 1;
+			if (mobj->health > 1)
+			{
+				S_StartSound(mobj, mobj->info->activesound);
+				mobj->momx = mobj->momy = 0;
+				mobj->health = 1;
+			}
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 		}
 
 		P_MobjCheckWater(mobj);
@@ -9451,12 +9595,20 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 			mobj_t *ghost = P_SpawnGhostMobj(mobj);
 			ghost->colorized = true; // already has color!
 		}
-
-		if (P_IsObjectOnGround(mobj) && mobj->health > 1)
+		
+		if (P_IsObjectOnGround(mobj))
 		{
-			S_StartSound(mobj, mobj->info->activesound);
-			mobj->momx = mobj->momy = 0;
-			mobj->health = 1;
+			if (mobj->health > 1)
+			{
+				S_StartSound(mobj, mobj->info->activesound);
+				mobj->momx = mobj->momy = 0;
+				mobj->health = 1;
+			}
+			mobj->renderflags2 |= RF2_PIVOTATOFFSETS;
+		}
+		else
+		{
+			mobj->renderflags2 &= ~RF2_PIVOTATOFFSETS;
 		}
 
 		if (mobj->threshold > 0)
@@ -10859,6 +11011,12 @@ static dboolean P_MobjRegularThink(mobj_t *mobj)
 	case MT_NEODIAG:
 	case MT_NEOHORIZ:
 		Obj_ThinkNeoSpring(mobj);
+		break;
+	case MT_GREENGROVETURRET:
+		OBJ_GreenGroveTurret(mobj);
+		break;
+	case MT_GREENGROVEBULLET:
+		OBJ_GreenGroveBulletThinker(mobj);
 		break;
 	default:
 		// check mobj against possible water content, before movement code
@@ -12292,7 +12450,18 @@ mobj_t *P_SpawnMobj(fixed_t x, fixed_t y, fixed_t z, mobjtype_t type)
 				bubble_bg->momy = 0;
 				bubble_bg->momz = 0;
 			}
+			break;
 		}
+		case MT_GREENGROVETURRET:
+			OBJ_GreenGroveTurretSpawn(mobj);
+			break;
+		case MT_GREENGROVETREE:
+		case MT_GREENGROVEBUSH:
+			OBJ_GreenGroveFoliage_Spawn(mobj);
+			break;
+		case MT_GREENGROVEFLOWER:
+			OBJ_GreenGroveFlower_Spawn(mobj);
+			break;
 		default:
 			break;
 	}
@@ -13112,6 +13281,8 @@ void P_SpawnPlayer(int32_t playernum)
 		// This should prevent bots from always having Sonic's voice.
 		mobj->voice = &skins[p->skin]->voices[p->voice_id];
 	}
+
+	R_ApplyVehicle(mobj, &vehicles[p->vehicle]);
 
 	mobj->health = 1;
 	p->playerstate = PST_LIVE;

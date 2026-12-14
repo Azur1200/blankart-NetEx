@@ -25,6 +25,8 @@ extern "C" {
 // keep this one around at least, for compatibility code
 #define NUMSKINSOUNDS 11
 
+#define NUMENGINESOUNDS 13
+
 // free sfx for S_AddSoundFx()
 #define NUMSFXFREESLOTS 7000 // Matches SOC Editor.
 #define NUMSKINSFXSLOTS (50000 - NUMSFXFREESLOTS)

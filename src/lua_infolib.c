@@ -1754,7 +1754,7 @@ static int sfxinfo_get(lua_State *L)
 		if (!lua_compatmode)
 			goto nope;
 		sfxenum_t sound = sfx - S_sfx;
-		if (sound >= sfx_kwin && sound <= sfx_kgloat)
+		if (sound >= sfx_kwin && sound <= sfx_kcsel)
 			lua_pushinteger(L, sound - sfx_kwin);
 		else
 			lua_pushinteger(L, -1);

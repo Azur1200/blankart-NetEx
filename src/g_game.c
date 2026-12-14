@@ -354,7 +354,7 @@ static CV_PossibleValue_t chattime_cons_t[] = {{5, "MIN"}, {999, "MAX"}, {0, NUL
 consvar_t cv_chattime = CVAR_INIT ("chattime", "8", CV_SAVE, chattime_cons_t, NULL);
 
 // chatwidth
-static CV_PossibleValue_t chatwidth_cons_t[] = {{64, "MIN"}, {150, "MAX"}, {0, NULL}};
+static CV_PossibleValue_t chatwidth_cons_t[] = {{64, "MIN"}, {300, "MAX"}, {0, NULL}};
 consvar_t cv_chatwidth = CVAR_INIT ("chatwidth", "150", CV_SAVE, chatwidth_cons_t, NULL);
 
 // chatheight
@@ -451,18 +451,18 @@ static CV_PossibleValue_t driftjitter_cons_t[] = {{0, "SRB2Kart"}, {1, "Ring Rac
 // Drift jitter settings.
 consvar_t cv_jitterlegacy[MAXSPLITSCREENPLAYERS] = {
 	CVAR_INIT ("driftjitter", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftjitter2", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftjitter3", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftjitter4", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange)
+	CVAR_INIT ("driftjitter2", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange2),
+	CVAR_INIT ("driftjitter3", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange3),
+	CVAR_INIT ("driftjitter4", "Ring Racers", CV_SAVE|CV_CALL|CV_NOINIT, driftjitter_cons_t, weaponPrefChange4)
 };
 
 
 static CV_PossibleValue_t driftmode_cons_t[] = {{DRIFTMODE_CLASSIC, "Classic"}, {DRIFTMODE_SNAPSHOT, "Snapshot"}, {DRIFTMODE_INSTANT, "Instant"}, {0, NULL}};
 consvar_t cv_driftmode[MAXSPLITSCREENPLAYERS] = {
 	CVAR_INIT ("driftmode", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftmode2", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftmode3", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange),
-	CVAR_INIT ("driftmode4", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange)
+	CVAR_INIT ("driftmode2", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange2),
+	CVAR_INIT ("driftmode3", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange3),
+	CVAR_INIT ("driftmode4", "Classic", CV_SAVE|CV_CALL|CV_NOINIT, driftmode_cons_t, weaponPrefChange4)
 };
 
 static CV_PossibleValue_t deadzone_cons_t[] = {{0, "MIN"}, {95*FRACUNIT/100, "MAX"}, {0, NULL}};
@@ -1051,7 +1051,8 @@ static void G_SetSaveGameModified(void)
 // for consistency among messages: this modifies the game and removes savemoddata.
 void G_SetGameModified(dboolean silent, dboolean major)
 {
-	if ((majormods && modifiedgame) || (refreshdirmenu & REFRESHDIR_GAMEDATA)) // new gamedata amnesty?
+	// ugly hack
+	if ((majormods && modifiedgame) || (con_startup_loadprogress < LOADED_IWAD) || (refreshdirmenu & REFRESHDIR_GAMEDATA)) // new gamedata amnesty?
 		return;
 
 	modifiedgame = true;
@@ -3152,6 +3153,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	int32_t khudprevrankscore;
 	int32_t khudprevrankscoredelay;
 	int32_t khudprevranktier;
+	int32_t khudidlevoicetimer;
 
 	int16_t totalring;
 	uint8_t laps;
@@ -3159,6 +3161,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	uint16_t skincolor;
 	int32_t skin;
 	uint16_t voice;
+	uint16_t vehicle;
 	uint8_t availabilities[MAXAVAILABILITY];
 
 	tic_t jointime;
@@ -3217,6 +3220,8 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	int32_t progdelta = 0;
 	dboolean progupdate = false;
 
+	tic_t dnfprevent = 0;
+
 	tic_t laptime[LAP__MAX];
 
 	// Keep stuff shit
@@ -3257,6 +3262,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	skincolor = players[player].skincolor;
 	skin = players[player].skin;
 	voice = players[player].voice_id;
+	vehicle = players[player].vehicle;
 
 	// SRB2kart
 	kartspeed = players[player].kartspeed;
@@ -3264,6 +3270,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 
 	kartspeedrestat = players[player].kartspeedrestat;
 	kartweightrestat = players[player].kartweightrestat;
+
 	randomrestat = players[player].randomrestat;
 
 	followerready = players[player].followerready;
@@ -3331,6 +3338,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		khudprevrankscore = 0;
 		khudprevrankscoredelay = 0;
 		khudprevranktier = 0;
+		khudidlevoicetimer = 0;
 		starpostx = 0;
 		starposty = 0;
 		starpostz = 0;
@@ -3343,6 +3351,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		progress = 0;
 		progdelta = 0;
 		progupdate = false;
+		dnfprevent = 0;
 
 		// keepstuff
 		ksflags = 0;
@@ -3405,6 +3414,8 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		itemroulette = players[player].itemroulette > 0 ? 1 : 0;
 		previtemroulette = players[player].previtemroulette > 0 ? 1 : 0;
 		roulettetype = players[player].roulettetype;
+
+		dnfprevent = players[player].dnfprevention;
 
 		if (players[player].itemflags & IF_ITEMOUT)
 		{
@@ -3487,6 +3498,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 		khudprevrankscore = players[player].karthud[khud_prevrankscore];
 		khudprevrankscoredelay = players[player].karthud[khud_prevrankscoredelay];
 		khudprevranktier = players[player].karthud[khud_prevranktier];
+		khudidlevoicetimer = players[player].karthud[khud_idlevoicetimer];
 
 		starpostx = players[player].starpostx;
 		starposty = players[player].starposty;
@@ -3554,6 +3566,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	p->skincolor = skincolor;
 	p->skin = skin;
 	p->voice_id = voice;
+	p->vehicle = vehicle;
 	p->kartspeed = kartspeed;
 	p->kartweight = kartweight;
 
@@ -3581,6 +3594,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	p->karthud[khud_prevrankscore] = khudprevrankscore;
 	p->karthud[khud_prevrankscoredelay] = khudprevrankscoredelay;
 	p->karthud[khud_prevranktier] = khudprevranktier;
+	p->karthud[khud_idlevoicetimer] = khudidlevoicetimer;
 
 	p->laps = laps;
 	p->latestlap = latestlap;
@@ -3622,6 +3636,7 @@ void G_PlayerReborn(int32_t player, dboolean betweenmaps)
 	p->progressthrumap = progress;
 	p->progressdelta = progdelta;
 	p->progressupdate = progupdate;
+	p->dnfprevention = dnfprevent;
 
 	// keepstuff
 	p->keepstuff.flags = ksflags;
@@ -4349,7 +4364,7 @@ static gametype_t defaultgametypes[] =
 	{
 		"Battle",
 		"GT_BATTLE",
-		GTR_BUMPERS|GTR_POINTS|GTR_RINGS|GTR_KARMA|GTR_WANTED|GTR_WANTEDSPB|GTR_ITEMARROWS|GTR_ITEMBREAKER|GTR_BATTLESTARTS|GTR_TIMELIMIT|GTR_POINTLIMIT|GTR_BATTLEODDS|GTR_CLOSERPLAYERS|GTR_BATTLEBOXES|GTR_BATTLESPEED|GTR_DOUBLEDFLASHTICS,
+		GTR_BUMPERS|GTR_POINTS|GTR_RINGS|GTR_KARMA|GTR_WANTED|GTR_ITEMARROWS|GTR_ITEMBREAKER|GTR_BATTLESTARTS|GTR_TIMELIMIT|GTR_POINTLIMIT|GTR_BATTLEODDS|GTR_CLOSERPLAYERS|GTR_BATTLEBOXES|GTR_BATTLESPEED|GTR_DOUBLEDFLASHTICS,
 		TOL_BATTLE,
 		int_battle,
 		0,
@@ -6649,7 +6664,7 @@ cleanup:
 // Can be called by the startup code or the menu task,
 // consoleplayer, displayplayers[], playeringame[] should be set.
 //
-void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, uint8_t ssplayers, dboolean FLS)
+void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, uint16_t pickedvehicle, uint8_t ssplayers, dboolean FLS)
 {
 	uint16_t color = SKINCOLOR_NONE;
 	int32_t dogametype;
@@ -6681,6 +6696,9 @@ void G_DeferedInitNew(dboolean pencoremode, mapnum_t map, int32_t pickedchar, ui
 
 	SetPlayerSkinByNum(consoleplayer, pickedchar);
 	CV_StealthSet(&cv_skin[0], skins[pickedchar]->name);
+
+	SetPlayerVehicleByNum(consoleplayer, pickedvehicle);
+	CV_StealthSet(&cv_vehicle[0], vehicles[pickedvehicle].name);
 
 	if (color != SKINCOLOR_NONE)
 	{

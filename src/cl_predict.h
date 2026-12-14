@@ -166,6 +166,8 @@ void CL_PredGetRenderOffsets(const mobj_t *mobj, fixed_t *sprxoff, fixed_t *spry
 void CL_PredGetRenderSprite(const mobj_t *mobj, spritenum_t *out_sprite, uint8_t *out_sprite2, uint32_t *out_frame);
 void CL_PredGetRenderColor(const mobj_t *mobj, uint16_t *out_color, dboolean *out_colorized);
 angle_t CL_PredGetRenderRollAngle(const mobj_t *mobj);
+uint32_t CL_PredGetRenderFlags2(const mobj_t *mobj);
+void CL_PredGetRenderRollingOffsets(const mobj_t *mobj, int16_t *out_rx, int16_t *out_ry);
 dboolean CL_PredGetRenderFullBright(const mobj_t *mobj, dboolean *out_fullbright);
 struct sector_t *CL_PredGetRenderSector(void);
 void CL_PredGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz);

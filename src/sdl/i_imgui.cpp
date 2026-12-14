@@ -236,7 +236,7 @@ static void PlayerDisplay(player_t *player, int32_t recursive_mobj, int32_t recu
 		}
 	}
 	ImGui::Text("Speed Weight: %d %d", player->kartspeed, player->kartweight);
-	ImGui::Text("Req.Speed Req.Weight: %d %d", player->kartspeedrestat, player->kartspeedrestat);
+	ImGui::Text("Req.Speed Req.Weight: %d %d", player->kartspeedrestat, player->kartweightrestat);
 	ImGui::Text("Random Restat: %s", player->randomrestat ? "True" : "False");
 
 	ImGui::Text("Speed: %d (%d%%)", player->speed, totalspeed);
@@ -363,6 +363,11 @@ static void PlayerDisplay(player_t *player, int32_t recursive_mobj, int32_t recu
 
 	ImGui::Text("Just Bumped %d", player->justbumped);
 	ImGui::Text("Just Shoved: %d", player->justshoved);
+
+	if (player->vehicle < numvehicles)
+	{
+		ImGui::Text("Vehicle: %s (%s)", vehicles[player->vehicle].name, vehicles[player->vehicle].realname);
+	}
 
 	generic_mobj(player->mo, "Mobj", recursive_mobj, recursive_player);
 
@@ -569,6 +574,11 @@ static void MobjDisplay(mobj_t *mobj, int32_t recursive_mobj, int32_t recursive_
 	ImGui::Text("shadowscale: %d", mobj->shadowscale);
 	ImGui::Text("whiteshadow: %s", mobj->whiteshadow ? "True" : "False");
 	ImGui::Text("shadowscale: %d", mobj->shadowcolor);
+
+	if (mobj->vehicle)
+	{
+		ImGui::Text("Vehicle: %s (%s)", mobj->vehicle->name, mobj->vehicle->realname);
+	}
 
 	//terrian
 	generic_mobj(mobj->terrainOverlay, "terrianoverlay", recursive_mobj, recursive_player);

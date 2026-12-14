@@ -1222,6 +1222,17 @@ static BlockItReturn_t PIT_CheckThing(mobj_t *thing)
 		return BMIT_CONTINUE;
 	}
 
+	if (thing->type == MT_GREENGROVEBULLET)
+	{
+		OBJ_GreenGroveBulletCollide(thing, g_tm.thing);
+		return BMIT_CONTINUE;
+	}
+	else if (g_tm.thing->type == MT_GREENGROVEBULLET)
+	{
+		OBJ_GreenGroveBulletCollide(g_tm.thing, thing);
+		return BMIT_CONTINUE;
+	}
+
 	//}
 
 	if ((thing->type == MT_SPRINGSHELL || thing->type == MT_YELLOWSHELL) && thing->health > 0

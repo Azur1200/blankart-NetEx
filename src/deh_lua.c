@@ -383,6 +383,25 @@ static int ScanConstants(lua_State *L, dboolean mathlib, const char *word)
 		if (mathlib) return luaL_error(L, "player sprite '%s' could not be found.\n", word);
 		return 0;
 	}
+	else if (fastncmp("SPRV_",word,5)) {
+		p = word+5;
+		for (i = 0; i < free_sprV; i++)
+			if (!sprVnames[i][4])
+			{
+				if (sprVnames[i][3] == '_' && !p[3]) {
+					if (fastncmp(p,sprVnames[i],3)) {
+						CacheAndPushConstant(L, word, i);
+						return 1;
+					}
+				}
+				else if (fastncmp(p,sprVnames[i],4)) {
+					CacheAndPushConstant(L, word, i);
+					return 1;
+				}
+			}
+		if (mathlib) return luaL_error(L, "vehicle sprite '%s' could not be found.\n", word);
+		return 0;
+	}
 	else if (fastncmp("sfx_",word,4)) {
 		p = word+4;
 		for (i = 0; i < NUMSFX; i++)

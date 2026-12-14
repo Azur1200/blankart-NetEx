@@ -49,13 +49,15 @@ typedef struct dscredits_s {
 		int32_t position[2]; // Position
         fixed_t scale; // Scale
         int32_t speed[2]; // Speed
-
+        
         int64_t movestop; // Stops our movement after
         int64_t movestart; // Restarts our movement
         int32_t movestartspd[2]; // Speed to apply on movestart
-
+        
         uint8_t glance; // They look at one another as they drive
 		dboolean spinout; // Spinning out?
+
+		uint16_t vehicle;
 	} creditsobj[MAXDSOBJECTS + DSUNIQUEPLAYERS];
     
 } dscredits_t;

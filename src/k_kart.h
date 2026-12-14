@@ -194,6 +194,9 @@ extern vector3_t clusterpoint, clusterdtf;
 #define SMONITORDECAYTIME CV_Get(&cv_kartsmonitor_decaytime)
 #define SMONITORINTANGIBLE CV_Get(&cv_kartsmonitor_intangible)
 
+// DNF Prevention
+#define DNFPREVENTIONTIME CV_Get(&cv_kartsmonitor_dnfprevention)
+
 // Precalculated constants for stacked boost diminishing
 // *Somewhat* matches old calc but doesn't use arrays, which makes it faster and more memory efficent
 #define DIMINISHPARAM CV_Get(&cv_kartstacking_diminishparam)
@@ -519,6 +522,7 @@ void K_PlayPainSound(mobj_t *source, mobj_t *other);
 void K_PlayHitEmSound(mobj_t *source, mobj_t *other);
 void K_TryHurtSoundExchange(mobj_t *victim, mobj_t *attacker);
 void K_PlayPowerGloatSound(mobj_t *source);
+void K_PlayIdleSound(mobj_t *source);
 
 int32_t K_GetShieldFromPlayer(const player_t *player);
 int32_t K_GetShieldFromItem(int32_t item);
@@ -657,6 +661,8 @@ grazespecials_t K_GetTouchingSectorTerrainFlags(mobj_t* mo,
 						sectorspecialflags_t specialflagstohunt);
 grazespecials_t K_UpdatePanelGraze(player_t* player);
 panelcollide_t K_GetPanelGrazeType(void);
+
+vector3_t K_GetAngledOffset(angle_t angle, fixed_t scale, fixed_t lateral, fixed_t vertical);
 
 #ifdef __cplusplus
 } // extern "C"

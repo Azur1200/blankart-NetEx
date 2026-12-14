@@ -1628,6 +1628,32 @@ static dboolean R_ParseSpriteInfoFrame(struct ParseSpriteInfoState *parser, dboo
 	return true;
 }
 
+static dboolean R_ParseSpriteInfoVibrate(struct ParseSpriteInfoState *parser)
+{
+	int32_t i;
+	char *sprinfoToken = M_GetToken(NULL);
+	parser->info->vibrate = atoi(sprinfoToken);
+
+	if (!parser->foundskins)
+	{
+		CONS_Alert(CONS_WARNING, "Error parsing SPRTINFO lump: No skins specified in this sprite2 definition\n");
+		return false;
+	}
+
+	if (parser->foundskins < 0)
+	{
+		for (i = 0; i < numskins; i++)
+			copy_to_skin(parser, i);
+	}
+	else
+	{
+		for (i = 0; i < parser->foundskins; i++)
+			copy_to_skin(parser, parser->skinnumbers[i]);
+	}
+
+	return true;
+}
+
 //
 // R_ParseSpriteInfo
 //
@@ -1767,6 +1793,22 @@ static dboolean R_ParseSpriteInfo(dboolean spr2)
 			{
 				Z_Free(sprinfoToken);
 				if (!R_ParseSpriteInfoFrame(&parser, PARSER_DEFAULT))
+				{
+					error = true;
+					break;
+				}
+			}
+			else if (fasticmp(sprinfoToken, "VIBRATE"))
+			{
+				if (!spr2)
+				{
+					CONS_Alert(CONS_WARNING, "Error parsing SPRTINFO lump: \"VIBRATE\" token found outside of a sprite2 definition\n");
+					error = true;
+					break;
+				}
+
+				Z_Free(sprinfoToken);
+				if (!R_ParseSpriteInfoVibrate(&parser))
 				{
 					error = true;
 					break;

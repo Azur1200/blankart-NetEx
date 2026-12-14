@@ -38,6 +38,15 @@ void Obj_SneakerPanelSpawnerFuse(mobj_t *mobj);
 skincolornum_t Obj_HandleNeoSpringColor(fixed_t speedval);
 void Obj_ThinkNeoSpring(mobj_t * spring);
 
+/* GGZ Turret */
+void OBJ_GreenGroveTurretSpawn(mobj_t *turret);
+void OBJ_GreenGroveTurret(mobj_t *turret);
+void OBJ_GreenGroveBulletThinker(mobj_t *bullet);
+dboolean OBJ_GreenGroveBulletCollide(mobj_t *bullet, mobj_t *toucher);
+
+/* GGZ Foliage */
+void OBJ_GreenGroveFoliage_Spawn(mobj_t *foliage);
+void OBJ_GreenGroveFlower_Spawn(mobj_t *flower);
 
 #ifdef __cplusplus
 } // extern "C"

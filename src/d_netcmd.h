@@ -33,6 +33,7 @@ extern consvar_t cv_showgremlins;
 extern consvar_t cv_playername[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_playercolor[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_skin[MAXSPLITSCREENPLAYERS];
+extern consvar_t cv_vehicle[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_follower[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_followercolor[MAXSPLITSCREENPLAYERS];
 extern consvar_t cv_autovoxpref[MAXSPLITSCREENPLAYERS];
@@ -235,6 +236,7 @@ extern consvar_t cv_kartsmonitor_congadist;
 extern consvar_t cv_kartsmonitor_decaydist;
 extern consvar_t cv_kartsmonitor_decaytime;
 extern consvar_t cv_kartsmonitor_intangible;
+extern consvar_t cv_kartsmonitor_dnfprevention;
 
 // Rank-score bounds
 extern consvar_t cv_kartrank_lowestscore, cv_kartrank_highestscore;
@@ -556,6 +558,7 @@ void D_Cheat(int32_t playernum, int32_t cheat, ...);
 
 // used for the player setup menu
 uint8_t CanChangeSkin(int32_t playernum);
+dboolean CanChangeVehicle(int32_t playernum);
 
 #ifdef __cplusplus
 } // extern "C"

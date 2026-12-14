@@ -64,9 +64,19 @@ typedef enum playersprite
 #include "info/sprite2.h"
 #undef _
 	SPR2_FIRSTFREESLOT,
-	SPR2_LASTFREESLOT = 0x7f,
+	SPR2_LASTFREESLOT = 0xff,
 	NUMPLAYERSPRITES
 } playersprite_t;
+
+typedef enum vehiclesprite
+{
+#define _(name, ...) SPRV_##name,
+#include "info/vehiclesprite2.h"
+#undef _
+	SPRV_FIRSTFREESLOT,
+	SPRV_LASTFREESLOT = 0xff,
+	NUMVEHICLESPRITES
+} vehiclesprite_t;
 
 typedef enum state
 {
@@ -94,9 +104,13 @@ extern state_t states[NUMSTATES];
 extern uint16_t numstates;
 extern char sprnames[NUMSPRITES + 1][5];
 extern char spr2names[NUMPLAYERSPRITES][5];
+extern char sprVnames[NUMPLAYERSPRITES][5];
 extern playersprite_t spr2defaults[NUMPLAYERSPRITES];
+extern vehiclesprite_t sprVdefaults[NUMPLAYERSPRITES];
+extern vehiclesprite_t spr2playertovehicle[NUMPLAYERSPRITES];
 extern state_t *astate;
 extern playersprite_t free_spr2;
+extern vehiclesprite_t free_sprV;
 
 typedef enum mobj_type
 {

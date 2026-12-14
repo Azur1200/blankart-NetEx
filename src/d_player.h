@@ -43,13 +43,38 @@ typedef enum
 	SF_MACHINE          = 1, // Beep boop. Are you a robot?
 	SF_OLDDEATH			= 1<<1, // Kart V1 styled death animation
 	SF_NOCOMPATROTATE	= 1<<2, // Kart V1 skins that should not be rotated (simple animal, etc)
-	// free: 1<<3
+	SF_COMPOSITE        = 1<<3, // enables compositing with vehicle sprites
 	SF_OLDPIVOTS        = 1<<4, // skin's sprites pivot from the centre instead of from offsets
 	// free up to and including 1<<31
 } skinflags_t;
 
+// treated as a value in vehicle_t, but as flags in skin_t
+typedef enum
+{
+	VC_NONE 		= 0,
+
+	VC_KART_SMALL 	= 1<<0,
+	VC_KART_MEDIUM 	= 1<<1,
+	VC_KART_LARGE 	= 1<<2,
+	VC_KART_MASK = (VC_KART_SMALL|VC_KART_MEDIUM|VC_KART_LARGE),
+	
+	VC_SADD_SMALL 	= 1<<3,
+	VC_SADD_MEDIUM 	= 1<<4,
+	VC_SADD_LARGE 	= 1<<5,
+	VC_SADD_MASK = (VC_SADD_SMALL|VC_SADD_MEDIUM|VC_SADD_LARGE),
+	
+	VC_STAND	 	= 1<<6,
+	VC_STAND_MASK	= (VC_STAND),
+} vehicleclass_t;
+
+typedef enum
+{
+	VK_KART,
+	VK_SADD,
+	VK_STAND,
+} vehiclekind_e;
+
 // Splits are per-lap in Blankart, but let's keep this as-is.
-// mine: pedantic; isn't MAX_LAPS = 99 here?
 #define MAXRACESPLITS 32
 
 //
@@ -237,6 +262,7 @@ typedef enum
 	khud_confirmvictim,		// Player ID that you dealt damage to
 	khud_confirmvictimdelay,	// Delay before playing the sound
 	khud_taunthorns,	// Used to specifically stop taunt horn spam
+	khud_idlevoicetimer,	// resets if player does an action that isn't just accelerating or turning
 
 	// Battle
 	khud_cardanimation,	// Used to determine the position of some full-screen Battle Mode graphics
@@ -708,6 +734,7 @@ struct player_t
 
 	int32_t skin;
 	uint16_t voice_id;
+	uint16_t vehicle;
 	uint8_t availabilities[MAXAVAILABILITY];
 
 	uint8_t kartspeed; // Kart speed stat between 1 and 9
@@ -1126,6 +1153,8 @@ struct player_t
 
 	// Makes a "HIT THE GAS!" prompt appear above the player
 	dboolean accelprompt;
+
+	tic_t dnfprevention; // Don't "NO CONTEST" this player for this long, no matter what.
 
 #ifdef HWRENDER
 	fixed_t fovadd; // adjust FOV for hw rendering

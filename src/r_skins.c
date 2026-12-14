@@ -49,6 +49,13 @@ skin_t * multivoiceskins[MAXSKINS];
 
 int32_t skinsorted[MAXSKINS];
 
+int32_t numvehicles = 0;
+vehicle_t vehicles[MAXVEHICLES];
+
+// can either be sorted (with all vehicles included) or filtered-then-sorted
+int32_t numfilteredvehicles = 0;
+int32_t vehiclesorted[MAXVEHICLES];
+
 // FIXTHIS: don't work because it must be inistilised before the config load
 //#define SKINVALUES
 #ifdef SKINVALUES
@@ -73,39 +80,111 @@ kartvoiceinfo_t localvoicedata[MAXSPLITSCREENPLAYERS] = {
 
 uint8_t P_GetSkinSprite2(skin_t *skin, uint8_t spr2, player_t *player)
 {
-	uint8_t super = 0, i = 0;
+	uint8_t i = 0;
 
-	(void)player;
+	// (void)player;
+
+	if (player != NULL && (skin->flags & SF_COMPOSITE) && player->vehicle)
+	{
+		switch (R_GetVehicleKindFromClass(vehicles[player->vehicle].vehicleclass))
+		{
+			case VK_SADD:
+				spr2 += SPR2_BSTN;
+				break;
+			case VK_STAND:
+				spr2 += SPR2_RSTN;
+				break;
+			default:
+				break;
+		}
+	}
 
 	if (!skin)
 		return 0;
 
-	if ((playersprite_t)(spr2 & ~FF_SPR2SUPER) >= free_spr2)
+	if ((playersprite_t)(spr2) >= free_spr2)
 		return 0;
 
 	while (!skin->sprites[spr2].numframes
-		&& spr2 != SPR2_STIL
+		&& spr2 != SPR2_STIN
 		&& ++i < 32) // recursion limiter
 	{
-		if (spr2 & FF_SPR2SUPER)
-		{
-			super = FF_SPR2SUPER;
-			spr2 &= ~FF_SPR2SUPER;
-			continue;
-		}
+		// Use the handy list, that's what it's there for!
+		spr2 = spr2defaults[spr2];
+	}
 
-		switch(spr2)
-		{
-			// Normal special cases.
-			// (none in kart)
+	if (i >= 32) // probably an infinite loop...
+		return 0;
 
-			// Use the handy list, that's what it's there for!
-			default:
-				spr2 = spr2defaults[spr2];
-				break;
-		}
+	return spr2;
+}
 
-		spr2 |= super;
+uint8_t P_GetVehicleSprite2FromPlayer(vehicle_t *vehicle, uint8_t spr2)
+{
+	if ((playersprite_t)(spr2) >= free_spr2)
+		return 0;
+	
+	//start by mapping player sprite to vehicle sprite
+	spr2 = spr2playertovehicle[spr2];
+
+	return P_GetVehicleSprite2(vehicle, spr2);
+}
+
+uint8_t P_GetVehicleSprite2(vehicle_t *vehicle, uint8_t spr2)
+{
+	uint8_t i = 0;
+
+	if (!vehicle)
+		return 0;
+
+	if ((vehiclesprite_t)(spr2) >= free_sprV)
+		return 0;
+
+	while (!vehicle->sprites[spr2].numframes
+		&& spr2 != SPRV_VSTN
+		&& ++i < 32) // recursion limiter
+	{
+		spr2 = sprVdefaults[spr2];
+	}
+
+	if (i >= 32) // probably an infinite loop...
+		return 0;
+
+	return spr2;
+}
+
+uint8_t P_GetPlayerSprite2Direct(spritedef_t spritedefs[128], uint8_t spr2)
+{
+	uint8_t i = 0;
+
+	if ((playersprite_t)(spr2) >= free_spr2)
+		return 0;
+
+	while (!spritedefs[spr2].numframes
+		&& spr2 != SPR2_STIN
+		&& ++i < 32) // recursion limiter
+	{
+		spr2 = spr2defaults[spr2];
+	}
+
+	if (i >= 32) // probably an infinite loop...
+		return 0;
+
+	return spr2;
+}
+
+uint8_t P_GetVehicleSprite2Direct(spritedef_t spritedefs[128], uint8_t spr2)
+{
+	uint8_t i = 0;
+
+	if ((vehiclesprite_t)(spr2) >= free_sprV)
+		return 0;
+
+	while (!spritedefs[spr2].numframes
+		&& spr2 != SPRV_VSTN
+		&& ++i < 32) // recursion limiter
+	{
+		spr2 = sprVdefaults[spr2];
 	}
 
 	if (i >= 32) // probably an infinite loop...
@@ -216,9 +295,40 @@ static size_t R_ParseVoiceSoundKey(kartvoice_t *voice, const char *name, sfxenum
 	S1(HITEM, hitem);
 	S1(HITCONFIRM, hitem);
 	S1(GLOAT, power);
+	S1(TALK, talk);
+	S1(FAST, fast);
+	S1(GOOD, good);
+	S1(DNF, dnf);
+	S1(CSEL, select);
+	S1(SELECT, select);
+	S(IDLE, idle);
 #undef S
 
 	return 0;
+}
+
+static uint32_t R_ParseVehicleSoundKey(const char *name)
+{
+	uint32_t i = 0;
+#define S(str) if (fasticmp(name, #str)) return i; else i++;
+	S(ENGINE00);
+	S(ENGINE01);
+	S(ENGINE02);
+	S(ENGINE03);
+	S(ENGINE04);
+	S(ENGINE05);
+	S(ENGINE06);
+	S(ENGINE07);
+	S(ENGINE08);
+	S(ENGINE09);
+	S(ENGINE10);
+	S(ENGINE11);
+	S(ENGINE12);
+	// NUMENGINESOUNDS
+	S(SELECT);
+#undef S
+
+	return i;
 }
 
 sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
@@ -244,6 +354,43 @@ sfxenum_t R_GetLegacySkinSound(const kartvoice_t *voice, sfxenum_t sound)
 			return voice->hitem;
 		case sfx_kgloat: // Power item taunt
 			return voice->power;
+		case sfx_ktalk: // Talk
+			if (!voice->talk)
+			{
+				return sfx_conver;
+			}
+			return voice->talk;
+		case sfx_kfast: // Launched
+			if (!voice->fast)
+			{
+				return voice->win;
+			}
+			return voice->boost[0];
+		case sfx_kgood: // OK rank placement
+			if (!voice->good)
+			{
+				return voice->win;
+			}
+			return voice->good;
+		case sfx_kdnf: // Killed by DNF
+			if (!voice->dnf)
+			{
+				return voice->lose;
+			}
+			return voice->dnf;
+		case sfx_kcsel: // CSS select
+			if (!voice->select)
+			{
+				return voice->overtake;
+			}
+			return voice->select;
+		case sfx_kidle1:
+		case sfx_kidle2:
+			if (!(voice->idle[0] || voice->idle[1]))
+			{
+				return sfx_None;
+			}
+			return voice->idle[sound - sfx_kidle1];
 		default:
 			return sfx_thok;
 	}
@@ -293,11 +440,14 @@ void R_InitSkins(void)
 	// no default skin.
 	numskins = 0;
 
+	ResetVehiclesList();
+
 	for (i = 0; i < numwadfiles; i++)
 	{
 		if (i == MAINWAD_CHARS)
 			R_IHateThatHedgehog((uint16_t)i);
 		R_AddSkins((uint16_t)i);
+		R_AddVehicles((uint16_t)i);
 		if (!wadfiles[i]->compatmode)
 			R_PatchSkins((uint16_t)i);
 		R_LoadSpriteInfoLumps(i, wadfiles[i]->numlumps);
@@ -342,9 +492,9 @@ uint8_t *R_GetSkinAvailabilities(void)
 
 //
 // From callmore's skin select
-// Sort function(s) for sorting skin names
+// Sort function(s) for sorting skins
 //
-static int CompareSkinIds(const void *a, const void *b)
+static int CompareSkinVehicleIds(const void *a, const void *b)
 {
 	const int32_t val_a = *((const int32_t *)a);
 	const int32_t val_b = *((const int32_t *)b);
@@ -400,7 +550,8 @@ static int CompareSkinWeights(const void *a, const void *b)
 		return -1;
 	else if (in2->kartspeed < in1->kartspeed)
 		return 1;
-	// then check name
+
+	// then check name (this sets temp while comparing, not check temp against compare)
 	if ((temp = strcmp(in1->realname, in2->realname)))
 		return temp;
 	// sort by internal name
@@ -459,7 +610,7 @@ void SortSkins(void)
 			_sortingFunc = CompareSkinColours;
 			break;
 		default:
-			_sortingFunc = CompareSkinIds;
+			_sortingFunc = CompareSkinVehicleIds;
 			break;
 	}
 	qs22j(skinsorted, numskins, sizeof(int32_t), _sortingFunc);
@@ -587,6 +738,140 @@ static int32_t GetPlayerDefaultSkin(int32_t playernum)
 
 	I_Error("All characters are locked!");
 	return 0;
+}
+
+//
+// Sort function(s) for sorting vehicles
+//
+static int CompareVehicleNames(const void *a, const void *b)
+{
+	const vehicle_t *in1 = &vehicles[*(const int32_t *)a];
+	const vehicle_t *in2 = &vehicles[*(const int32_t *)b];
+	return strcmp(in1->realname, in2->realname);
+}
+
+static int CompareVehicleClasses(const void *a, const void *b)
+{
+	const vehicle_t *in1 = &vehicles[*(const int32_t *)a];
+	const vehicle_t *in2 = &vehicles[*(const int32_t *)b];
+	const vehiclekind_e class1 = R_GetVehicleKindFromClass(in1->vehicleclass);
+	const vehiclekind_e class2 = R_GetVehicleKindFromClass(in2->vehicleclass);
+	int32_t temp = 0;
+	
+	if (class1 > class2)
+		return 1;
+	if (class1 < class2)
+		return -1;
+
+	// then check name
+	if ((temp = strcmp(in1->realname, in2->realname)))
+		return temp;
+	// sort by internal name
+	return strcmp(in1->name, in2->name);
+}
+
+void ResetVehiclesList(void)
+{
+	numfilteredvehicles = numvehicles;
+	memset(vehiclesorted, 0, sizeof(vehiclesorted));
+	for (int i = 0; i < numvehicles; i++)
+	{
+		vehiclesorted[i] = i;
+	}
+}
+
+void FilterVehiclesForSkin(int32_t skinnum)
+{
+	if (skinnum < 0 || skinnum > numskins)
+	{
+		ResetVehiclesList();
+		return;
+	}
+	
+	if (!(skins[skinnum]->flags & SF_COMPOSITE))
+	{
+		ResetVehiclesList();
+		return;
+	}
+
+	skin_t *skin = skins[skinnum];
+	numfilteredvehicles = 0;
+	memset(vehiclesorted, 0, sizeof(vehiclesorted));
+	for (int i = 0; i < numvehicles; i++)
+	{
+		vehicle_t *vehicle = &vehicles[i];
+		if ((skin->vehicleclass & vehicle->vehicleclass))
+		{
+			vehiclesorted[numfilteredvehicles] = vehicle->vehiclenum;
+			numfilteredvehicles++;
+		}
+	}
+}
+
+void SortVehicles(void)
+{
+	int (*_sortingFunc)(const void *, const void *);
+	switch (cv_vehicleselectsort.value)
+	{
+		case VECHMENUSORT_NAME:
+			_sortingFunc = CompareVehicleNames;
+			break;
+		case VECHMENUSORT_CLASS:
+			_sortingFunc = CompareVehicleClasses;
+			break;
+		default:
+			_sortingFunc = CompareSkinVehicleIds;
+			break;
+	}
+	qs22j(vehiclesorted, numfilteredvehicles, sizeof(int32_t), _sortingFunc);
+}
+
+int32_t FindSortedVehicleIndex(int32_t vehiclenum)
+{
+	for (int32_t i = 0; i < numfilteredvehicles; i++)
+	{
+		if (vehiclesorted[i] == vehiclenum) return i;
+	}
+	return 0;
+}
+
+int32_t R_PlayerDefaultVehicle(int32_t playernum)
+{
+	int32_t i;
+
+	for (i = 0; i < numvehicles; i++)
+	{
+		if (R_VehicleUsable(playernum, i, players[playernum].skin))
+		{
+			return i;
+		}
+	}
+
+	return 0;
+}
+
+// only allow vehicles that the player skin can fit in
+dboolean R_VehicleUsable(int32_t playernum, int32_t vehiclenum, int32_t skinnum)
+{
+	if (playernum < 0 || skinnum < 0)
+		return true;
+	skin_t *skin = skins[skinnum];
+	vehicle_t *vehicle = &vehicles[vehiclenum];
+
+	return (skin->vehicleclass & vehicle->vehicleclass);
+}
+
+uint16_t R_VehicleAvailable(const char *name)
+{
+	int32_t i;
+
+	for (i = 0; i < numvehicles; i++)
+	{
+		// search in the skin list
+		if (fasticmp(vehicles[i].name, name))
+			return i;
+	}
+	return UINT16_MAX;
 }
 
 // network code calls this when a 'skin change' is received
@@ -789,6 +1074,85 @@ void R_ApplySkinOnly(mobj_t *mo, skin_t *skin)
 	mo->skin = skin;
 }
 
+void SetPlayerVehicle(int32_t playernum, const char *vehiclename)
+{
+	uint16_t i = R_VehicleAvailable(vehiclename);
+	player_t *player = &players[playernum];
+
+	if (!(skins[player->skin]->flags & SF_COMPOSITE))
+	{
+		SetPlayerVehicleByNum(playernum, 0);
+		return;
+	}
+
+	if ((i != UINT16_MAX) && R_VehicleUsable(playernum, i, player->skin))
+	{
+		SetPlayerVehicleByNum(playernum, i);
+		return;
+	}
+
+	if (i != UINT16_MAX)
+	{
+		if (P_IsLocalPlayer(player))
+			CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' is not supported by your skin.\n"), vehiclename);
+		else if (server || IsPlayerAdmin(consoleplayer))
+			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' can't be used by their skin\n"), playernum, player_names[playernum], vehiclename);
+	}
+	else
+	{
+		if (P_IsLocalPlayer(player))
+			CONS_Alert(CONS_WARNING, M_GetText("Vehicle '%s' not found.\n"), vehiclename);
+		else if (server || IsPlayerAdmin(consoleplayer))
+			CONS_Alert(CONS_WARNING, M_GetText("Player %d (%s) vehicle '%s' not found\n"), playernum, player_names[playernum], vehiclename);
+	}
+
+	SetPlayerVehicleByNum(playernum, R_PlayerDefaultVehicle(playernum));
+}
+
+void SetPlayerVehicleByNum(int32_t playernum, int32_t vehiclenum)
+{
+	player_t *player = &players[playernum];
+	vehicle_t *vehicle = &vehicles[vehiclenum];
+
+	if (numvehicles == 0)
+		I_Error("No vehicles loaded!?");
+
+	if ((!(skins[player->skin]->flags & SF_COMPOSITE) || vehiclenum == 0) || (vehiclenum >= 0 && vehiclenum < numvehicles && R_VehicleUsable(playernum, vehiclenum, player->skin))) // Make sure it exists!
+	{
+		player->vehicle = vehiclenum;
+
+		if (player->mo)
+		{
+			R_ApplyVehicle(player->mo, vehicle);
+
+			P_SetScale(player->mo, player->mo->scale);
+			P_SetPlayerMobjState(player->mo, player->mo->state-states); // Prevent visual errors when switching between skins with differing number of frames
+		}
+
+		// for replays: We have changed our skin mid-game; let the game know so it can do the same in the replay!
+		demo_extradata[playernum] |= DXD_SKIN;
+
+		return;
+	}
+
+	if (P_IsLocalPlayer(player))
+		CONS_Alert(CONS_WARNING, M_GetText("Requested vehicle %d not found\n"), vehiclenum);
+	else if (server || IsPlayerAdmin(consoleplayer))
+		CONS_Alert(CONS_WARNING, "Player %d (%s) vehicle %d not found\n", playernum, player_names[playernum], vehiclenum);
+
+	SetPlayerVehicleByNum(playernum, R_PlayerDefaultVehicle(playernum)); // not found, put in the default vehicle
+}
+
+/**	\brief	Applies the vehicle.
+
+	\param	mo		(mobj_t) the given object the vehicle is being assigned to
+	\param	vehicle	(skin_t) the vehicle to set to the object
+*/
+void R_ApplyVehicle(mobj_t *mo, vehicle_t *vehicle)
+{
+	mo->vehicle = vehicle;
+}
+
 //
 // Add skins from a pwad, each skin preceded by 'S_SKIN' marker
 //
@@ -840,6 +1204,23 @@ static uint16_t W_CheckForPatchSkinMarkerInPwad(uint16_t wadid, uint16_t startlu
 		lump_p = wadfiles[wadid]->lumpinfo + startlump;
 		for (i = startlump; i < wadfiles[wadid]->numlumps; i++, lump_p++)
 			if (memcmp(lump_p->name,P_SKIN,6)==0)
+				return i;
+	}
+	return INT16_MAX; // not found
+}
+
+static uint16_t W_CheckForVehicleMarkerInPwad(uint16_t wadid, uint16_t startlump)
+{
+	uint16_t i;
+	const char *S_SKIN = "S_KART";
+	lumpinfo_t *lump_p;
+
+	// scan forward, start at <startlump>
+	if (startlump < wadfiles[wadid]->numlumps)
+	{
+		lump_p = wadfiles[wadid]->lumpinfo + startlump;
+		for (i = startlump; i < wadfiles[wadid]->numlumps; i++, lump_p++)
+			if (memcmp(lump_p->name,S_SKIN,6)==0)
 				return i;
 	}
 	return INT16_MAX; // not found
@@ -909,9 +1290,9 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 		*lastlump = newlastlump; // okay, make the normal sprite set loading end there
 	}*/
 
-	dboolean sonic = fastcmp(skin->name, "sonic") && wadnum == MAINWAD_MAIN;
+	dboolean oldsonic = fastcmp(skin->name, "oldsonic") && wadnum == MAINWAD_MAIN;
 
-	if (!wadfiles[wadnum]->compatmode && !sonic)
+	if (!wadfiles[wadnum]->compatmode && !oldsonic)
 	{
 		// load all sprite sets we are aware of... for normal stuff.
 		for (sprite2 = 0; sprite2 < free_spr2; sprite2++)
@@ -922,9 +1303,9 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 		// okay, now we have to get fancy...
 		// first, just dump all the frames in a temporary def
 		size_t i;
-		spritedef_t *sd, tmp = sonic ? sprites[SPR_PLAY] : (spritedef_t){0};
+		spritedef_t *sd, tmp = oldsonic ? sprites[SPR_PLAY] : (spritedef_t){0};
 		spriteframe_t *sf;
-		if (!sonic)
+		if (!oldsonic)
 		{
 			const char *sprname = W_CheckNameForNumPwad(wadnum, *lump);
 			for (newlastlump = *lump; newlastlump < *lastlump; newlastlump++)
@@ -948,7 +1329,7 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 			sd->spriteframes = Z_Realloc(sd->spriteframes, sizeof(*sd->spriteframes) * (sd->numframes+1), PU_STATIC, NULL);
 			sd->spriteframes[sd->numframes++] = *sf;
 		}
-		if (!sonic)
+		if (!oldsonic)
 			Z_Free(tmp.spriteframes);
 #undef SPR2COUNT
 
@@ -998,8 +1379,39 @@ static void R_LoadSkinSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlum
 
 	if (skin->sprites[0].numframes == 0)
 		I_Error("R_LoadSkinSprites: no frames found for sprite SPR2_%s\n", spr2names[0]);
+
+	if (skin->flags & SF_COMPOSITE)
+		R_GenerateCompositePlayerSprites(skin->sprites);
 }
 #undef NUMKARTFRAMES
+
+static void R_LoadVehicleSprites(uint16_t wadnum, uint16_t *lump, uint16_t *lastlump, vehicle_t *vehicle)
+{
+	uint16_t newlastlump;
+	uint8_t spriteV;
+
+	*lump += 1; // start after S_SKIN
+	*lastlump = W_CheckNumForNamePwad("S_END",wadnum,*lump); // stop at S_END
+
+	// old wadding practices die hard -- stop at S_SKIN (or P_SKIN) or S_START if they come before S_END.
+	newlastlump = W_FindNextEmptyInPwad(wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+	newlastlump = W_CheckForVehicleMarkerInPwad(wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+	//newlastlump = W_CheckForPatchSkinMarkerInPwad(wadnum,*lump);
+	//if (newlastlump < *lastlump) *lastlump = newlastlump;
+	newlastlump = W_CheckNumForNamePwad("S_START",wadnum,*lump);
+	if (newlastlump < *lastlump) *lastlump = newlastlump;
+
+	// load all sprite sets we are aware of... for normal stuff.
+	for (spriteV = 0; spriteV < free_sprV; spriteV++)
+		R_AddSingleSpriteDef(sprVnames[spriteV], &vehicle->sprites[spriteV], wadnum, *lump, *lastlump);
+
+	if (vehicle->sprites[0].numframes == 0)
+		return;//I_Error("R_LoadVehicleSprites: no frames found for sprite SPRV_%s\n", sprVnames[0]);
+
+	R_GenerateVehicleSprites(vehicle->sprites);
+}
 
 static void R_IHateThatHedgehog(uint16_t wadnum)
 {
@@ -1010,7 +1422,7 @@ static void R_IHateThatHedgehog(uint16_t wadnum)
 	Sk_SetDefaultValue(skin);
 	skin->skinnum = numskins;
 	skin->wadnum = wadnum;
-	strcpy(skin->name, "sonic");
+	strcpy(skin->name, "oldsonic");
 	skin->namehash = HASH32(skin->name, strlen(skin->name));
 
 	Forceskin_cons_t[1].value = 0;
@@ -1093,6 +1505,13 @@ static int32_t R_AllocKartVoice(skin_t *skin, const char* name)
 	voice->overtake = sfx_thok;
 	voice->hitem = sfx_thok;
 	voice->power = sfx_thok;
+	
+	voice->talk = sfx_None;
+	voice->fast = sfx_None;
+	voice->good = sfx_None;
+	voice->dnf = sfx_None;
+	voice->select = sfx_None;
+	voice->idle[0] = voice->idle[1] = sfx_None;
 
 	CONS_Printf("Voice '%s' allocated for skin '%s'.\n", voice->name, skin->name);
 
@@ -1102,6 +1521,63 @@ static int32_t R_AllocKartVoice(skin_t *skin, const char* name)
 		R_AddSkinToMultiVoiceArray(skin);
 
 	return max(0, skin->numvoices - 1);
+}
+
+// check for MD3 files embedded in the WAD
+static void R_LoadSkinModel(skin_t *skin, uint16_t wadnum, uint16_t *lump)
+{
+#ifndef HWRENDER
+	(void)skin;
+	(void)wadnum;
+	(void)lump;
+#else
+	if (*lump >= wadfiles[wadnum]->numlumps)
+		return;
+
+	md2_t *md2 = &md2_playermodels[skin->skinnum];
+	lumpinfo_t *lump_p = wadfiles[wadnum]->lumpinfo + *lump;
+
+	// TODO: real sloppy huh...
+	lump_p++;
+	if (fastcmp(lump_p->name, "MD3"))
+	{
+		*lump += 1;
+		md2->lumpnum = (wadnum << 16) | *lump;
+		md2->modeltype = wadfiles[wadnum]->compatmode ? MODELTYPE_OLDPLAYER : MODELTYPE_PLAYER;
+		UnloadModel(md2->model);
+		md2->model = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+
+	lump_p++;
+	if (fastcmp(lump_p->name, "TEXTURE"))
+	{
+		*lump += 1;
+		md2->texlumpnum = (wadnum << 16) | *lump;
+		Patch_Free(md2->grpatch);
+		md2->grpatch = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+
+	lump_p++;
+	if (fastcmp(lump_p->name, "BLEND"))
+	{
+		*lump += 1;
+		md2->blendlumpnum = (wadnum << 16) | *lump;
+		Patch_Free(md2->blendgrpatch);
+		md2->blendgrpatch = NULL;
+		if (*lump + 1 >= wadfiles[wadnum]->numlumps)
+			return;
+	}
+	else
+		return;
+#endif
 }
 
 // returns whether found appropriate property
@@ -1163,6 +1639,48 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 		}
 	}
 
+#define PROCESSANIM(field) \
+else if (fasticmp(stoken, #field)) \
+{ \
+	size_t len = strlen(value); \
+	size_t i; \
+	char buf[4] = {0}; \
+	uint8_t pos = 0; \
+	uint8_t numframes = 0; \
+	for (i = 0; i <= len; i++) \
+	{ \
+		if (numframes >= SKINCSSFRAMES) \
+		{ \
+			break; \
+		} \
+		if (value[i] == ',' || i == len) \
+		{ \
+			if (pos == 0) \
+				continue; \
+				\
+			skin->field[numframes] = atoi(buf); \
+			numframes++; \
+			if (i == len) \
+				break; \
+			for (; pos > 0; pos--) \
+			{ \
+				buf[pos] = '\0'; \
+			} \
+			continue; \
+		} \
+		if (pos > 3) \
+		{ \
+			CONS_Alert(CONS_ERROR, "Error parsing CSS idle animation timing for %s\n", skin->name); \
+			break; \
+		} \
+		buf[pos] = value[i]; \
+		pos++; \
+	} \
+}
+	PROCESSANIM(cssidleanimtimes)
+	PROCESSANIM(cssposeanimtimes)
+#undef PROCESSANIM
+
 	// custom translation table
 	else if (fasticmp(stoken, "startcolor"))
 		skin->starttranscolor = compat ? R_GetPaletteRemap(atoi(value)) : atoi(value);
@@ -1171,6 +1689,7 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 	// character type identification
 	FULLPROCESS(flags)
 	FULLPROCESS(followitem)
+	FULLPROCESS(vehicleclass)
 #undef FULLPROCESS
 
 #define GETSKINCOLOR(field) else if (fasticmp(stoken, #field)) \
@@ -1216,6 +1735,7 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 	GETFLAG(MACHINE)
 	GETFLAG(OLDDEATH)
 	GETFLAG(NOCOMPATROTATE)
+	GETFLAG(COMPOSITE)
 #undef GETFLAG
 
 #define GETPATCH(field) else if (compat && fasticmp(stoken, #field)) strncpy(skin->field, value, 8);
@@ -1287,14 +1807,11 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 	}
 	else // let's check if it's a legacy skinsound, otherwise error out
 	{
-		if (fasticmp(stoken, "DSKTALK"))
-			return true; // SILENCE!
-
 		sfxenum_t i;
-		for (i = sfx_kwin; i <= sfx_kgloat; i++)
+		for (i = sfx_kwin; i <= sfx_kidle2; i++)
 			if (fasticmp(stoken+2, S_sfx[i].name))
 				break;
-		if (i > sfx_kgloat)
+		if (i > sfx_kidle2)
 			return false;
 
 		if (allocvoice == NULL)
@@ -1320,6 +1837,13 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 			"SLOW",
 			"HITEM",
 			"GLOAT",
+			"TALK",
+			"FAST",
+			"GOOD",
+			"DNF",
+			"SELECT",
+			"IDLE",
+			"IDLE",
 		};
 
 		sfxenum_t *voicearray;
@@ -1330,7 +1854,7 @@ static dboolean R_ProcessPatchableFields(skin_t *skin, char *stoken, char *value
 		// grab the flags now before messing with the pointer
 		int32_t flags = R_GetVoiceArraySoundFlags(allocvoice, voicearray);
 
-		if (i == sfx_khurt2 || i == sfx_kattk2 || i == sfx_kbost2)
+		if (i == sfx_khurt2 || i == sfx_kattk2 || i == sfx_kbost2 || i == sfx_kidle2)
 			voicearray++;
 
 		*voicearray = S_AddSoundFx(value+2, true);
@@ -1459,6 +1983,8 @@ void R_AddSkins(uint16_t wadnum)
 
 		if (skin->numvoices == 0)
 			I_Error("Skin %s has no voices!", skin->name);
+
+		R_LoadSkinModel(skin, wadnum, &lump);
 
 		// Add sprites
 		R_LoadSkinSprites(wadnum, &lump, &lastlump, skin);
@@ -1628,6 +2154,8 @@ void R_PatchSkins(uint16_t wadnum)
 			continue;
 		}
 
+		R_LoadSkinModel(skin, wadnum, &lump);
+
 		// Patch sprites
 		R_LoadSkinSprites(wadnum, &lump, &lastlump, skin);
 		//ST_LoadFaceGraphics(skinnum); -- nah let's do this elsewhere
@@ -1639,4 +2167,216 @@ void R_PatchSkins(uint16_t wadnum)
 	return;
 }
 
+//
+// Find skin sprites, sounds & optional status bar face, & add them
+//
+void R_AddVehicles(uint16_t wadnum)
+{
+	uint16_t lump, lastlump = 0;
+	char *buf;
+	char *buf2;
+	char *stoken;
+	char *value;
+	size_t size;
+	vehicle_t *vehicle;
+	dboolean realname;
+	uint32_t soundindex;
+
+	//
+	// search for all vehicle markers in pwad
+	//
+
+	while ((lump = W_CheckForVehicleMarkerInPwad(wadnum, lastlump)) != INT16_MAX)
+	{
+		// advance by default
+		lastlump = lump + 1;
+
+		if (numvehicles >= MAXVEHICLES)
+		{
+			CONS_Debug(DBG_RENDER, "ignored vehicle (%d vehicles maximum)\n", MAXSKINS);
+			continue; // so we know how many vehicles couldn't be added
+		}
+		buf = W_CacheLumpNumPwad(wadnum, lump, PU_CACHE);
+		size = W_LumpLengthPwad(wadnum, lump);
+
+		// for strtok
+		buf2 = malloc(size+1);
+		if (!buf2)
+			I_Error("R_AddVehicles: No more free memory\n");
+		memcpy(buf2,buf,size);
+		buf2[size] = '\0';
+
+		// set defaults
+		vehicle = &vehicles[numvehicles];
+		memset(vehicle, 0, sizeof(*vehicle));
+		// TODO Sk_SetDefaultValue
+		vehicle->vehiclenum = numvehicles;
+		vehicle->wadnum = wadnum;
+		vehicle->axlewidth = 26;
+		vehicle->axleseparation = 33;
+		vehicle->axlecount = 2;
+		vehicle->axletyrecount = 2;
+		realname = false;
+		// parse
+		stoken = strtok (buf2, "\r\n= ");
+		while (stoken)
+		{
+			if ((stoken[0] == '/' && stoken[1] == '/')
+				|| (stoken[0] == '#'))// skip comments
+			{
+				stoken = strtok(NULL, "\r\n"); // skip end of line
+				goto next_token;              // find the real next token
+			}
+
+			value = strtok(NULL, "\r\n= ");
+
+			if (!value)
+				I_Error("R_AddVehicles: syntax error in S_KART lump# %d(%s) in WAD %s\n", lump, W_CheckNameForNumPwad(wadnum,lump), wadfiles[wadnum]->filename);
+
+			// Some of these can't go in R_ProcessPatchableFields because they have side effects for future lines.
+			// Others can't go in there because we don't want them to be patchable.
+			if (!stricmp(stoken, "name"))
+			{
+				int32_t vehiclenum = R_SkinAvailable(value);
+				strlwr(value);
+				if (vehiclenum == -1)
+				{
+					STRBUFCPY(vehicle->name, value);
+					vehicle->namehash = HASH32(vehicle->name, strlen(vehicle->name));
+				}
+				// the vehicle name must uniquely identify a single vehicle
+				// if the name is already used I make the name 'namex'
+				// using the default vehicle name's number set above
+				else
+				{
+					const size_t stringspace =
+						strlen(value) + sizeof (numvehicles) + 1;
+					char *value2 = Z_Malloc(stringspace, PU_STATIC, NULL);
+					snprintf(value2, stringspace,
+						"%s%d", value, numvehicles);
+					value2[stringspace - 1] = '\0';
+					if (R_SkinAvailable(value2) == -1)
+					{
+						STRBUFCPY(vehicle->name, value2);
+						vehicle->namehash = HASH32(vehicle->name, strlen(vehicle->name));
+					}
+					Z_Free(value2);
+				}
+
+				// copy to hudname and fullname as a default.
+				if (!realname)
+				{
+					STRBUFCPY(vehicle->realname, vehicle->name);
+					SYMBOLCONVERT(vehicle->realname);
+				}
+			}
+			else if (!stricmp(stoken, "realname"))
+			{ // Display name
+				realname = true;
+				STRBUFCPY(vehicle->realname, value);
+				SYMBOLCONVERT(vehicle->realname)
+			}
+			else if (!stricmp(stoken, "vehicleclass"))
+			{
+				//todo: make this use the constant enum directly(?)
+				static const char *vcname[] = {
+					"VC_KART_SMALL",
+					"VC_KART_MEDIUM",
+					"VC_KART_LARGE",
+					"VC_SADD_SMALL",
+					"VC_SADD_MEDIUM",
+					"VC_SADD_LARGE",
+					"VC_STAND",
+				};
+
+				for (int i = 0; i < 7; i++)
+				{
+					if (fasticmp(vcname[i], value)) {
+						vehicle->vehicleclass = 1<<i;
+						break;
+					}
+				}
+			}
+			else if (!stricmp(stoken, "heightoffset"))
+			{
+				vehicle->heightoffset = atoi(value);
+			}
+			else if (!stricmp(stoken, "axlewidth"))
+			{
+				vehicle->axlewidth = max(atoi(value), 1);
+			}
+			else if (!stricmp(stoken, "axleseparation"))
+			{
+				vehicle->axleseparation = max(atoi(value), 1);
+			}
+			else if (!stricmp(stoken, "axlecount"))
+			{
+				vehicle->axlecount = max(atoi(value), 1);
+			}
+			else if (!stricmp(stoken, "axletyrecount"))
+			{
+				vehicle->axletyrecount = max(atoi(value), 1);
+			}
+			//else if (!R_ProcessPatchableFields(vehicle, stoken, value))
+				//CONS_Debug(DBG_SETUP, "R_AddVehicles: Unknown keyword '%s' in S_SKIN lump #%d (WAD %s)\n", stoken, lump, wadfiles[wadnum]->filename);
+			else
+			{
+				soundindex = R_ParseVehicleSoundKey(stoken);
+				if (soundindex < NUMENGINESOUNDS)
+				{
+					vehicle->enginesounds[soundindex] = S_AddSoundFx(value+2, false);
+					if (vehicle->enginesounds[soundindex] != sfx_None)
+					{
+						S_sfx[vehicle->enginesounds[soundindex]].priority = 48;
+						S_sfx[vehicle->enginesounds[soundindex]].flags = 65;
+					}
+				}
+				else if (soundindex == NUMENGINESOUNDS)
+				{
+					vehicle->selectsound = S_AddSoundFx(value+2, false);
+					if (vehicle->selectsound != sfx_None)
+					{
+						S_sfx[vehicle->selectsound].priority = 48;
+						S_sfx[vehicle->selectsound].flags = 65;
+					}
+
+				}
+			}
+
+next_token:
+			stoken = strtok(NULL, "\r\n= ");
+		}
+		free(buf2);
+
+		// Add sprites
+		R_LoadVehicleSprites(wadnum, &lump, &lastlump, vehicle);
+		//ST_LoadFaceGraphics(numvehicles); -- nah let's do this elsewhere
+
+		CONS_Printf(M_GetText("Added vehicle '%s'\n"), vehicle->name);
+
+#ifdef HWRENDER
+		//if (rendermode == render_opengl)
+			//HWR_AddPlayerModel(numskins);
+#endif
+
+		// vehiclesorted[numvehicles] = numvehicles;
+		numvehicles++;
+	}
+	// SortVehicles();
+	return;
+}
+
 #undef SYMBOLCONVERT
+
+vehiclekind_e R_GetVehicleKindFromClass(vehicleclass_t vehicleclass)
+{
+	if (vehicleclass & VC_SADD_MASK)
+	{
+		return VK_SADD;
+	}
+	else if (vehicleclass & VC_STAND_MASK)
+	{
+		return VK_STAND;
+	}
+	return VK_KART;
+}

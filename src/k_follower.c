@@ -13,6 +13,7 @@
 #include "p_mobj.h"
 #include "s_sound.h"
 #include "m_cond.h"
+#include "qs22j.h"
 
 int32_t numfollowers = 0;
 follower_t followers[MAXSKINS];
@@ -796,4 +797,24 @@ void K_FollowerHornTaunt(player_t *taunter, player_t *victim)
 
 		honk->renderflags &= ~K_GetPlayerDontDrawFlag(victim);
 	}
+}
+
+int32_t followersorted[MAXFOLLOWERS + 1];
+void SortFollowers(void)
+{
+	// sorts by order added
+	// "None" isn't a real follower :(
+	for (int i = -1; i < numfollowers; i++)
+	{
+		followersorted[i + 1] = i;
+	}
+}
+
+int32_t FindSortedFollowerIndex(int32_t followernum)
+{
+	for (int32_t i = 0; i <= numfollowers; i++)
+	{
+		if (followersorted[i] == followernum) return i;
+	}
+	return 0;
 }

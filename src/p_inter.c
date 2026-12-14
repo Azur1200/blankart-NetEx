@@ -1250,6 +1250,9 @@ dboolean P_CheckRacers(void)
 	uint8_t numHumans = 0;
 	//uint8_t numBots = 0;
 
+	// Some players can have "DNF prevention", so let's just check for that as we go...
+	tic_t largestDNFPrevent = 0;
+
 	uint8_t i;
 
 	// Check if all the players in the race have finished. If so, end the level.
@@ -1286,6 +1289,13 @@ dboolean P_CheckRacers(void)
 			{
 				allHumansDone = false;
 			}
+
+			if (players[i].dnfprevention)
+			{
+				// As a mercy, extend the "DNF timer" if *any* player has DNF prevention
+				// It'd suck ass if ONLY select players got this mercy...
+				largestDNFPrevent = max(largestDNFPrevent, players[i].dnfprevention);
+			}
 		}
 	}
 
@@ -1308,7 +1318,7 @@ dboolean P_CheckRacers(void)
 		}
 	}
 
-	if (eliminateLast == true && (numExiting >= numPlaying-1))
+	if (eliminateLast == true && (numExiting >= numPlaying-1) && (!largestDNFPrevent))
 	{
 		// Everyone's done playing but one guy apparently.
 		// Just kill everyone who is still playing.
@@ -1707,6 +1717,9 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, uint8_t damag
 
 			if (kart && !P_MobjWasRemoved(kart))
 			{
+				P_SetTarget(&kart->target, target);
+				kart->vehicle = target->vehicle;
+
 				kart->angle = target->angle;
 				kart->color = target->color;
 				kart->extravalue1 = target->player->kartweight;
@@ -2145,6 +2158,11 @@ static dboolean P_KillPlayer(player_t *player, mobj_t *inflictor, mobj_t *source
 			{
 				player->mo->flags |= (MF_NOGRAVITY|MF_NOCLIP);
 				player->mo->renderflags |= RF_DONTDRAW;
+			}
+			// don't play this if you get completely vapourised when dying (via old death)
+			else if (cv_kartvoices.value)
+			{
+				S_StartSound(player->mo, sfx_kdnf);
 			}
 		}
 

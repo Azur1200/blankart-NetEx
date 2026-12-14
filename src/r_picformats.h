@@ -108,6 +108,7 @@ struct spriteinfo_t
 #define SPRINFO_DEFAULT_PIVOT (64)
 	uint8_t available[BIT_ARRAY_SIZE(64 + 1)]; // 1 extra for default_pivot
 	char *bright[64 + 1]; // brightmap lump name
+	uint8_t vibrate;
 };
 
 // Portable Network Graphics

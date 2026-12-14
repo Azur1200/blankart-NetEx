@@ -945,6 +945,13 @@ _(kbost2)
 _(kslow)
 _(khitem)
 _(kgloat)
+_(ktalk)
+_(kfast)
+_(kgood)
+_(kdnf)
+_(kcsel)
+_(kidle1)
+_(kidle2)
 
 // Relocated 2.2 sounds to fix magic numbers in v1 maps
 _(ambmac)
@@ -1035,8 +1042,8 @@ _(horn00)
 // Fastfall bounce
 _(vclgna)
 
-// Items
-// Egg mine
+// BlanKart's new items
+// Egg Mine
 _(bckuse)
 _(egrbhe)
 
@@ -1063,3 +1070,11 @@ _(nchmms)
 
 // Mini Dodges
 _(tcbdod)
+
+// Default Dialogue
+_(conver)
+
+// selection sounds
+_(kartse)
+_(saddse)
+_(stndse)

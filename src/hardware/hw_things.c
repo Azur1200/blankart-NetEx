@@ -1708,6 +1708,10 @@ static void HWR_ProjectSprite(mobj_t *thing)
 	f_vector2_t affine_point[4] = {0};
 	float leftbound = 0, backbound = 0, topbound = 0;
 
+	// Vehicles
+	spriteframe_t *vehicle = NULL;
+	int32_t vehicleoffset = 0;
+
 	// uncapped/interpolation
 	interpmobjstate_t interp = {0};
 	mobj_t *interptarg;
@@ -1795,7 +1799,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 
 	uint32_t cl_pred_rot_frame = thing->frame & FF_FRAMEMASK;
 	{
-		// [Netcode] Use the predicted kart's animation sprite/frame (including Lua mod overrides) instead of delayed server frame
+		// Netcode: Use the predicted kart's animation sprite/frame (including Lua mod overrides) instead of delayed server frame
 		spritenum_t use_sprite = thing->sprite;
 		uint8_t use_sprite2 = thing->sprite2;
 		uint32_t use_frame = thing->frame;
@@ -1814,6 +1818,15 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 			sprinfo = &((skin_t *)thing->skin)->sprinfo[use_sprite2];
 #endif
+			if (((skin_t *)thing->skin)->flags & SF_COMPOSITE && thing->vehicle)
+			{
+				const spritedef_t *vsprdef = &thing->vehicle->sprites[P_GetVehicleSprite2FromPlayer(thing->vehicle, use_sprite2)];
+				if (vsprdef->numframes > 0)
+				{
+					vehicle = &vsprdef->spriteframes[(rot < vsprdef->numframes) ? rot : 0];
+					vehicleoffset = thing->vehicle->heightoffset;
+				}
+			}
 		}
 		else if (use_sprite == SPR_ITEM)
 		{
@@ -1824,6 +1837,44 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 			sprinfo = &spriteinfo[SPR_ITEM];
 #endif
+		}
+		else if (use_sprite == SPR_VCHL) // standalone vehicle sprites
+		{
+			if (!thing->vehicle)
+			{
+				// this is super ugly and bad c'est d'la marde estie
+				switch (rot)
+				{
+					case SPRV_VDED:
+						sprdef = &sprites[SPR_KART];
+#ifdef ROTSPRITE
+						sprinfo = &spriteinfo[SPR_KART];
+#endif
+						thing->frame = 1;
+						break;
+					case SPRV_VTYR:
+						sprdef = &sprites[SPR_TIRE];
+#ifdef ROTSPRITE
+						sprinfo = &spriteinfo[SPR_TIRE];
+#endif
+						thing->frame = 1;
+						break;
+					default:
+						sprdef = &sprites[SPR_KART];
+#ifdef ROTSPRITE
+						sprinfo = &spriteinfo[SPR_KART];
+#endif
+						thing->frame = 0;
+						break;
+				}
+			}
+			else
+			{
+				sprdef = &thing->vehicle->sprites[use_sprite2];
+#ifdef ROTSPRITE
+				sprinfo = &thing->vehicle->sprinfo[use_sprite2];
+#endif
+			}
 		}
 		else
 		{
@@ -1879,8 +1930,15 @@ static void HWR_ProjectSprite(mobj_t *thing)
 			rot = 2; // F3 slot
 		else if (sprframe->rotate & SRF_3DGE) // 16-angle mode
 		{
-			rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
-			rot = ((rot & 1)<<3)|(rot>>1);
+			if (vehicle != NULL && !(vehicle->rotate & SRF_3DGE))
+			{
+				rot = (ang+ANGLE_202h)>>29;
+			}
+			else
+			{
+				rot = (ang+ANGLE_180+ANGLE_11hh)>>28;
+				rot = ((rot & 1)<<3)|(rot>>1);
+			}
 		}
 		else // Normal behaviour
 			rot = (ang+ANGLE_202h)>>29;
@@ -1912,13 +1970,31 @@ static void HWR_ProjectSprite(mobj_t *thing)
 #ifdef ROTSPRITE
 	spriterotangle = R_SpriteRotationAngle(thing, NULL, &interp, (affinesprite && vflip));
 
-	if (spriterotangle != 0
-	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE))
-	&& (!affinesprite)) // Affines are capable of rotation; this is redundant
+	// Affines are capable of rotation, so double-rotating would both be redundant and mess up
+	// affine visual effects. However, vehicles *are* processed via the rotsprite system,
+	// so we let them pass through regardless of if the object is affine-rendered or not.
+	if ((((spriterotangle != 0) && (!affinesprite)) || vehicle)
+	&& !(splat && !(thing->renderflags & RF_NOSPLATROLLANGLE)))
 	{
 		rollangle = R_GetRollAngle(papersprite == vflip
 				? spriterotangle : InvAngle(spriterotangle));
-		rotsprite = Patch_GetRotatedSprite(sprframe, (CL_PredShouldRenderMobj(thing) ? (cl_pred_rot_frame) : (thing->frame & FF_FRAMEMASK)), rot, flip, false, (thing->renderflags2 & RF2_PIVOTATOFFSETS), sprinfo, rollangle);
+		if (affinesprite)
+		{
+			// If we're affine, and down here, use no rotation angle, ever.
+
+			if (thing->vehicle && vehicle)
+			{
+				// If we're players, we're technically "not using rotation angles"
+				// Instead, the "rollangle" is actually our current vehicle.
+				rollangle = thing->vehicle->vehiclenum;
+			}
+			else
+			{
+				rollangle = 0;
+			}
+		}
+
+		rotsprite = Patch_GetRotatedSprite(sprframe, NULL, (CL_PredShouldRenderMobj(thing) ? cl_pred_rot_frame : (thing->frame & FF_FRAMEMASK)), rot, flip, false, (CL_PredGetRenderFlags2(thing) & RF2_PIVOTATOFFSETS), sprinfo, rollangle, vehicle, vehicleoffset, PU_PATCH_ROTATED);
 
 		if (rotsprite != NULL)
 		{
@@ -1960,7 +2036,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		vector2_t affine_pivot = {0};
 
 		vector2_t patch_defaultpivot = {0};
-		if (interptarg->renderflags2 & RF2_PIVOTATOFFSETS)
+		if (CL_PredGetRenderFlags2(interptarg) & RF2_PIVOTATOFFSETS)
 		{
 			patch_defaultpivot.x = spr_offset;
 			patch_defaultpivot.y = spr_topoffset;
@@ -1984,7 +2060,7 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		R_GetPivotVectorFromSpriteInfo(&affine_pivot,
 									   &patch_defaultpivot,
 									   sprinfo,
-									   (thing->frame & FF_FRAMEMASK));
+									   (CL_PredShouldRenderMobj(thing) ? cl_pred_rot_frame : (thing->frame & FF_FRAMEMASK)));
 
 		fixed_t use_xoffset = spr_offset;
 
@@ -2018,8 +2094,10 @@ static void HWR_ProjectSprite(mobj_t *thing)
 		angle = R_ConvToRollAngle(spriterotangle) * flipsign;
 
 		const dboolean renderflip = ((thing->renderflags & RF_FLIPOFFSETS) == RF_FLIPOFFSETS);
-		const fixed_t rolloffs_x = FixedDiv(interptarg->rollingxoffset * FRACUNIT, highresscale) * (((!renderflip) && flip) ? -1 : 1);
-		const fixed_t rolloffs_y = FixedDiv(interptarg->rollingyoffset * FRACUNIT, highresscale) * (((!renderflip) && vflip) ? -1 : 1);
+		int16_t pred_rx = 0, pred_ry = 0;
+		CL_PredGetRenderRollingOffsets(interptarg, &pred_rx, &pred_ry);
+		const fixed_t rolloffs_x = FixedDiv(pred_rx * FRACUNIT, highresscale) * (((!renderflip) && flip) ? -1 : 1);
+		const fixed_t rolloffs_y = FixedDiv(pred_ry * FRACUNIT, highresscale) * (((!renderflip) && vflip) ? -1 : 1);
 		fixed_t y_piv = affine_pivot.y;
 
 		if (vflip)
