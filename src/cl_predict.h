@@ -72,6 +72,7 @@ extern consvar_t cv_cl_movement_extrapplayers;
 
 // Netcode: Register all prediction console variables and status commands at startup
 void CL_PredRegisterVars(void);
+void CL_PredUpgradeLegacyConfig(void);
 
 // Netcode: Shared input compression
 // Shrinks repeated button inputs on the wire by only sending fields that changed
@@ -147,6 +148,7 @@ tic_t CL_PredGetHudLeveltime(const player_t *stplyr);
 dboolean CL_PredIsDrivingCamera0(void);
 dboolean CL_PredIsSteppingCamera0(void);
 dboolean CL_PredIsSmoothingActive(void);
+dboolean CL_PredIsServerTicStalled(void);
 
 // Netcode: Snapshot native vs. Lua-modified kart visuals and boost tweaks on each confirmed tic
 // so client prediction preserves mod animations, colors, tilts, and boost feel with 100% BLua compatibility
