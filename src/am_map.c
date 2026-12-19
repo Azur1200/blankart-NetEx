@@ -31,7 +31,7 @@
 #endif
 
 static CV_PossibleValue_t am_opacity_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
-consvar_t cv_am_opacity = CVAR_INIT ("am_opacity", "7", CV_SAVE, am_opacity_cons_t, NULL);
+consvar_t cv_am_opacity = CVAR_INIT ("am_opacity", "10", CV_SAVE, am_opacity_cons_t, NULL);
 consvar_t cv_showmapplayerhazard = CVAR_INIT ("showmapplayerhazard", "On", CV_SAVE|CV_NETVAR, CV_OnOff, NULL);
 
 static const uint8_t am_alpha_table[11] = {0, 25, 51, 76, 102, 127, 153, 178, 204, 229, 255};
