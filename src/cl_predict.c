@@ -540,7 +540,7 @@ uint32_t SV_PredGetAckSeqForTic(int32_t node, tic_t tic)
 #define CLPRED_SNAP_THRESHOLD (256 * FRACUNIT)
 #define CLPRED_PAIN_SNAP_THRESHOLD (512 * FRACUNIT)
 #define CLPRED_RIVAL_SNAP_THRESHOLD (512 * FRACUNIT)
-#define CLPRED_ITEM_SNAP_THRESHOLD (640 * FRACUNIT)
+#define CLPRED_ITEM_SNAP_THRESHOLD (320 * FRACUNIT)
 #define CLPRED_VIS_EXTRAP_MAX 6u
 #define CLPRED_VIS_COAST_MAX 2u
 #define CLPRED_VIS_COAST_DECAY 35u
@@ -932,6 +932,7 @@ typedef struct cl_pred_state_s
 		fixed_t step_y[CLPRED_EXTRAP_STEPS];
 		fixed_t step_z[CLPRED_EXTRAP_STEPS];
 		uint32_t step_count;
+		tic_t bounce_vfx_tic;
 		sector_t *vis_sec;
 	} extrap_items[CLPRED_MAX_EXTRAP_ITEMS];
 	uint32_t extrap_count;
@@ -971,13 +972,23 @@ typedef struct cl_pred_state_s
 	} launch_items[CLPRED_MAX_LAUNCH_ITEMS];
 	uint32_t launch_count;
 
-	// Short-lived cache of recently disappeared extrap parents so fading MT_GHOST tails never snap back
+	// Short-lived cache of recently disappeared/dying extrap parents so fading MT_GHOST tails
+	// and short shatter/explosion animations stay aligned instead of snapping backwards
 	struct
 	{
-		const mobj_t *mo;
+		mobj_t *mo;
 		fixed_t dx, dy, dz;
+		sector_t *vis_sec;
 		tic_t expire_tic;
 	} extrap_dead[CLPRED_MAX_EXTRAP_DEAD];
+
+#define CLPRED_MAX_ITEM_BUMP_CUES 16
+	struct
+	{
+		fixed_t x, y;
+		tic_t expire_tic;
+	} item_bump_cues[CLPRED_MAX_ITEM_BUMP_CUES];
+	uint32_t item_bump_cue_next;
 
 	// Per-frame cache of trail children (MT_GHOST / MT_DRIFTDUST / MT_OVERLAY) shifted with extrapolated projectiles
 	struct
@@ -1498,6 +1509,8 @@ static void CL_PredResetVisualState(void)
 	cl_pred.launch_count = 0;
 	cl_pred.extrap_child_count = 0;
 	memset(cl_pred.extrap_dead, 0, sizeof(cl_pred.extrap_dead));
+	memset(cl_pred.item_bump_cues, 0, sizeof(cl_pred.item_bump_cues));
+	cl_pred.item_bump_cue_next = 0;
 	cl_pred.near_hazard_count = 0;
 	cl_pred.near_itembox_count = 0;
 	memset(cl_pred.extrap_players, 0, sizeof(cl_pred.extrap_players));
@@ -3540,6 +3553,20 @@ dboolean CL_PredShouldHideMobj(const mobj_t *mobj)
 		return false;
 	}
 
+	// Hide delayed server MT_BUMP sparks at wall spots where an extrapolated projectile already sparked on contact
+	if (mobj->type == MT_BUMP && mobj->target == NULL && mobj->mobjlifetime <= 6)
+	{
+		fixed_t match_rad = FixedMul(128 * FRACUNIT, mobj->scale > 0 ? mobj->scale : FRACUNIT);
+		for (i = 0; i < CLPRED_MAX_ITEM_BUMP_CUES; i++)
+		{
+			if (cl_pred.item_bump_cues[i].expire_tic != 0 && leveltime <= cl_pred.item_bump_cues[i].expire_tic
+				&& R_PointToDist2(mobj->x, mobj->y, cl_pred.item_bump_cues[i].x, cl_pred.item_bump_cues[i].y) <= match_rad)
+			{
+				return true;
+			}
+		}
+	}
+
 	// Generic duplicate hiding for free cosmetic particles spawned near/on our kart at a predicted seq
 	if (cl_pred.confirmed_seq != 0 && mobj->mobjlifetime <= 20 && mobj->player == NULL
 		&& !(mobj->flags & (MF_SOLID | MF_SHOOTABLE | MF_ENEMY | MF_BOSS | MF_MISSILE | MF_SPRING | MF_SPECIAL)))
@@ -4289,7 +4316,7 @@ void CL_PredUpdateVisualSmoothing(fixed_t deltatics_fixed)
 		CL_PredDecayAngle(&cl_pred.extrap_players[i].smooth_err_drawangle, rival_factor);
 	}
 
-	item_factor = exp(-16.0 * dt_sec);
+	item_factor = exp(-24.0 * dt_sec);
 	for (i = 0; i < cl_pred.extrap_count; i++)
 	{
 		if (!cl_pred.extrap_items[i].smooth_err_x && !cl_pred.extrap_items[i].smooth_err_y
@@ -4573,7 +4600,72 @@ static dboolean CL_PredFindExtrapParentOffset(const mobj_t *parent, fixed_t frac
 		}
 	}
 
-	// Keep fading MT_GHOST tails aligned for 6 tics after projectile explodes/stops
+	// Keep trails aligned on recently rear-launched local projectiles too
+	for (i = 0; i < cl_pred.launch_count; i++)
+	{
+		if (cl_pred.launch_items[i].mo == parent && cl_pred.launch_items[i].max_tics > 0)
+		{
+			fixed_t t_rem = max(((fixed_t)cl_pred.launch_items[i].tics_left * FRACUNIT) - CLAMP(frac, 0, FRACUNIT), 0);
+			fixed_t w = FixedDiv(t_rem, (fixed_t)cl_pred.launch_items[i].max_tics * FRACUNIT);
+			if (out_dx) *out_dx = FixedMul(cl_pred.launch_items[i].off_x, w);
+			if (out_dy) *out_dy = FixedMul(cl_pred.launch_items[i].off_y, w);
+			if (out_dz) *out_dz = FixedMul(cl_pred.launch_items[i].off_z, w);
+			return true;
+		}
+	}
+
+	// Keep fading MT_GHOST tails aligned after projectile explodes/stops
+	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+	{
+		if (cl_pred.extrap_dead[i].mo == parent && leveltime <= cl_pred.extrap_dead[i].expire_tic)
+		{
+			if (out_dx) *out_dx = cl_pred.extrap_dead[i].dx;
+			if (out_dy) *out_dy = cl_pred.extrap_dead[i].dy;
+			if (out_dz) *out_dz = cl_pred.extrap_dead[i].dz;
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// Netcode: Pin a newly spawned stationary projectile afterimage (MT_GHOST) directly onto its parent's
+// exact end-of-tic visual position so trails never scatter or detach across wall bounces or sub-frame frac
+static dboolean CL_PredFindExtrapParentSpawnOffset(const mobj_t *parent, const mobj_t *child,
+	fixed_t *out_dx, fixed_t *out_dy, fixed_t *out_dz)
+{
+	uint32_t i;
+
+	if (!parent || !child || !cv_cl_movement.value || !cv_cl_movement_extrapitems.value)
+		return false;
+
+	for (i = 0; i < cl_pred.extrap_count; i++)
+	{
+		if (cl_pred.extrap_items[i].mo == parent)
+		{
+			fixed_t vx = cl_pred.extrap_items[i].new_x + cl_pred.extrap_items[i].smooth_err_x;
+			fixed_t vy = cl_pred.extrap_items[i].new_y + cl_pred.extrap_items[i].smooth_err_y;
+			fixed_t vz = cl_pred.extrap_items[i].new_z + cl_pred.extrap_items[i].smooth_err_z;
+			if (out_dx) *out_dx = vx - child->x;
+			if (out_dy) *out_dy = vy - child->y;
+			if (out_dz) *out_dz = vz - child->z;
+			return true;
+		}
+	}
+
+	for (i = 0; i < cl_pred.launch_count; i++)
+	{
+		if (cl_pred.launch_items[i].mo == parent && cl_pred.launch_items[i].max_tics > 0)
+		{
+			fixed_t w = FixedDiv((fixed_t)cl_pred.launch_items[i].tics_left * FRACUNIT,
+				(fixed_t)cl_pred.launch_items[i].max_tics * FRACUNIT);
+			if (out_dx) *out_dx = FixedMul(cl_pred.launch_items[i].off_x, w);
+			if (out_dy) *out_dy = FixedMul(cl_pred.launch_items[i].off_y, w);
+			if (out_dz) *out_dz = FixedMul(cl_pred.launch_items[i].off_z, w);
+			return true;
+		}
+	}
+
 	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
 	{
 		if (cl_pred.extrap_dead[i].mo == parent && leveltime <= cl_pred.extrap_dead[i].expire_tic)
@@ -4725,7 +4817,7 @@ void CL_PredNoteExtrapChildBurst(mobj_t *vfx_mo, const mobj_t *extrap_parent)
 		CL_PredRegisterLockedTrail(vfx_mo, dx, dy, dz);
 }
 
-static void CL_PredRecordDeadExtrapParent(const mobj_t *mo, fixed_t dx, fixed_t dy, fixed_t dz);
+static void CL_PredRecordDeadExtrapParent(mobj_t *mo, fixed_t dx, fixed_t dy, fixed_t dz);
 
 // Netcode: Immediately evict removed mobjs from every client-side prediction/render table so
 // neither stale subsector=NULL pointers nor recycled heap addresses can ever reach the renderer.
@@ -5621,12 +5713,12 @@ void CL_PredPrepareAttachedFrame(void)
 			continue;
 		}
 
-		// Spawn-lock MT_GHOST afterimages of extrapolated projectiles so trails never smear across wall bounces
+		// Spawn-lock MT_GHOST afterimages directly onto their extrapolated projectile's exact visual position
 		if (have_extrap && mo->type == MT_GHOST && mo->target != NULL)
 		{
 			fixed_t dx, dy, dz;
 			if (CL_PredFindLockedTrail(mo) < 0 && mo->mobjlifetime <= 2
-				&& CL_PredFindExtrapParentOffset(mo->target, frac, &dx, &dy, &dz))
+				&& CL_PredFindExtrapParentSpawnOffset(mo->target, mo, &dx, &dy, &dz))
 			{
 				CL_PredRegisterLockedTrail(mo, dx, dy, dz);
 			}
@@ -5743,11 +5835,14 @@ static dboolean CL_PredIsHarmfulExtrapItem(const mobj_t *mo)
 	return (mo->type >= MT_FIRSTFREESLOT && (mo->flags & (MF_MISSILE | MF_PAIN | MF_ENEMY)) != 0);
 }
 
-static void CL_PredRecordDeadExtrapParent(const mobj_t *mo, fixed_t dx, fixed_t dy, fixed_t dz)
+static void CL_PredRecordDeadExtrapParent(mobj_t *mo, fixed_t dx, fixed_t dy, fixed_t dz)
 {
 	uint32_t i;
 	uint32_t slot = 0;
 	tic_t oldest = UINT32_MAX;
+
+	if (!mo || P_MobjWasRemoved(mo))
+		return;
 
 	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
 	{
@@ -5772,7 +5867,70 @@ static void CL_PredRecordDeadExtrapParent(const mobj_t *mo, fixed_t dx, fixed_t 
 	cl_pred.extrap_dead[slot].dx = dx;
 	cl_pred.extrap_dead[slot].dy = dy;
 	cl_pred.extrap_dead[slot].dz = dz;
-	cl_pred.extrap_dead[slot].expire_tic = leveltime + 6;
+	cl_pred.extrap_dead[slot].vis_sec = CL_PredSectorAt(mo->x + dx, mo->y + dy, mo->subsector);
+	cl_pred.extrap_dead[slot].expire_tic = leveltime + ((mo->health <= 0) ? 16 : 6);
+}
+
+static void CL_PredSpawnProjectileBumpVfx(const mobj_t *src_mo, fixed_t bx, fixed_t by, fixed_t bz, uint32_t vis_n)
+{
+	uint32_t slot, cslot;
+	mobj_t *dst;
+	state_t *st;
+
+	if (!src_mo || dedicated || rendermode == render_none)
+		return;
+	if (src_mo->type != MT_ORBINAUT && src_mo->type != MT_BALLHOG)
+		return;
+
+	st = &states[mobjinfo[MT_BUMP].spawnstate];
+	slot = CL_PredAllocGhostVfxSlot();
+	memset(&cl_pred.ghost_vfx[slot], 0, sizeof(cl_pred.ghost_vfx[slot]));
+	dst = &cl_pred.ghost_vfx[slot].mo;
+	dst->thinker.function = (actionf_p1)P_MobjThinker;
+	dst->type = MT_BUMP;
+	dst->info = &mobjinfo[MT_BUMP];
+	dst->flags = dst->info->flags;
+	dst->flags2 = dst->info->flags2;
+	dst->renderflags = dst->info->renderflags;
+	if (src_mo->eflags & MFE_VERTICALFLIP)
+		dst->eflags |= MFE_VERTICALFLIP;
+	dst->state = st;
+	dst->tics = st->tics;
+	dst->sprite = st->sprite;
+	dst->frame = st->frame;
+	if (st->frame & FF_ANIMATE)
+		dst->anim_duration = (st->var2 > 0) ? (uint16_t)st->var2 : 1;
+	dst->scale = dst->destscale = dst->old_scale = (src_mo->scale > 0) ? src_mo->scale : mapobjectscale;
+	dst->realxscale = dst->realyscale = dst->spritexscale = dst->spriteyscale = dst->scale;
+	dst->x = dst->old_x = bx;
+	dst->y = dst->old_y = by;
+	dst->z = dst->old_z = bz;
+	dst->resetinterp = true;
+	dst->subsector = R_PointInSubsector(dst->x, dst->y);
+	if (dst->subsector)
+	{
+		cl_pred.ghost_vfx[slot].active = true;
+		cl_pred.ghost_vfx[slot].spawn_seq = cl_pred.last_head_seq;
+		cl_pred.ghost_vfx[slot].max_age = 16;
+		cl_pred.ghost_vfx_next = (slot + 1) % CLPRED_MAX_GHOST_VFX;
+	}
+
+	cslot = cl_pred.item_bump_cue_next;
+	cl_pred.item_bump_cues[cslot].x = bx;
+	cl_pred.item_bump_cues[cslot].y = by;
+	cl_pred.item_bump_cues[cslot].expire_tic = leveltime + vis_n + 6;
+	cl_pred.item_bump_cue_next = (cslot + 1) % CLPRED_MAX_ITEM_BUMP_CUES;
+}
+
+static dboolean CL_PredIsInLaunchItems(const mobj_t *mo)
+{
+	uint32_t i;
+	for (i = 0; i < cl_pred.launch_count; i++)
+	{
+		if (cl_pred.launch_items[i].mo == mo)
+			return true;
+	}
+	return false;
 }
 
 static dboolean CL_PredIsLaunchItemType(mobjtype_t type)
@@ -5850,6 +6008,7 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 		mobj_t *mo;
 		fixed_t x, y, z;
 		fixed_t dx, dy, dz;
+		tic_t bounce_vfx_tic;
 	} prev_ex_t;
 
 	prev_ex_t prev[CLPRED_MAX_EXTRAP_ITEMS];
@@ -5859,6 +6018,27 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 	fixed_t range_moving, range_static, fwd_cos, fwd_sin, scale_world;
 	thinker_t *th;
 	uint32_t saved_rng[PRNUMCLASS];
+
+	// Prune expired/removed extrap_dead entries and refresh vis_sec for dying projectiles
+	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+	{
+		mobj_t *dmo = cl_pred.extrap_dead[i].mo;
+		if (!dmo || P_MobjWasRemoved(dmo)
+			|| dmo->thinker.function == (actionf_p1)P_RemoveThinkerDelayed
+			|| leveltime > cl_pred.extrap_dead[i].expire_tic)
+		{
+			cl_pred.extrap_dead[i].mo = NULL;
+			cl_pred.extrap_dead[i].vis_sec = NULL;
+			cl_pred.extrap_dead[i].expire_tic = 0;
+		}
+		else if (dmo->health <= 0)
+		{
+			cl_pred.extrap_dead[i].vis_sec = CL_PredSectorAt(
+				dmo->x + cl_pred.extrap_dead[i].dx,
+				dmo->y + cl_pred.extrap_dead[i].dy,
+				dmo->subsector);
+		}
+	}
 
 	for (i = 0; i < cl_pred.extrap_count; i++)
 	{
@@ -5870,6 +6050,7 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 		prev[prev_count].x = vx;
 		prev[prev_count].y = vy;
 		prev[prev_count].z = vz;
+		prev[prev_count].bounce_vfx_tic = cl_pred.extrap_items[i].bounce_vfx_tic;
 		if (old_mo && !P_MobjWasRemoved(old_mo))
 		{
 			prev[prev_count].dx = vx - old_mo->x;
@@ -6017,18 +6198,20 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 			continue;
 		}
 
-		// Backwards-fired local projectiles: do NOT extrapolate further into/past the camera;
-		// instead smoothly launch them visually from our predicted kart's rear
-		if (mo->target == pmo)
+		// Brand-new backwards-fired local projectiles: smoothly ease them out from our predicted rear
+		// instead of pushing them further into the chase camera; NEVER cancel extrapolation mid-flight
+		// after a bounce or when the player turns!
+		if (mo->target == pmo && mo->mobjlifetime <= 2)
 		{
 			fixed_t fwd_dot = FixedMul(mo->momx, fwd_cos) + FixedMul(mo->momy, fwd_sin);
 			if (fwd_dot < 0)
 			{
-				if (mo->mobjlifetime <= 2)
-					CL_PredRegisterLaunchItem(mo, pmo);
+				CL_PredRegisterLaunchItem(mo, pmo);
 				continue;
 			}
 		}
+		if (CL_PredIsInLaunchItems(mo))
+			continue;
 
 		if (!cv_cl_movement_extrapitems.value)
 			continue;
@@ -6043,6 +6226,9 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 			uint32_t idx = cl_pred.extrap_count;
 			dboolean found_prev = false;
 			dboolean shattered = false;
+			dboolean tip_bounced = false;
+			fixed_t tip_bx = tmp.x, tip_by = tmp.y, tip_bz = tmp.z;
+			tic_t prev_bounce_tic = 0;
 			fixed_t vis_x = tmp.x, vis_y = tmp.y, vis_z = tmp.z;
 			sector_t *vis_sec = tmp.subsector ? tmp.subsector->sector : NULL;
 			fixed_t sc = scale_world;
@@ -6059,7 +6245,11 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 					fixed_t oldx = tmp.x;
 					fixed_t oldy = tmp.y;
 					dboolean grounded = P_IsObjectOnGround(&tmp);
+					dboolean bounced_this_step = false;
 					memset(&res, 0, sizeof(res));
+
+					// Match P_MobjThinker per-tic movement flag reset so multi-bounce chains don't fall into P_SlideMove
+					tmp.eflags &= ~(MFE_PUSHED|MFE_SPRUNG|MFE_JUSTBOUNCEDWALL|MFE_SLOPELAUNCHED|MFE_ALREADYHIT);
 
 					if (tmp.flags & MF_NOCLIP)
 					{
@@ -6113,6 +6303,14 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 							else if ((tmp.flags & (MF_BOUNCE | MF_GRENADEBOUNCE)) && res.line != NULL)
 							{
 								P_BounceMove(&tmp, &res);
+								bounced_this_step = true;
+								if (s == n - 1)
+								{
+									tip_bounced = true;
+									tip_bx = tmp.x;
+									tip_by = tmp.y;
+									tip_bz = tmp.z;
+								}
 								if (tmp.type == MT_ORBINAUT)
 								{
 									if (tmp.health > 1)
@@ -6136,6 +6334,14 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 								tmp.momx = FixedMul(tmp.momx - 2 * FixedMul(dot, res.normal.x), damp);
 								tmp.momy = FixedMul(tmp.momy - 2 * FixedMul(dot, res.normal.y), damp);
 								P_TryMove(&tmp, tmp.x + tmp.momx, tmp.y + tmp.momy, true, NULL);
+								bounced_this_step = true;
+								if (s == n - 1)
+								{
+									tip_bounced = true;
+									tip_bx = tmp.x;
+									tip_by = tmp.y;
+									tip_bz = tmp.z;
+								}
 								if (tmp.type == MT_ORBINAUT)
 								{
 									if (tmp.health > 1)
@@ -6154,9 +6360,11 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 								shattered = true;
 							}
 						}
-						else if (grounded && !(tmp.flags & MF_NOCLIPHEIGHT) && tmp.type != MT_BALLHOG)
+
+						// Match P_XYMovement: apply ground friction on EVERY non-shattered tic (including bounce tics!)
+						if (!shattered && (grounded || bounced_this_step) && P_IsObjectOnGround(&tmp)
+							&& !(tmp.flags & MF_NOCLIPHEIGHT) && tmp.type != MT_BALLHOG)
 						{
-							// Match P_SceneryXYFriction (p_mobj.c:1394-1411)
 							fixed_t fric = (oldx == tmp.x && oldy == tmp.y)
 								? ORIG_FRICTION : (tmp.friction ? tmp.friction : ORIG_FRICTION);
 							tmp.momx = FixedMul(tmp.momx, fric);
@@ -6315,6 +6523,7 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 						cl_pred.extrap_items[idx].old_x = base_old_x;
 						cl_pred.extrap_items[idx].old_y = base_old_y;
 						cl_pred.extrap_items[idx].old_z = base_old_z;
+						prev_bounce_tic = prev[i].bounce_vfx_tic;
 
 						if (cv_cl_movement_smooth.value && edist <= snap_lim && abs(ez) <= snap_lim)
 						{
@@ -6333,8 +6542,9 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 					cl_pred.extrap_items[idx].old_y = base_old_y;
 					cl_pred.extrap_items[idx].old_z = base_old_z;
 
-					// Smoothly glide already-existing projectiles entering range instead of popping ahead
-					if (cv_cl_movement_smooth.value && mo->mobjlifetime > 2)
+					// Smoothly glide only distant projectiles entering view range (never lag close items behind their trails)
+					if (cv_cl_movement_smooth.value && mo->mobjlifetime > 2
+						&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) > FixedMul(1024 * FRACUNIT, sc))
 					{
 						fixed_t ex = mo->x - base_old_x;
 						fixed_t ey = mo->y - base_old_y;
@@ -6344,6 +6554,14 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 						cl_pred.extrap_items[idx].smooth_err_y = ey;
 						cl_pred.extrap_items[idx].smooth_err_z = ez;
 					}
+				}
+
+				cl_pred.extrap_items[idx].bounce_vfx_tic = prev_bounce_tic;
+				if (tip_bounced && !hold_steady
+					&& (prev_bounce_tic == 0 || leveltime >= prev_bounce_tic + 4))
+				{
+					CL_PredSpawnProjectileBumpVfx(mo, tip_bx, tip_by, tip_bz, n);
+					cl_pred.extrap_items[idx].bounce_vfx_tic = leveltime;
 				}
 
 				// Keep render sector matched to the actual smoothed position so gliding items don't clip at sector edges
@@ -7032,6 +7250,15 @@ dboolean CL_PredShouldExtrapItem(const mobj_t *mobj)
 	{
 		return true;
 	}
+	if (cv_cl_movement_extrapitems.value && mobj->health <= 0)
+	{
+		uint32_t i;
+		for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+		{
+			if (cl_pred.extrap_dead[i].mo == mobj && leveltime <= cl_pred.extrap_dead[i].expire_tic)
+				return true;
+		}
+	}
 	if (cl_pred.locked_trail_count > 0 && CL_PredFindLockedTrail(mobj) >= 0)
 		return true;
 	if (FIND_MO(cl_pred.launch_items, cl_pred.launch_count, mobj) >= 0)
@@ -7076,6 +7303,21 @@ dboolean CL_PredApplyExtrapItemState(const mobj_t *mobj, fixed_t frac, interpmob
 			out->z += dz;
 			out->subsector = R_PointInSubsector(out->x, out->y);
 			return true;
+		}
+		if (mobj->health <= 0)
+		{
+			uint32_t i;
+			for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+			{
+				if (cl_pred.extrap_dead[i].mo == mobj && leveltime <= cl_pred.extrap_dead[i].expire_tic)
+				{
+					out->x += cl_pred.extrap_dead[i].dx;
+					out->y += cl_pred.extrap_dead[i].dy;
+					out->z += cl_pred.extrap_dead[i].dz;
+					out->subsector = R_PointInSubsector(out->x, out->y);
+					return true;
+				}
+			}
 		}
 	}
 
@@ -7143,6 +7385,15 @@ sector_t *CL_PredGetExtrapItemRenderSector(const mobj_t *mobj)
 		return cl_pred.extrap_items[slot].vis_sec;
 	if ((slot = FIND_MO(cl_pred.extrap_children, cl_pred.extrap_child_count, mobj)) >= 0)
 		return cl_pred.extrap_children[slot].vis_sec;
+	if (mobj && mobj->health <= 0)
+	{
+		uint32_t i;
+		for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+		{
+			if (cl_pred.extrap_dead[i].mo == mobj && leveltime <= cl_pred.extrap_dead[i].expire_tic)
+				return cl_pred.extrap_dead[i].vis_sec;
+		}
+	}
 	if (cl_pred.locked_trail_count > 0 && (slot = CL_PredFindLockedTrail(mobj)) >= 0)
 		return cl_pred.locked_trails[slot].vis_sec;
 	if ((slot = FIND_MO(cl_pred.launch_items, cl_pred.launch_count, mobj)) >= 0)
@@ -7159,8 +7410,19 @@ sector_t *CL_PredGetExtrapItemRenderSector(const mobj_t *mobj)
 
 uint32_t CL_PredGetExtrapItemCount(void)
 {
+	uint32_t dead_active = 0, i;
+	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+	{
+		mobj_t *dmo = cl_pred.extrap_dead[i].mo;
+		if (dmo && !P_MobjWasRemoved(dmo) && dmo->health <= 0
+			&& dmo->thinker.function != (actionf_p1)P_RemoveThinkerDelayed
+			&& leveltime <= cl_pred.extrap_dead[i].expire_tic)
+		{
+			dead_active++;
+		}
+	}
 	return cl_pred.extrap_count + cl_pred.extrap_child_count + cl_pred.locked_trail_count
-		+ cl_pred.launch_count + cl_pred.extrap_player_count + cl_pred.rival_attached_count;
+		+ cl_pred.launch_count + cl_pred.extrap_player_count + cl_pred.rival_attached_count + dead_active;
 }
 
 mobj_t *CL_PredGetExtrapItemMobj(uint32_t idx, sector_t **out_sec)
@@ -7207,6 +7469,25 @@ mobj_t *CL_PredGetExtrapItemMobj(uint32_t idx, sector_t **out_sec)
 	{
 		mo = cl_pred.rival_attached[idx].mo;
 		sec = cl_pred.rival_attached[idx].vis_sec;
+	}
+	else
+	{
+		uint32_t i, seen = 0;
+		idx -= cl_pred.rival_attached_count;
+		for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+		{
+			mobj_t *dmo = cl_pred.extrap_dead[i].mo;
+			if (!dmo || P_MobjWasRemoved(dmo) || dmo->health > 0
+				|| dmo->thinker.function == (actionf_p1)P_RemoveThinkerDelayed
+				|| leveltime > cl_pred.extrap_dead[i].expire_tic)
+				continue;
+			if (seen++ == idx)
+			{
+				mo = dmo;
+				sec = cl_pred.extrap_dead[i].vis_sec;
+				break;
+			}
+		}
 	}
 
 	if (!mo || P_MobjWasRemoved(mo) || !mo->subsector)
