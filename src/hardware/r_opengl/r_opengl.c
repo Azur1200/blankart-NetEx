@@ -1447,9 +1447,12 @@ void GL_Draw2DLine(F2DCoord * v1,
 	GLfloat p[12];
 	GLfloat dx, dy;
 	GLfloat angle;
+	FBITFIELD polyflags = PF_Modulated | PF_NoTexture | PF_NoDepthTest;
 
-	// BP: we should reflect the new state in our variable
-	//GL_SetBlend(PF_Modulated|PF_NoTexture);
+	if (Color.s.alpha < 255)
+		polyflags |= PF_Translucent;
+
+	GL_SetBlend(polyflags);
 
 	pglDisable(GL_TEXTURE_2D);
 

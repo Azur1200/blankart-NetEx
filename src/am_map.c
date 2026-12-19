@@ -20,10 +20,22 @@
 #include "i_video.h"
 #include "r_state.h"
 #include "r_draw.h"
+#include "r_fps.h"
+#include "st_stuff.h"
+#include "k_kart.h"
+#include "k_color.h"
+#include "cl_predict.h"
 
 #ifdef HWRENDER
 #include "hardware/hw_main.h"
 #endif
+
+static CV_PossibleValue_t am_opacity_cons_t[] = {{1, "MIN"}, {10, "MAX"}, {0, NULL}};
+consvar_t cv_am_opacity = CVAR_INIT ("am_opacity", "7", CV_SAVE, am_opacity_cons_t, NULL);
+consvar_t cv_showmapplayerhazard = CVAR_INIT ("showmapplayerhazard", "On", CV_SAVE|CV_NETVAR, CV_OnOff, NULL);
+
+static const uint8_t am_alpha_table[11] = {0, 25, 51, 76, 102, 127, 153, 178, 204, 229, 255};
+static const uint8_t *am_linetrans = NULL;
 
 // For use if I do walls with outsides/insides
 static const uint8_t REDS        = (2*16);
@@ -153,6 +165,7 @@ dboolean automapactive = false;
 dboolean am_recalc = false; //added : 05-02-98 : true when screen size changes
 static dboolean am_stopped = true;
 static dboolean am_minigen = false;
+static int32_t am_lastlevel = -1;
 
 static uint8_t *am_buf = NULL;
 
@@ -208,6 +221,85 @@ static AMDRAWFLINEFUNC AM_drawFline;
 static void AM_drawPixel(int32_t xx, int32_t yy, int32_t cc);
 static void AM_drawFline_soft(const fline_t *fl, int32_t color);
 
+static inline dboolean AM_IsDevMode(void)
+{
+	return (devparm || cht_debug);
+}
+
+static inline int32_t AM_GetEffectiveOpacity(void)
+{
+	int32_t op = cv_am_opacity.value;
+	if (op < 1)
+		op = 1;
+	else if (op > 10)
+		op = 10;
+	return op;
+}
+
+dboolean AM_IsOpaque(void)
+{
+	return (automapactive && AM_GetEffectiveOpacity() >= 10);
+}
+
+uint8_t AM_GetLineAlpha(void)
+{
+	if (am_minigen)
+		return 255;
+	return am_alpha_table[AM_GetEffectiveOpacity()];
+}
+
+static player_t *AM_GetFocusPlayer(void)
+{
+	int32_t pnum = displayplayers[0];
+
+	if (pnum >= 0 && pnum < MAXPLAYERS && playeringame[pnum] && players[pnum].mo != NULL)
+		return &players[pnum];
+
+	if (consoleplayer >= 0 && consoleplayer < MAXPLAYERS && playeringame[consoleplayer] && players[consoleplayer].mo != NULL)
+		return &players[consoleplayer];
+
+	for (pnum = 0; pnum < MAXPLAYERS; pnum++)
+	{
+		if (playeringame[pnum] && !players[pnum].spectator && players[pnum].mo != NULL)
+			return &players[pnum];
+	}
+
+	for (pnum = 0; pnum < MAXPLAYERS; pnum++)
+	{
+		if (playeringame[pnum] && players[pnum].mo != NULL)
+			return &players[pnum];
+	}
+
+	return NULL;
+}
+
+static void AM_GetMobjRenderPos(const mobj_t *mo, fixed_t *out_x, fixed_t *out_y)
+{
+	fixed_t dummy_z;
+
+	if (CL_PredGetInterpolatedMobjPos(mo, R_GetTimeFrac(RTF_LEVEL), out_x, out_y, &dummy_z))
+		return;
+
+	*out_x = R_InterpolateFixed(mo->old_x, mo->x);
+	*out_y = R_InterpolateFixed(mo->old_y, mo->y);
+}
+
+static dboolean AM_EventMatchesControl(const event_t *ev, gamecontrols_e gc)
+{
+	int32_t i;
+
+	if (ev == NULL || (ev->type != ev_keydown && ev->type != ev_keyup))
+		return false;
+
+	for (i = 0; i < MAXINPUTMAPPING; i++)
+	{
+		if (gamecontrol[0][gc][i] != 0 && gamecontrol[0][gc][i] == ev->data1)
+			return true;
+	}
+
+	return false;
+}
+
 static void AM_activateNewScale(void)
 {
 	m_x += m_w/2;
@@ -239,8 +331,17 @@ static inline void AM_restoreScaleAndLoc(void)
 	}
 	else
 	{
-		m_x = (plr->mo->x >> FRACTOMAPBITS) - m_w/2;
-		m_y = (plr->mo->y >> FRACTOMAPBITS) - m_h/2;
+		plr = AM_GetFocusPlayer();
+		if (plr != NULL && plr->mo != NULL)
+		{
+			m_x = (plr->mo->x >> FRACTOMAPBITS) - m_w/2;
+			m_y = (plr->mo->y >> FRACTOMAPBITS) - m_h/2;
+		}
+		else
+		{
+			m_x = old_m_x;
+			m_y = old_m_y;
+		}
 	}
 	m_x2 = m_x + m_w;
 	m_y2 = m_y + m_h;
@@ -304,29 +405,30 @@ static void AM_changeWindowLoc(void)
 
 static void AM_initVariables(void)
 {
-	int32_t pnum;
-
 	automapactive = true;
 	f_oldloc.x = INT32_MAX;
 
 	m_paninc.x = m_paninc.y = 0;
+	memset(m_keydown, 0, sizeof(m_keydown));
 	ftom_zoommul = FRACUNIT;
 	mtof_zoommul = FRACUNIT;
 
 	m_w = FTOM(f_w);
 	m_h = FTOM(f_h);
 
-	// find player to center on initially
-	if (!playeringame[pnum = consoleplayer])
-		for (pnum = 0; pnum < MAXPLAYERS; pnum++)
-			if (playeringame[pnum])
-				break;
-
-	plr = &players[pnum];
+	// Center on the currently viewed player (including spectated target)
+	plr = AM_GetFocusPlayer();
 	if (plr != NULL && plr->mo != NULL)
 	{
-		m_x = (plr->mo->x >> FRACTOMAPBITS) - m_w/2;
-		m_y = (plr->mo->y >> FRACTOMAPBITS) - m_h/2;
+		fixed_t px, py;
+		AM_GetMobjRenderPos(plr->mo, &px, &py);
+		m_x = (px >> FRACTOMAPBITS) - m_w/2;
+		m_y = (py >> FRACTOMAPBITS) - m_h/2;
+	}
+	else
+	{
+		m_x = (min_x + max_x)/2 - m_w/2;
+		m_y = (min_y + max_y)/2 - m_h/2;
 	}
 	AM_changeWindowLoc();
 
@@ -371,6 +473,10 @@ void AM_Stop(void)
 {
 	automapactive = false;
 	am_stopped = true;
+	m_paninc.x = m_paninc.y = 0;
+	memset(m_keydown, 0, sizeof(m_keydown));
+	mtof_zoommul = FRACUNIT;
+	ftom_zoommul = FRACUNIT;
 }
 
 /** Enables automap.
@@ -379,18 +485,27 @@ void AM_Stop(void)
   */
 void AM_Start(void)
 {
-	static int32_t lastlevel = -1;
-
 	if (!am_stopped)
 		AM_Stop();
 	am_stopped = false;
-	if (lastlevel != gamemap || am_recalc) // screen size changed
+	if (am_lastlevel != gamemap || am_recalc || f_w != vid.width || f_h != vid.height) // screen size or level changed
 	{
 		AM_FrameBufferInit();
-		if (lastlevel != gamemap)
+		if (am_lastlevel != gamemap)
 		{
 			AM_LevelInit();
-			lastlevel = gamemap;
+			am_lastlevel = gamemap;
+		}
+		else
+		{
+			AM_findMinMaxBoundaries();
+			if (scale_mtof < min_scale_mtof)
+				scale_mtof = min_scale_mtof;
+			else if (scale_mtof > max_scale_mtof)
+				scale_mtof = max_scale_mtof;
+			if (scale_mtof == 0)
+				scale_mtof = 1;
+			scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
 		}
 		am_recalc = false;
 	}
@@ -446,25 +561,52 @@ static void AM_setWindowPanning(void)
   */
 dboolean AM_Responder(event_t *ev)
 {
-	int32_t rc = false;
+	dboolean rc = false;
+	dboolean is_dev = AM_IsDevMode();
+	dboolean alt_held = (gamekeydown[0][KEY_LALT] || gamekeydown[0][KEY_RALT]);
+	dboolean is_toggle = AM_EventMatchesControl(ev, gc_automap)
+		|| (is_dev && ev->data1 == AM_TOGGLEKEY && !alt_held);
+	dboolean is_zoomin = AM_EventMatchesControl(ev, gc_amzoomin)
+		|| (is_dev && ev->data1 == AM_ZOOMINKEY);
+	dboolean is_zoomout = AM_EventMatchesControl(ev, gc_amzoomout)
+		|| (is_dev && ev->data1 == AM_ZOOMOUTKEY);
 
-	if (devparm || cht_debug) // only automap in Debug Tails 01-19-2001
+	if (dedicated || gamestate != GS_LEVEL || !levelloaded)
+		return false;
+
+	if (!automapactive)
 	{
-		if (!automapactive)
+		if (ev->type == ev_keydown && is_toggle)
 		{
-			if (ev->type == ev_keydown && ev->data1 == AM_TOGGLEKEY)
-			{
-				//faB: prevent alt-tab in win32 version to activate automap just before
-				//     minimizing the app; doesn't do any harm to the DOS version
-				if (!gamekeydown[0][KEY_LALT] && !gamekeydown[0][KEY_RALT])
-				{
-					bigstate = 0; //added : 24-01-98 : toggle off large view
-					AM_Start();
-					rc = true;
-				}
-			}
+			bigstate = 0; //added : 24-01-98 : toggle off large view
+			if (!is_dev)
+				followplayer = true;
+			AM_Start();
+			rc = true;
 		}
-		else if (ev->type == ev_keydown)
+	}
+	else if (ev->type == ev_keydown)
+	{
+		if (is_toggle)
+		{
+			AM_Stop();
+			rc = true;
+		}
+		else if (is_zoomout)
+		{
+			mtof_zoommul = M_ZOOMOUT;
+			ftom_zoommul = M_ZOOMIN;
+			AM_setWindowPanning();
+			rc = true;
+		}
+		else if (is_zoomin)
+		{
+			mtof_zoommul = M_ZOOMIN;
+			ftom_zoommul = M_ZOOMOUT;
+			AM_setWindowPanning();
+			rc = true;
+		}
+		else if (is_dev)
 		{
 			rc = true;
 			switch (ev->data1)
@@ -505,19 +647,6 @@ dboolean AM_Responder(event_t *ev)
 					else
 						rc = false;
 					break;
-				case AM_ZOOMOUTKEY: // zoom out
-					mtof_zoommul = M_ZOOMOUT;
-					ftom_zoommul = M_ZOOMIN;
-					AM_setWindowPanning();
-					break;
-				case AM_ZOOMINKEY: // zoom in
-					mtof_zoommul = M_ZOOMIN;
-					ftom_zoommul = M_ZOOMOUT;
-					AM_setWindowPanning();
-					break;
-				case AM_TOGGLEKEY:
-					AM_Stop();
-					break;
 				case AM_GOBIGKEY:
 					bigstate = !bigstate;
 					if (bigstate)
@@ -540,10 +669,17 @@ dboolean AM_Responder(event_t *ev)
 					rc = false;
 			}
 		}
-
-		else if (ev->type == ev_keyup)
+	}
+	else if (ev->type == ev_keyup)
+	{
+		rc = false;
+		if (is_zoomout || is_zoomin)
 		{
-			rc = false;
+			mtof_zoommul = FRACUNIT;
+			ftom_zoommul = FRACUNIT;
+		}
+		else if (is_dev)
+		{
 			switch (ev->data1)
 			{
 				case AM_PANRIGHTKEY:
@@ -574,11 +710,6 @@ dboolean AM_Responder(event_t *ev)
 						AM_setWindowPanning();
 					}
 					break;
-				case AM_ZOOMOUTKEY:
-				case AM_ZOOMINKEY:
-					mtof_zoommul = FRACUNIT;
-					ftom_zoommul = FRACUNIT;
-					break;
 			}
 		}
 	}
@@ -602,16 +733,30 @@ static inline void AM_changeWindowScale(void)
 		AM_activateNewScale();
 }
 
-static inline void AM_doFollowPlayer(void)
+static inline void AM_doFollowPlayer(dboolean interpolated)
 {
-	if (f_oldloc.x != plr->mo->x || f_oldloc.y != plr->mo->y)
+	fixed_t px, py;
+
+	plr = AM_GetFocusPlayer();
+	if (plr == NULL || plr->mo == NULL)
+		return;
+
+	if (interpolated)
+		AM_GetMobjRenderPos(plr->mo, &px, &py);
+	else
 	{
-		m_x = FTOM(MTOF(plr->mo->x >> FRACTOMAPBITS)) - m_w/2;
-		m_y = FTOM(MTOF(plr->mo->y >> FRACTOMAPBITS)) - m_h/2;
+		px = plr->mo->x;
+		py = plr->mo->y;
+	}
+
+	if (f_oldloc.x != px || f_oldloc.y != py)
+	{
+		m_x = FTOM(MTOF(px >> FRACTOMAPBITS)) - m_w/2;
+		m_y = FTOM(MTOF(py >> FRACTOMAPBITS)) - m_h/2;
 		m_x2 = m_x + m_w;
 		m_y2 = m_y + m_h;
-		f_oldloc.x = plr->mo->x;
-		f_oldloc.y = plr->mo->y;
+		f_oldloc.x = px;
+		f_oldloc.y = py;
 	}
 }
 
@@ -619,14 +764,20 @@ static inline void AM_doFollowPlayer(void)
   */
 void AM_Ticker(void)
 {
-	if (!cht_debug)
-		AM_Stop();
-
 	if (dedicated || !automapactive)
 		return;
 
+	if (gamestate != GS_LEVEL || !levelloaded)
+	{
+		AM_Stop();
+		return;
+	}
+
+	if (!AM_IsDevMode())
+		followplayer = true;
+
 	if (followplayer)
-		AM_doFollowPlayer();
+		AM_doFollowPlayer(false);
 
 	// Change the zoom if necessary
 	if (ftom_zoommul != FRACUNIT)
@@ -643,7 +794,11 @@ void AM_Ticker(void)
   */
 static void AM_clearFB(int32_t color)
 {
-	V_DrawFill(f_x, f_y, f_w, f_h, color|V_NOSCALESTART);
+	int32_t op = AM_GetEffectiveOpacity();
+	if (op >= 10)
+		V_DrawFill(f_x, f_y, f_w, f_h, color|V_NOSCALESTART);
+	else
+		V_DrawFadeFill(f_x, f_y, f_w, f_h, V_NOSCALESTART, (uint16_t)(color & 0xFF), (uint8_t)op);
 }
 
 /** Performs automap clipping of lines.
@@ -778,9 +933,14 @@ static dboolean AM_clipMline(const mline_t *ml, fline_t *fl)
 //
 static void AM_drawPixel(int32_t xx, int32_t yy, int32_t cc)
 {
+	uint8_t *dst;
 	if (xx < 0 || yy < 0 || xx >= f_w || yy >= f_h)
 		return; // off the screen
-	am_buf[(yy*f_w) + xx] = cc;
+	dst = &am_buf[(yy*f_w) + xx];
+	if (!am_minigen && am_linetrans != NULL)
+		*dst = am_linetrans[(((uint32_t)(cc & 0xFF)) << 8) | (*dst)];
+	else
+		*dst = (uint8_t)cc;
 }
 
 //
@@ -1240,25 +1400,307 @@ static void AM_drawLineCharacter(const mline_t *lineguy, size_t lineguylines, fi
 	}
 }
 
+static void AM_drawScreenLine(int32_t x1, int32_t y1, int32_t x2, int32_t y2, int32_t color)
+{
+	enum
+	{
+		LEFT   = 1,
+		RIGHT  = 2,
+		BOTTOM = 4,
+		TOP    = 8
+	};
+	int32_t oc1 = 0, oc2 = 0;
+	fline_t fl;
+
+#define DOOUT(oc, px, py) \
+	(oc) = 0; \
+	if ((py) < f_y) (oc) |= TOP; \
+	else if ((py) >= f_y + f_h) (oc) |= BOTTOM; \
+	if ((px) < f_x) (oc) |= LEFT; \
+	else if ((px) >= f_x + f_w) (oc) |= RIGHT;
+
+	fl.a.x = x1; fl.a.y = y1;
+	fl.b.x = x2; fl.b.y = y2;
+	DOOUT(oc1, fl.a.x, fl.a.y);
+	DOOUT(oc2, fl.b.x, fl.b.y);
+
+	while (oc1 | oc2)
+	{
+		int32_t outside;
+		fpoint_t tmp = {0, 0};
+		int32_t dx, dy;
+
+		if (oc1 & oc2)
+			return;
+
+		outside = oc1 ? oc1 : oc2;
+		dx = fl.b.x - fl.a.x;
+		dy = fl.b.y - fl.a.y;
+
+		if (outside & TOP)
+		{
+			tmp.x = (dy != 0) ? (fl.a.x + (dx * (f_y - fl.a.y)) / dy) : fl.a.x;
+			tmp.y = f_y;
+		}
+		else if (outside & BOTTOM)
+		{
+			tmp.x = (dy != 0) ? (fl.a.x + (dx * ((f_y + f_h - 1) - fl.a.y)) / dy) : fl.a.x;
+			tmp.y = f_y + f_h - 1;
+		}
+		else if (outside & RIGHT)
+		{
+			tmp.y = (dx != 0) ? (fl.a.y + (dy * ((f_x + f_w - 1) - fl.a.x)) / dx) : fl.a.y;
+			tmp.x = f_x + f_w - 1;
+		}
+		else if (outside & LEFT)
+		{
+			tmp.y = (dx != 0) ? (fl.a.y + (dy * (f_x - fl.a.x)) / dx) : fl.a.y;
+			tmp.x = f_x;
+		}
+
+		if (outside == oc1)
+		{
+			fl.a = tmp;
+			DOOUT(oc1, fl.a.x, fl.a.y);
+		}
+		else
+		{
+			fl.b = tmp;
+			DOOUT(oc2, fl.b.x, fl.b.y);
+		}
+	}
+#undef DOOUT
+
+	AM_drawFline(&fl, color);
+}
+
+static void AM_drawPlayerSingleIcon(int32_t pnum, int32_t transflag)
+{
+	player_t *p = &players[pnum];
+	fixed_t px, py;
+	int32_t sx, sy;
+	int32_t skin;
+	patch_t *icon = NULL;
+
+	if (!p->mo)
+		return;
+
+	AM_GetMobjRenderPos(p->mo, &px, &py);
+
+	if (AM_IsDevMode())
+	{
+		int32_t color = GREENS;
+		if (p->skincolor > 0)
+			color = R_GetTranslationColormap(TC_DEFAULT, p->skincolor, GTC_CACHE)[GREENS + 8];
+		AM_drawLineCharacter(player_arrow, NUMPLYRLINES, 16<<FRACBITS, p->mo->angle, color, px, py);
+		return;
+	}
+
+	skin = p->mo->skin ? ((skin_t *)p->mo->skin)->skinnum : p->skin;
+	if (skin >= 0 && skin < numskins)
+		icon = faceprefix[skin][FACE_MINIMAP];
+
+	if (icon == NULL)
+	{
+		int32_t color = GREENS;
+		if (p->skincolor > 0)
+			color = R_GetTranslationColormap(TC_DEFAULT, p->skincolor, GTC_CACHE)[GREENS + 8];
+		AM_drawLineCharacter(player_arrow, NUMPLYRLINES, 16<<FRACBITS, p->mo->angle, color, px, py);
+		return;
+	}
+
+	sx = CXMTOF(px >> FRACTOMAPBITS);
+	sy = CYMTOF(py >> FRACTOMAPBITS);
+
+	{
+		int32_t dup = max(1, (int32_t)vid.dup);
+		fixed_t iconscale = FRACUNIT;
+		int32_t drawn_w = (FixedMul((icon->width * dup) << FRACBITS, iconscale)) >> FRACBITS;
+		int32_t drawn_h = (FixedMul((icon->height * dup) << FRACBITS, iconscale)) >> FRACBITS;
+		fixed_t draw_x, draw_y;
+		uint16_t usecolor;
+		dboolean colorizeplayer = p->mo->colorized;
+		fixed_t smntrgradient = K_SMonitorGradient(p->smonitortimer);
+		const uint8_t *colormap = NULL;
+
+		if (sx + drawn_w < f_x || sx - drawn_w > f_x + f_w
+		|| sy + drawn_h < f_y || sy - drawn_h > f_y + f_h)
+			return;
+
+		if (p->invincibilitytimer)
+		{
+			usecolor = K_RainbowColor(leveltime / 2);
+			colorizeplayer = true;
+		}
+		else if (p->smonitortimer && smntrgradient > (FRACUNIT / 2))
+		{
+			usecolor = K_SMonitorColor(leveltime / 2);
+			colorizeplayer = true;
+		}
+		else
+		{
+			usecolor = p->mo->color ? p->mo->color : p->skincolor;
+		}
+
+		if (usecolor)
+		{
+			if (colorizeplayer)
+				colormap = R_GetTranslationColormap(TC_RAINBOW, usecolor, GTC_CACHE);
+			else
+				colormap = R_GetTranslationColormap(skin, usecolor, GTC_CACHE);
+		}
+
+		draw_x = (sx << FRACBITS)
+			- FixedMul((icon->width * dup) << FRACBITS, iconscale) / 2
+			+ FixedMul(icon->leftoffset << FRACBITS, iconscale);
+		draw_y = (sy << FRACBITS)
+			- FixedMul((icon->height * dup) << FRACBITS, iconscale) / 2
+			+ FixedMul(icon->topoffset << FRACBITS, iconscale);
+
+		V_DrawFixedPatch(draw_x, draw_y, iconscale, V_NOSCALESTART | transflag, icon, colormap);
+	}
+}
+
 static inline void AM_drawPlayers(void)
 {
 	int32_t i;
-	player_t *p;
-	int32_t color = GREENS;
+	int32_t focusnum = -1;
+	int32_t op = AM_GetEffectiveOpacity();
+	int32_t transflag = (op < 10) ? ((10 - op) << V_ALPHASHIFT) : 0;
+	dboolean is_dev = AM_IsDevMode();
+
+	if (plr != NULL)
+		focusnum = (int32_t)(plr - players);
 
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
-		if (!playeringame[i] || players[i].spectator)
+		if (!playeringame[i] || players[i].spectator || !players[i].mo)
 			continue;
 
-		if (!players[i].mo)
+		if (i == focusnum)
 			continue;
 
-		p = &players[i];
-		if (p->skincolor > 0)
-			color = R_GetTranslationColormap(TC_DEFAULT, p->skincolor, GTC_CACHE)[GREENS + 8];
+		if (!is_dev && players[i].hyudorotimer > 0)
+		{
+			if (!((players[i].hyudorotimer < TICRATE/2
+				|| players[i].hyudorotimer > hyudorotime - (TICRATE/2))
+				&& !(leveltime & 1)))
+				continue;
+		}
 
-		AM_drawLineCharacter(player_arrow, NUMPLYRLINES, 16<<FRACBITS, p->mo->angle, color, p->mo->x, p->mo->y);
+		AM_drawPlayerSingleIcon(i, transflag);
+	}
+
+	// Draw the focused player (you or the spectated racer) last so they stay on top.
+	if (focusnum >= 0 && focusnum < MAXPLAYERS
+	&& playeringame[focusnum] && !players[focusnum].spectator && players[focusnum].mo)
+	{
+		AM_drawPlayerSingleIcon(focusnum, transflag);
+	}
+}
+
+static dboolean AM_IsPlayerHazard(const mobj_t *mo)
+{
+	if (mo == NULL || mo->player != NULL || mo->health <= 0)
+		return false;
+	if (mo->flags & (MF_SCENERY | MF_NOTHINK))
+		return false;
+	if (mo->renderflags & RF_DONTDRAW)
+		return false;
+
+	if (P_IsKartItem(mo->type) || mo->type == MT_SPBEXPLOSION)
+		return true;
+
+	// Catch custom Lua player-owned hazards / projectiles automatically.
+	if ((mo->flags & (MF_MISSILE | MF_PAIN))
+		&& mo->target != NULL && !P_MobjWasRemoved(mo->target)
+		&& mo->target->player != NULL)
+		return true;
+
+	return false;
+}
+
+static void AM_drawPlayerHazards(void)
+{
+	size_t i;
+	int32_t base_r = max(3, 3 * (int32_t)vid.dup);
+	int32_t yellow_col = V_GetColorFromSkinColor(SKINCOLOR_YELLOW);
+	int32_t red_col = V_GetColorFromSkinColor(SKINCOLOR_RED);
+
+	if (!cv_showmapplayerhazard.value)
+		return;
+
+	for (i = 0; i < numsectors; i++)
+	{
+		mobj_t *t = sectors[i].thinglist;
+		while (t)
+		{
+			if (AM_IsPlayerHazard(t))
+			{
+				fixed_t tx, ty;
+				int32_t sx, sy;
+				int32_t r = base_r;
+				int32_t col = red_col;
+				dboolean is_x_marker = false;
+
+				AM_GetMobjRenderPos(t, &tx, &ty);
+				sx = CXMTOF(tx >> FRACTOMAPBITS);
+				sy = CYMTOF(ty >> FRACTOMAPBITS);
+
+				if (sx + r >= f_x && sx - r < f_x + f_w
+				&& sy + r >= f_y && sy - r < f_y + f_h)
+				{
+					if (t->type == MT_BANANA || t->type == MT_BANANA_SHIELD
+					|| t->type == MT_EGGMANITEM || t->type == MT_EGGMANITEM_SHIELD)
+					{
+						col = yellow_col;
+						is_x_marker = true;
+					}
+					else if (t->type == MT_SPB || t->type == MT_SPBEXPLOSION)
+					{
+						col = red_col;
+						r = base_r + max(2, (int32_t)vid.dup);
+					}
+					else
+					{
+						col = red_col;
+					}
+
+					if (is_x_marker)
+					{
+						// Bold X marker for dropped ground traps (bananas / eggman)
+						AM_drawScreenLine(sx - r, sy - r, sx + r, sy + r, col);
+						AM_drawScreenLine(sx - r, sy + r, sx + r, sy - r, col);
+						if (r >= 3)
+						{
+							AM_drawScreenLine(sx - r + 1, sy - r, sx + r, sy + r - 1, col);
+							AM_drawScreenLine(sx - r, sy - r + 1, sx + r - 1, sy + r, col);
+							AM_drawScreenLine(sx - r + 1, sy + r, sx + r, sy - r + 1, col);
+							AM_drawScreenLine(sx - r, sy + r - 1, sx + r - 1, sy - r, col);
+						}
+					}
+					else
+					{
+						// Bold double diamond + center cross for active projectiles, mines, SPBs, and custom hazards
+						AM_drawScreenLine(sx, sy - r, sx + r, sy, col);
+						AM_drawScreenLine(sx + r, sy, sx, sy + r, col);
+						AM_drawScreenLine(sx, sy + r, sx - r, sy, col);
+						AM_drawScreenLine(sx - r, sy, sx, sy - r, col);
+						if (r >= 3)
+						{
+							int32_t ri = r - 1;
+							AM_drawScreenLine(sx, sy - ri, sx + ri, sy, col);
+							AM_drawScreenLine(sx + ri, sy, sx, sy + ri, col);
+							AM_drawScreenLine(sx, sy + ri, sx - ri, sy, col);
+							AM_drawScreenLine(sx - ri, sy, sx, sy - ri, col);
+							AM_drawScreenLine(sx - 1, sy, sx + 1, sy, col);
+							AM_drawScreenLine(sx, sy - 1, sx, sy + 1, col);
+						}
+					}
+				}
+			}
+			t = t->snext;
+		}
 	}
 }
 
@@ -1266,6 +1708,12 @@ static inline void AM_drawThings(uint8_t colors)
 {
 	size_t i;
 	mobj_t *t;
+
+	if (!AM_IsDevMode())
+	{
+		AM_drawPlayerHazards();
+		return;
+	}
 
 	for (i = 0; i < numsectors; i++)
 	{
@@ -1347,8 +1795,31 @@ static inline void AM_drawCrosshair(uint8_t color)
   */
 void AM_Drawer(void)
 {
+	int32_t op;
+
 	if (!automapactive)
 		return;
+
+	if (am_recalc || f_w != vid.width || f_h != vid.height || am_buf != vid.screens[0])
+	{
+		AM_FrameBufferInit();
+		AM_findMinMaxBoundaries();
+		if (scale_mtof < min_scale_mtof)
+			scale_mtof = min_scale_mtof;
+		else if (scale_mtof > max_scale_mtof)
+			scale_mtof = max_scale_mtof;
+		if (scale_mtof == 0)
+			scale_mtof = 1;
+		scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
+		AM_activateNewScale();
+		am_recalc = false;
+	}
+
+	if (followplayer)
+		AM_doFollowPlayer(true);
+
+	op = AM_GetEffectiveOpacity();
+	am_linetrans = (op < 10) ? R_GetTranslucencyTable(10 - op) : NULL;
 
 	AM_drawFline = AM_drawFline_soft;
 #ifdef HWRENDER
@@ -1357,12 +1828,16 @@ void AM_Drawer(void)
 #endif
 
 	AM_clearFB(BACKGROUND);
-	if (draw_grid) AM_drawGrid(GRIDCOLORS);
+	if (draw_grid && AM_IsDevMode())
+		AM_drawGrid(GRIDCOLORS);
 	AM_drawWalls(PASS_FOF|PASS_INTANGIBLE|PASS_SOLID);
 	AM_drawThings(THINGCOLORS);
 	AM_drawPlayers();
 
-	if (!followplayer) AM_drawCrosshair(XHAIRCOLORS);
+	if (!followplayer && AM_IsDevMode())
+		AM_drawCrosshair(XHAIRCOLORS);
+
+	am_linetrans = NULL;
 }
 
 minigen_t *AM_MinimapGenerate(int32_t mul)
@@ -1423,6 +1898,7 @@ minigen_t *AM_MinimapGenerate(int32_t mul)
 
 	am_buf = NULL;
 	am_recalc = true;
+	am_lastlevel = -1;
 
 	am_minigen = false;
 

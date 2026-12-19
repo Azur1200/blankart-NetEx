@@ -15,6 +15,7 @@
 #define __AMMAP_H__
 
 #include "d_event.h"
+#include "command.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,6 +33,16 @@ struct fline_t
 
 extern dboolean am_recalc; // true if screen size changes
 extern dboolean automapactive; // In AutoMap mode?
+
+extern consvar_t cv_am_opacity;
+extern consvar_t cv_showmapplayerhazard;
+
+// True when the automap is active and fully opaque (100% opacity),
+// meaning 3D level rendering underneath can be skipped.
+dboolean AM_IsOpaque(void);
+
+// Returns the current alpha value (0..255) for hardware automap line drawing.
+uint8_t AM_GetLineAlpha(void);
 
 // Called by main loop.
 dboolean AM_Responder(event_t *ev);

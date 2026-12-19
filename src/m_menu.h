@@ -165,6 +165,9 @@ void M_Drawer(void);
 // Called by D_SRB2Main, loads the config file.
 void M_Init(void);
 
+// Injects C-defined menu items and submenus after SOC menus are loaded from main.pk3.
+void M_InjectCustomMenus(void);
+
 // Called by intro code to force menu up upon a keypress,
 // does nothing if menu is already up.
 void M_StartControlPanel(void);

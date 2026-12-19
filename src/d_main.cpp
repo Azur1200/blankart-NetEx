@@ -319,7 +319,7 @@ dboolean D_RenderLevel(void)
 {
 	uint8_t i;
 
-	if (automapactive || dedicated || !cv_renderview.value || !levelloaded)
+	if (AM_IsOpaque() || dedicated || !cv_renderview.value || !levelloaded)
 		return false;
 
 	R_ApplyLevelInterpolators(R_GetTimeFrac(RTF_LEVEL));
@@ -562,9 +562,6 @@ static void D_Display(void)
 			}
 			/* FALLTHRU */
 		case GS_LEVEL:
-			if (!gametic)
-				break;
-			AM_Drawer();
 			break;
 
 		case GS_MENU:
@@ -644,6 +641,8 @@ static void D_Display(void)
 			switch (gamestate)
 			{
 				case GS_LEVEL:
+					if (gametic)
+						AM_Drawer();
 					ST_Drawer();
 					F_TextPromptDrawer();
 					HU_Drawer();
@@ -1821,6 +1820,7 @@ void D_SRB2Main(void)
 	R_InitPaletteRemap();
 
 	M_InitPlayerSetupColors();
+	M_InjectCustomMenus();
 
 	K_ReloadHUDColorCvar();
 

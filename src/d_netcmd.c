@@ -1449,6 +1449,7 @@ void D_RegisterServerCommands(void)
 	CV_RegisterVar(&cv_sleep);
 	CV_RegisterVar(&cv_maxping);
 	CV_RegisterVar(&cv_lagless);
+	CV_RegisterVar(&cv_showmapplayerhazard);
 	CV_RegisterVar(&cv_pingtimeout);
 	CV_RegisterVar(&cv_showping);
 	CV_RegisterVar(&cv_pingmeasurement);
@@ -1837,6 +1838,7 @@ void D_RegisterClientCommands(void)
 	CV_RegisterVar(&cv_lua_profile);
 
 	CV_RegisterVar(&cv_laglesscam);
+	CV_RegisterVar(&cv_am_opacity);
 
 	CV_RegisterVar(&cv_demodateformat);
 

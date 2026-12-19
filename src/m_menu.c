@@ -112,6 +112,7 @@ int	snprintf(char *str, size_t n, const char *fmt, ...);
 #include "qs22j.h"
 
 #include "k_director.h"
+#include "am_map.h"
 
 typedef enum
 {
@@ -11977,6 +11978,154 @@ void M_InitPlayerSetupColors(void) {
 		M_AddMenuColor(i);
 }
 
+static menuitem_t *M_InsertPanelItemDef(menupaneldef_t *pd, size_t insert_idx, const char *name)
+{
+	menuitem_t *item;
+
+	if (pd == NULL || M_CheckMenuItemDef(pd, name) != NULL)
+		return NULL;
+
+	if (insert_idx > pd->numitems)
+		insert_idx = pd->numitems;
+
+	Z_Realloc(pd->items, sizeof(menuitem_t) * (pd->numitems + 1), PU_STATIC, &pd->items);
+	if (insert_idx < pd->numitems)
+	{
+		memmove(&pd->items[insert_idx + 1], &pd->items[insert_idx],
+			(pd->numitems - insert_idx) * sizeof(menuitem_t));
+	}
+	pd->numitems++;
+
+	item = &pd->items[insert_idx];
+	memset(item, 0, sizeof(*item));
+	DEH_Link(name, &item->info, &menunames);
+	return item;
+}
+
+void M_InjectCustomMenus(void)
+{
+	// 1. HUD Options -> Wireframe Map Options submenu (OP_WIREFRAMEMAP)
+	{
+		menupaneldef_t *am_pd = DEH_FindMenuPanel("OP_WIREFRAMEMAP");
+		if (am_pd == NULL)
+		{
+			am_pd = M_AllocateMenuPanelDef("OP_WIREFRAMEMAP");
+			am_pd->lineheight = 10;
+		}
+
+		menuitem_t *op_item = M_InsertPanelItemDef(am_pd, am_pd->numitems, "AMOPACITY");
+		if (op_item != NULL)
+		{
+			op_item->text = Z_StrDup("Opacity");
+			op_item->tooltip = Z_StrDup("Set the opacity of the wireframe map overlay (10 = solid).");
+			op_item->cvar = &cv_am_opacity;
+			op_item->status = IT_INTERACT | IT_SLIDER;
+		}
+
+		menu_t *am_menu = &menudefs[MN_OP_WIREFRAMEMAP];
+		if (am_menu->headerpic == NULL)
+			am_menu->headerpic = Z_StrDup("M_HUD");
+		if (am_menu->numpanels == 0)
+		{
+			Z_Realloc(am_menu->panels, sizeof(*am_menu->panels), PU_STATIC, &am_menu->panels);
+			menupanelinst_t *pi = &am_menu->panels[0];
+			memset(pi, 0, sizeof(*pi));
+			strlcpy(pi->name, "MAIN", sizeof(pi->name));
+			pi->defnum = am_pd - menupanels;
+			pi->x = 30;
+			pi->y = 40;
+			am_menu->numpanels = 1;
+		}
+
+		menupaneldef_t *hud_pd = DEH_FindMenuPanel("OP_HUD");
+		if (hud_pd != NULL && M_CheckMenuItemDef(hud_pd, "WIREFRAMEMAP") == NULL)
+		{
+			menuitem_t *anchor = M_CheckMenuItemDef(hud_pd, "GAMEHUD");
+			size_t idx = (anchor != NULL) ? ((size_t)(anchor - hud_pd->items) + 1) : hud_pd->numitems;
+			menuitem_t *link = M_InsertPanelItemDef(hud_pd, idx, "WIREFRAMEMAP");
+			if (link != NULL)
+			{
+				link->text = Z_StrDup("Wireframe Map Options...");
+				link->tooltip = Z_StrDup("Configure the wireframe map overlay.");
+				link->submenu = MN_OP_WIREFRAMEMAP;
+				link->status = IT_INTERACT;
+			}
+		}
+	}
+
+	// 2. Control Setup (OP_CHANGECONTROLS): Wireframe Map keybindings
+	{
+		menupaneldef_t *ctrl_pd = DEH_FindMenuPanel("OP_CHANGECONTROLS");
+		if (ctrl_pd != NULL && M_CheckMenuItemDef(ctrl_pd, "AMTOGGLE") == NULL)
+		{
+			menuitem_t *anchor = M_CheckMenuItemDef(ctrl_pd, "LUABUTTONS_");
+			size_t idx = (anchor != NULL) ? (size_t)(anchor - ctrl_pd->items) : ctrl_pd->numitems;
+			const menuitemstyle_t *header_style = DEH_FindMenuItemStyle("HEADER");
+
+			menuitem_t *item = M_InsertPanelItemDef(ctrl_pd, idx++, "AMBUTTONS_");
+			(void)item;
+
+			item = M_InsertPanelItemDef(ctrl_pd, idx++, "AMBUTTONS");
+			if (item != NULL)
+			{
+				item->x = 9;
+				item->y = -2;
+				item->status = IT_OFSX | IT_OFSY | IT_TEMPORARY;
+				item->style = header_style;
+				item->text = Z_StrDup("Wireframe Map");
+			}
+
+			item = M_InsertPanelItemDef(ctrl_pd, idx++, "AMTOGGLE");
+			if (item != NULL)
+			{
+				item->argument = gc_automap;
+				item->text = Z_StrDup("Wireframe Map");
+				item->tooltip = Z_StrDup("Open or close the wireframe map overlay.");
+				item->routine = MR_ChangeControl;
+				item->status = IT_INTERACT;
+			}
+
+			item = M_InsertPanelItemDef(ctrl_pd, idx++, "AMZOOMIN");
+			if (item != NULL)
+			{
+				item->argument = gc_amzoomin;
+				item->text = Z_StrDup("Map Zoom In");
+				item->tooltip = Z_StrDup("Zoom in on the wireframe map.");
+				item->routine = MR_ChangeControl;
+				item->status = IT_INTERACT;
+			}
+
+			item = M_InsertPanelItemDef(ctrl_pd, idx++, "AMZOOMOUT");
+			if (item != NULL)
+			{
+				item->argument = gc_amzoomout;
+				item->text = Z_StrDup("Map Zoom Out");
+				item->tooltip = Z_StrDup("Zoom out on the wireframe map.");
+				item->routine = MR_ChangeControl;
+				item->status = IT_INTERACT;
+			}
+		}
+	}
+
+	// 3. Server Options (OP_SERVER): Show Map Player Hazards
+	{
+		menupaneldef_t *srv_pd = DEH_FindMenuPanel("OP_SERVER");
+		if (srv_pd != NULL && M_CheckMenuItemDef(srv_pd, "SHOWMAPPLAYERHAZARD") == NULL)
+		{
+			menuitem_t *anchor = M_CheckMenuItemDef(srv_pd, "ADVANCED");
+			size_t idx = (anchor != NULL) ? (size_t)(anchor - srv_pd->items) : srv_pd->numitems;
+			menuitem_t *item = M_InsertPanelItemDef(srv_pd, idx, "SHOWMAPPLAYERHAZARD");
+			if (item != NULL)
+			{
+				item->text = Z_StrDup("Show Map Player Hazards");
+				item->tooltip = Z_StrDup("Show player hazards on the wireframe map.");
+				item->cvar = &cv_showmapplayerhazard;
+				item->status = IT_INTERACT;
+			}
+		}
+	}
+}
+
 void M_FreePlayerSetupColors(void) {
 	menucolor_t *look = menucolorhead, *tmp;
 
@@ -12205,6 +12354,14 @@ void MP_SetupControls(menupanelinst_t *pi)
 	M_SetItemVisible(pi, "STARTLOSSLESS", player1); // Lossless
 	M_SetItemVisible(pi, "SYSTEMMENU", player1); // System Menu
 	M_SetItemVisible(pi, "CONSOLE", player1); // Console
+	if (M_CheckMenuItemDef(M_GetDefFromInst(pi), "AMTOGGLE") != NULL)
+	{
+		M_SetItemVisible(pi, "AMBUTTONS_", player1);
+		M_SetItemVisible(pi, "AMBUTTONS", player1);
+		M_SetItemVisible(pi, "AMTOGGLE", player1);
+		M_SetItemVisible(pi, "AMZOOMIN", player1);
+		M_SetItemVisible(pi, "AMZOOMOUT", player1);
+	}
 	/*
 	M_SetItemVisible(pi, "SPECTATORBUTTONS", player1); // Spectator Controls header
 	M_SetItemVisible(pi, "SPECTATORBUTTONS_", player1); // Spectator Controls space

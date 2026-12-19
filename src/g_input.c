@@ -183,7 +183,10 @@ int32_t gamecontroldefault[num_gamecontrols][MAXINPUTMAPPING] = {
 	[gc_flickstick_left   ] = {KEY_KEYPAD4,    KEY_AXIS1+4}, // Right X-
 	[gc_flickstick_right  ] = {KEY_KEYPAD6,    KEY_AXIS1+5}, // Right X+
 	[gc_flickstick_forward] = {KEY_KEYPAD8,    KEY_AXIS1+6}, // Right Y-
-	[gc_flickstick_back   ] = {KEY_KEYPAD2,    KEY_AXIS1+7}  // Right Y+
+	[gc_flickstick_back   ] = {KEY_KEYPAD2,    KEY_AXIS1+7}, // Right Y+
+	[gc_automap           ] = {'m'                        },
+	[gc_amzoomin          ] = {'=',            KEY_PLUSPAD},
+	[gc_amzoomout         ] = {'-',            KEY_MINUSPAD}
 };
 
 // lists of GC codes for selective operation
@@ -573,6 +576,9 @@ static const char *gamecontrolname[num_gamecontrols] =
 	"flickstick_right",
 	"flickstick_forward",
 	"flickstick_back",
+	"automap",
+	"amzoomin",
+	"amzoomout",
 };
 
 #define NUMKEYNAMES (sizeof (keynames)/sizeof (keyname_t))

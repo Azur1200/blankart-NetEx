@@ -851,6 +851,7 @@ void HWR_drawAMline(const fline_t *fl, int32_t color)
 	RGBA_t *palette = HWR_GetTexturePalette();
 
 	color_rgba = palette[color&0xFF];
+	color_rgba.s.alpha = AM_GetLineAlpha();
 
 	v1.x = ((float)fl->a.x-(vid.width/2.0f))*(2.0f/vid.width);
 	v1.y = ((float)fl->a.y-(vid.height/2.0f))*(2.0f/vid.height);

@@ -1722,6 +1722,9 @@ struct int_const_s const INT_CONST[] = {
 	{"GC_FLICKSTICK_RIGHT", gc_flickstick_right},
 	{"GC_FLICKSTICK_FORWARD", gc_flickstick_forward},
 	{"GC_FLICKSTICK_BACK", gc_flickstick_back},
+	{"GC_AUTOMAP", gc_automap},
+	{"GC_AMZOOMIN", gc_amzoomin},
+	{"GC_AMZOOMOUT", gc_amzoomout},
 	{"NUM_GAMECONTROLS",num_gamecontrols},
 
 	// screen.h constants

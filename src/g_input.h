@@ -101,6 +101,9 @@ typedef enum
 	gc_flickstick_right, // ASTROS BULLSHIT OH YEAH
 	gc_flickstick_forward, // ASTROS BULLSHIT OH YEAH
 	gc_flickstick_back, // ASTROS BULLSHIT OH YEAH
+	gc_automap,
+	gc_amzoomin,
+	gc_amzoomout,
 	num_gamecontrols
 } gamecontrols_e;
 
