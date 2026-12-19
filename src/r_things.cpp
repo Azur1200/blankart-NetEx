@@ -1903,9 +1903,9 @@ fixed_t R_GetShadowZ(
 
 #define CHECKZ (isflipped ? z > halfHeight && z < groundz : z < halfHeight && z > groundz)
 
-	// [Netcode] For predicted karts, also check the predicted subsector's floor/slope/FOFs so the
-	// ground dropshadow height snaps immediately onto ramps and bridges instead of lagging on confirmed sectors
-	if (CL_PredShouldRenderMobj(thing) && interp.subsector && interp.subsector->sector)
+	// [Netcode] For predicted karts, extrapolated rivals, and moving items, check the smoothed subsector's
+	// floor/slope/FOFs so ground dropshadows hug ramps and bridges instead of floating on stale sectors
+	if ((CL_PredShouldRenderMobj(thing) || CL_PredShouldExtrapItem(thing)) && interp.subsector && interp.subsector->sector)
 	{
 		sector = interp.subsector->sector;
 		slope = sector->heightsec != -1 ? NULL : (isflipped ? sector->c_slope : sector->f_slope);

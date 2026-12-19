@@ -1245,7 +1245,7 @@ void HWR_DoPostProcessor(player_t *player)
 		{
 			// 10 by 10 grid. 2 coordinates (xy)
 			float v[SCREENVERTS][SCREENVERTS][2];
-			float disStart = (leveltime-1) + FIXED_TO_FLOAT(R_GetTimeFrac(RTF_LEVEL));
+			float disStart = (leveltime-1) + FIXED_TO_FLOAT(CL_PredIsServerTicStalled() ? FRACUNIT : R_GetTimeFrac(RTF_LEVEL));
 
 			uint8_t x, y;
 			int32_t WAVELENGTH;

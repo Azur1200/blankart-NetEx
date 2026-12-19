@@ -5134,6 +5134,7 @@ void P_PredPlayerThink(player_t *player)
 
 	K_KartPlayerThink(player, cmd);
 	K_KartResetPlayerFullbright(player);
+	DoABarrelRoll(player);
 
 	if (player->carry == CR_SLIDING)
 		player->carry = CR_NONE;

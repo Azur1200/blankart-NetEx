@@ -17,6 +17,7 @@
 #include <stdarg.h>
 #include <math.h>
 #include "../../r_fps.h" // For R_GetTimeFrac, used for the leveltime shader uniform
+#include "../../cl_predict.h" // [Netcode] Avoid rewinding water/leveltime shaders on stalled server ticks
 #include "r_opengl.h"
 #include "r_vbo.h"
 #include "../../r_main.h"
@@ -848,7 +849,7 @@ void GL_SetShaderInfo(hwdshaderinfo_t info, int32_t value)
 	switch (info)
 	{
 		case HWD_SHADERINFO_LEVELTIME:
-			shader_leveltime = (((float)(value-1)) + FIXED_TO_FLOAT(R_GetTimeFrac(RTF_LEVEL))) / TICRATE;
+			shader_leveltime = (((float)(value-1)) + FIXED_TO_FLOAT(CL_PredIsServerTicStalled() ? FRACUNIT : R_GetTimeFrac(RTF_LEVEL))) / TICRATE;
 			break;
 		case HWD_SHADERINFO_LIGHT_X:
 			shader_light_x = FixedToFloat(value);

@@ -170,7 +170,7 @@ uint32_t CL_PredGetRenderFlags2(const mobj_t *mobj);
 void CL_PredGetRenderRollingOffsets(const mobj_t *mobj, int16_t *out_rx, int16_t *out_ry);
 dboolean CL_PredGetRenderFullBright(const mobj_t *mobj, dboolean *out_fullbright);
 struct sector_t *CL_PredGetRenderSector(void);
-void CL_PredGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz);
+void CL_PredGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang);
 dboolean CL_PredGetFirstPersonView(uint8_t viewnum, fixed_t *out_x, fixed_t *out_y, fixed_t *out_z, struct subsector_t **out_subsector);
 
 // Netcode: Keeps drift sparks, tire dust, boost flames, and held/orbiting items glued to predicted karts
@@ -201,6 +201,7 @@ mobj_t *CL_PredAllocScratchMobj(mobjtype_t type);
 void CL_PredDiscardScratchMobj(mobj_t *mobj);
 uint32_t CL_PredGetGhostVfxCount(void);
 mobj_t *CL_PredGetGhostVfxMobj(uint32_t idx);
+dboolean CL_PredIsGhostVfxMobj(const mobj_t *mobj);
 
 // Netcode: Central dynamic sound filter:
 // Automatically intercepts S_StartSound / S_StopSoundByID / S_SoundPlaying during shadow prediction,

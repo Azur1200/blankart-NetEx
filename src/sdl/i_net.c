@@ -201,7 +201,9 @@ static UDPsocket NET_Socket(void)
 	clientaddress[BROADCASTADDR].port = sock_port;
 	clientaddress[BROADCASTADDR].host = INADDR_BROADCAST;
 
-	doomcom->extratics = 1; // internet is very high ping
+	// [Netcode] Send 2 backup server ticks per packet (3 ticks total, delta-compressed) so
+	// 2 consecutive dropped server packets recover instantly without a full RTT resend freeze.
+	doomcom->extratics = 2;
 
 	return temp;
 }

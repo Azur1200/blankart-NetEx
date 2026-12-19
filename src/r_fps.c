@@ -197,13 +197,18 @@ void R_InterpolateView(fixed_t frac)
 	if (viewcontext == VIEWCONTEXT_PLAYER1)
 	{
 		fixed_t ox, oy, oz;
-		CL_PredGetSmoothViewOffset(i, &ox, &oy, &oz);
+		int32_t oang;
+		CL_PredGetSmoothViewOffset(i, &ox, &oy, &oz, &oang);
 		viewx += ox;
 		viewy += oy;
 		viewz += oz;
+		viewangle = R_LerpAngle(prevview->angle, newview->angle, frac) + (angle_t)oang;
+	}
+	else
+	{
+		viewangle = R_LerpAngle(prevview->angle, newview->angle, frac);
 	}
 
-	viewangle = R_LerpAngle(prevview->angle, newview->angle, frac);
 	aimingangle = R_LerpAngle(prevview->aim, newview->aim, frac);
 	viewroll = R_LerpAngle(prevview->roll, newview->roll, frac);
 
@@ -277,16 +282,18 @@ void R_RelativeTeleportViewInterpolation(uint8_t p, fixed_t xdiff, fixed_t ydiff
 }
 
 // [Netcode] Moves old and new camera positions by the same delta during smooth correction so motion stays seamless
-void R_PredShiftViewInterpolation(uint8_t p, fixed_t xdiff, fixed_t ydiff, fixed_t zdiff)
+void R_PredShiftViewInterpolation(uint8_t p, fixed_t xdiff, fixed_t ydiff, fixed_t zdiff, angle_t angdiff)
 {
 	if (p >= MAXSPLITSCREENPLAYERS)
 		return;
 	pview_old[p].x += xdiff;
 	pview_old[p].y += ydiff;
 	pview_old[p].z += zdiff;
+	pview_old[p].angle += angdiff;
 	pview_new[p].x += xdiff;
 	pview_new[p].y += ydiff;
 	pview_new[p].z += zdiff;
+	pview_new[p].angle += angdiff;
 }
 
 void R_SetViewContext(enum viewcontext_e _viewcontext)
@@ -323,12 +330,12 @@ void R_SetViewContext(enum viewcontext_e _viewcontext)
 
 fixed_t R_InterpolateFixed(fixed_t from, fixed_t to)
 {
-	return R_LerpFixed(from, to, R_GetTimeFrac(RTF_LEVEL));
+	return R_LerpFixed(from, to, CL_PredIsServerTicStalled() ? FRACUNIT : R_GetTimeFrac(RTF_LEVEL));
 }
 
 angle_t R_InterpolateAngle(angle_t from, angle_t to)
 {
-	return R_LerpAngle(from, to, R_GetTimeFrac(RTF_LEVEL));
+	return R_LerpAngle(from, to, CL_PredIsServerTicStalled() ? FRACUNIT : R_GetTimeFrac(RTF_LEVEL));
 }
 
 void R_InterpolateMobjState(mobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
@@ -340,7 +347,8 @@ void R_InterpolateMobjState(mobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
 		return;
 	}
 
-	const fixed_t world_frac = CL_PredIsServerTicStalled() ? FRACUNIT : frac;
+	// [Netcode] Client-only ghost VFX step at steady local 35 Hz, so keep full interpolation even during server stalls
+	const fixed_t world_frac = (CL_PredIsServerTicStalled() && !CL_PredIsGhostVfxMobj(mobj)) ? FRACUNIT : frac;
 
 	if (world_frac == FRACUNIT)
 	{
@@ -428,6 +436,9 @@ void R_InterpolateMobjState(mobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
 
 void R_InterpolatePrecipMobjState(precipmobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
 {
+	if (CL_PredIsServerTicStalled())
+		frac = FRACUNIT;
+
 	if (frac == FRACUNIT)
 	{
 		out->x = mobj->x;
@@ -671,6 +682,10 @@ void R_ClearLevelInterpolatorState(thinker_t *thinker)
 void R_ApplyLevelInterpolators(fixed_t frac)
 {
 	size_t i, ii;
+
+	// [Netcode] Hold moving floors, scrolling textures, and polyobjects steady during stalled server ticks so they don't rewind
+	if (CL_PredIsServerTicStalled())
+		frac = FRACUNIT;
 
 	for (i = 0; i < levelinterpolators_len; i++)
 	{

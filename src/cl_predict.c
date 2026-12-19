@@ -764,6 +764,11 @@ typedef struct cl_pred_state_s
 	int32_t smooth_err_angle;
 	int32_t smooth_err_drawangle;
 
+	fixed_t cam_smooth_err_x;
+	fixed_t cam_smooth_err_y;
+	fixed_t cam_smooth_err_z;
+	int32_t cam_smooth_err_angle;
+
 	uint32_t smooth_reconciles;
 	uint32_t smooth_snaps;
 	fixed_t max_reconcile_xy;
@@ -1050,7 +1055,7 @@ static dboolean CL_PredIsCosmeticRngClass(pr_class_t cls);
 static dboolean CL_PredStepChaseCamera(player_t *player, camera_t *thiscam, dboolean resetcalled);
 static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_steps, cl_pred_pose_t *out_recon_pose);
 static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady);
-static void CL_PredUpdateExtrapPlayers(dboolean do_reconcile, uint32_t vis_n, uint32_t recon_n);
+static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean hold_steady);
 static uint8_t CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
 	fixed_t *out_hit_x, fixed_t *out_hit_y, fixed_t *out_hit_z, mobj_t **out_hit_box);
 
@@ -1139,6 +1144,10 @@ static inline void CL_PredClearLocalSmoothErr(void)
 	cl_pred.smooth_err_z = 0;
 	cl_pred.smooth_err_angle = 0;
 	cl_pred.smooth_err_drawangle = 0;
+	cl_pred.cam_smooth_err_x = 0;
+	cl_pred.cam_smooth_err_y = 0;
+	cl_pred.cam_smooth_err_z = 0;
+	cl_pred.cam_smooth_err_angle = 0;
 }
 
 static inline void CL_PredClearRivalSmoothErr(int32_t slot)
@@ -2498,33 +2507,76 @@ static void CL_PredApplyReconcilePose(const player_t *p, const cl_pred_pose_t *r
 			}
 			else
 			{
-				// Shift lerp endpoints into reconciled reference frame, placing the exact
-				// opposite delta into smooth_err for C0-continuous decay.
-				cl_pred.pose_old.x -= dx;
-				cl_pred.pose_old.y -= dy;
-				cl_pred.pose_old.z -= dz;
+				// Compute exact clamped deltas so endpoint shift and smooth_err stay strictly C0-continuous
+				fixed_t new_ex = CLAMP(cl_pred.smooth_err_x + dx, -snap_limit, snap_limit);
+				fixed_t new_ey = CLAMP(cl_pred.smooth_err_y + dy, -snap_limit, snap_limit);
+				fixed_t new_ez = CLAMP(cl_pred.smooth_err_z + dz, -snap_limit, snap_limit);
+				fixed_t adx = new_ex - cl_pred.smooth_err_x;
+				fixed_t ady = new_ey - cl_pred.smooth_err_y;
+				fixed_t adz = new_ez - cl_pred.smooth_err_z;
+				// Shortest signed angle difference (prevents stacked angle overflow / long-way-around decay)
+				int32_t new_eang = (int32_t)((angle_t)(cl_pred.smooth_err_angle + dang));
+				int32_t new_edang = (int32_t)((angle_t)(cl_pred.smooth_err_drawangle + ddang));
+
+				cl_pred.pose_old.x -= adx;
+				cl_pred.pose_old.y -= ady;
+				cl_pred.pose_old.z -= adz;
 				cl_pred.pose_old.angle -= (angle_t)dang;
 				cl_pred.pose_old.drawangle -= (angle_t)ddang;
 
-				// On surprise hits (in_pain), decouple camera[0] instead of yanking it backward
-				if (!in_pain && displayplayers[0] == consoleplayer && camera[0].chase)
+				// [Netcode] Keep camera[0] and pview interpolation strictly paired with cam_smooth_err:
+				// - Third-person normal: shift camera & pview by -adx, add +adx to cam_smooth_err, smooth focus yaw
+				// - Third-person in_pain: decouple camera & do NOT touch cam_smooth_err (prevents forward teleport on hit!)
+				// - First-person (normal or in_pain): shift pview pos & yaw by -adx/-dang and add to cam_smooth_err
+				if (displayplayers[0] == consoleplayer)
 				{
-					camera[0].x -= dx;
-					camera[0].y -= dy;
-					camera[0].z -= dz;
-					camera[0].old_x -= dx;
-					camera[0].old_y -= dy;
-					camera[0].old_z -= dz;
-					R_PredShiftViewInterpolation(0, -dx, -dy, -dz);
+					if (!camera[0].chase)
+					{
+						fixed_t new_cx = CLAMP(cl_pred.cam_smooth_err_x + dx, -snap_limit, snap_limit);
+						fixed_t new_cy = CLAMP(cl_pred.cam_smooth_err_y + dy, -snap_limit, snap_limit);
+						fixed_t new_cz = CLAMP(cl_pred.cam_smooth_err_z + dz, -snap_limit, snap_limit);
+						fixed_t acdx = new_cx - cl_pred.cam_smooth_err_x;
+						fixed_t acdy = new_cy - cl_pred.cam_smooth_err_y;
+						fixed_t acdz = new_cz - cl_pred.cam_smooth_err_z;
+						int32_t new_cang = (int32_t)((angle_t)(cl_pred.cam_smooth_err_angle + dang));
+
+						R_PredShiftViewInterpolation(0, -acdx, -acdy, -acdz, (angle_t)(-dang));
+						cl_pred.cam_smooth_err_x = new_cx;
+						cl_pred.cam_smooth_err_y = new_cy;
+						cl_pred.cam_smooth_err_z = new_cz;
+						cl_pred.cam_smooth_err_angle = new_cang;
+					}
+					else if (!in_pain)
+					{
+						fixed_t new_cx = CLAMP(cl_pred.cam_smooth_err_x + dx, -snap_limit, snap_limit);
+						fixed_t new_cy = CLAMP(cl_pred.cam_smooth_err_y + dy, -snap_limit, snap_limit);
+						fixed_t new_cz = CLAMP(cl_pred.cam_smooth_err_z + dz, -snap_limit, snap_limit);
+						fixed_t acdx = new_cx - cl_pred.cam_smooth_err_x;
+						fixed_t acdy = new_cy - cl_pred.cam_smooth_err_y;
+						fixed_t acdz = new_cz - cl_pred.cam_smooth_err_z;
+						int32_t new_cang = (int32_t)((angle_t)(cl_pred.cam_smooth_err_angle + dang));
+
+						camera[0].x -= acdx;
+						camera[0].y -= acdy;
+						camera[0].z -= acdz;
+						camera[0].old_x -= acdx;
+						camera[0].old_y -= acdy;
+						camera[0].old_z -= acdz;
+						R_PredShiftViewInterpolation(0, -acdx, -acdy, -acdz, 0);
+						cl_pred.cam_smooth_err_x = new_cx;
+						cl_pred.cam_smooth_err_y = new_cy;
+						cl_pred.cam_smooth_err_z = new_cz;
+						cl_pred.cam_smooth_err_angle = CLAMP(new_cang, -(int32_t)ANGLE_90, (int32_t)ANGLE_90);
+					}
 				}
 
 				cl_pred.pose_new = *recon_pose;
 
-				cl_pred.smooth_err_x = CLAMP(cl_pred.smooth_err_x + dx, -snap_limit, snap_limit);
-				cl_pred.smooth_err_y = CLAMP(cl_pred.smooth_err_y + dy, -snap_limit, snap_limit);
-				cl_pred.smooth_err_z = CLAMP(cl_pred.smooth_err_z + dz, -snap_limit, snap_limit);
-				cl_pred.smooth_err_angle += dang;
-				cl_pred.smooth_err_drawangle += ddang;
+				cl_pred.smooth_err_x = new_ex;
+				cl_pred.smooth_err_y = new_ey;
+				cl_pred.smooth_err_z = new_ez;
+				cl_pred.smooth_err_angle = new_eang;
+				cl_pred.smooth_err_drawangle = new_edang;
 				cl_pred.smooth_reconciles++;
 			}
 		}
@@ -3452,6 +3504,11 @@ mobj_t *CL_PredGetGhostVfxMobj(uint32_t idx)
 	return &cl_pred.ghost_vfx[idx].mo;
 }
 
+dboolean CL_PredIsGhostVfxMobj(const mobj_t *mobj)
+{
+	return CL_PredIsGhostMobj(mobj);
+}
+
 // Netcode: Automatically hide delayed server-side cosmetic effects that were already rendered early in ghost_vfx[]
 // (plus predicted broken item boxes until the server confirms the pickup frame)
 dboolean CL_PredShouldHideMobj(const mobj_t *mobj)
@@ -3822,7 +3879,7 @@ void CL_PredOnLocalTic(tic_t realtics)
 	// Compute visual lookahead cap for rival karts & moving items with a small jitter coast buffer
 	{
 		uint32_t sv_adv = 1;
-		uint32_t vis_n, rival_recon_n = 0;
+		uint32_t vis_n;
 		dboolean hold_steady;
 
 		if (cl_pred.last_vis_server_tic != 0 && leveltime >= cl_pred.last_vis_server_tic)
@@ -3864,16 +3921,13 @@ void CL_PredOnLocalTic(tic_t realtics)
 		if (vis_n > CLPRED_EXTRAP_STEPS)
 			vis_n = CLPRED_EXTRAP_STEPS;
 
-		if (do_recon && cl_pred.last_vis_extrap_n > sv_adv)
-			rival_recon_n = cl_pred.last_vis_extrap_n - sv_adv;
-
 		hold_steady = (sv_adv == 0 && vis_n == cl_pred.last_vis_extrap_n);
 
 		// 1. Update nearby projectiles, static hazards, and item boxes FIRST so reconciliation sees fresh positions
 		CL_PredUpdateExtrapItems(vis_n, hold_steady);
 
-		// 2. Single-pass rival update + reconciliation (1 replay per rival instead of 2)
-		CL_PredUpdateExtrapPlayers(do_recon, vis_n, rival_recon_n);
+		// 2. Single-pass rival update + C0-continuous drawn-position glide (fixes burst lunges, coast freezes, & pain sawtooth)
+		CL_PredUpdateExtrapPlayers(vis_n, sv_adv, hold_steady);
 
 		cl_pred.last_vis_extrap_n = vis_n;
 	}
@@ -3903,11 +3957,7 @@ void CL_PredOnLocalTic(tic_t realtics)
 	{
 		cl_pred.pose_old = next_pose;
 		cl_pred.pose_new = next_pose;
-		cl_pred.smooth_err_x = 0;
-		cl_pred.smooth_err_y = 0;
-		cl_pred.smooth_err_z = 0;
-		cl_pred.smooth_err_angle = 0;
-		cl_pred.smooth_err_drawangle = 0;
+		CL_PredClearLocalSmoothErr();
 		cl_pred.smooth_snaps++;
 	}
 	else
@@ -4213,12 +4263,16 @@ void CL_PredUpdateVisualSmoothing(fixed_t deltatics_fixed)
 	}
 
 	if (cl_pred.smooth_err_x || cl_pred.smooth_err_y || cl_pred.smooth_err_z
-		|| cl_pred.smooth_err_angle || cl_pred.smooth_err_drawangle)
+		|| cl_pred.smooth_err_angle || cl_pred.smooth_err_drawangle
+		|| cl_pred.cam_smooth_err_x || cl_pred.cam_smooth_err_y || cl_pred.cam_smooth_err_z
+		|| cl_pred.cam_smooth_err_angle)
 	{
 		double factor = exp(-local_rate * dt_sec);
 		CL_PredDecayVec3(&cl_pred.smooth_err_x, &cl_pred.smooth_err_y, &cl_pred.smooth_err_z, factor);
 		CL_PredDecayAngle(&cl_pred.smooth_err_angle, factor);
 		CL_PredDecayAngle(&cl_pred.smooth_err_drawangle, factor);
+		CL_PredDecayVec3(&cl_pred.cam_smooth_err_x, &cl_pred.cam_smooth_err_y, &cl_pred.cam_smooth_err_z, factor);
+		CL_PredDecayAngle(&cl_pred.cam_smooth_err_angle, factor);
 	}
 
 	rival_factor = exp(-min(rate, 11.0) * dt_sec);
@@ -5075,13 +5129,21 @@ static void CL_PredTransformKartAttached(
 	fixed_t rx, ry, rz;
 
 	fixed_t wf = CL_PredIsServerTicStalled() ? FRACUNIT : f;
+	dboolean mobj_uninterp;
+	fixed_t conf_wf;
 
 	if (!kmo || P_MobjWasRemoved(kmo))
 		return;
 
-	CL_PredEvalVec3(kmo->old_x, kmo->old_y, kmo->old_z, kmo->x, kmo->y, kmo->z, 0, 0, 0, wf, &conf_x, &conf_y, &conf_z);
+	// [Netcode] Newly spawned attached effects start with old == current (end-of-tic relative to kmo->x/y/z).
+	// Anchor them to kmo's end-of-tic position too so they don't pop 1 full kart-step ahead on frame 1!
+	mobj_uninterp = (mobj->resetinterp
+		|| (mobj->mobjlifetime <= 1 && mobj->old_x == mobj->x && mobj->old_y == mobj->y && mobj->old_z == mobj->z));
+	conf_wf = mobj_uninterp ? FRACUNIT : wf;
+
+	CL_PredEvalVec3(kmo->old_x, kmo->old_y, kmo->old_z, kmo->x, kmo->y, kmo->z, 0, 0, 0, conf_wf, &conf_x, &conf_y, &conf_z);
 	CL_PredEvalVec3(a->x, a->y, a->z, b->x, b->y, b->z, err_x, err_y, err_z, f, &pred_x, &pred_y, &pred_z);
-	conf_ang = (wf >= FRACUNIT || kmo->resetinterp) ? kmo->angle : CL_PredLerpAngle(kmo->old_angle, kmo->angle, wf);
+	conf_ang = (conf_wf >= FRACUNIT || kmo->resetinterp) ? kmo->angle : CL_PredLerpAngle(kmo->old_angle, kmo->angle, conf_wf);
 	pred_ang = (at_end ? b->angle : CL_PredLerpAngle(a->angle, b->angle, f)) + (angle_t)err_ang;
 
 	rx = out->x - conf_x;
@@ -6283,6 +6345,12 @@ static void CL_PredUpdateExtrapItems(uint32_t vis_n, dboolean hold_steady)
 						cl_pred.extrap_items[idx].smooth_err_z = ez;
 					}
 				}
+
+				// Keep render sector matched to the actual smoothed position so gliding items don't clip at sector edges
+				cl_pred.extrap_items[idx].vis_sec = CL_PredSectorAt(
+					vis_x + cl_pred.extrap_items[idx].smooth_err_x,
+					vis_y + cl_pred.extrap_items[idx].smooth_err_y,
+					tmp.subsector);
 			}
 
 			cl_pred.extrap_count++;
@@ -6417,8 +6485,8 @@ static void CL_PredReplayRivalPlayer(
 	CL_PredRestoreRng(saved_rng, false, false);
 }
 
-// Netcode: Pick the closest rival racers, simulate them forward, and smoothly blend any server corrections
-static void CL_PredUpdateExtrapPlayers(dboolean do_reconcile, uint32_t vis_n, uint32_t recon_n)
+// Netcode: Pick the closest rival racers, simulate them forward, and smoothly glide from their currently drawn pose
+static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean hold_steady)
 {
 	typedef struct cand_rival_s
 	{
@@ -6450,8 +6518,6 @@ static void CL_PredUpdateExtrapPlayers(dboolean do_reconcile, uint32_t vis_n, ui
 	}
 
 	n = min(vis_n, (uint32_t)CLPRED_EXTRAP_STEPS);
-	if (recon_n > n)
-		recon_n = n;
 	if (n == 0)
 	{
 		memset(cl_pred.extrap_players, 0, sizeof(cl_pred.extrap_players));
@@ -6534,10 +6600,12 @@ static void CL_PredUpdateExtrapPlayers(dboolean do_reconcile, uint32_t vis_n, ui
 		const player_t *rp = &players[pidx];
 		int32_t slot = -1;
 		dboolean existed = false;
-		cl_pred_pose_t recon_pose, next_pose;
+		cl_pred_pose_t prev_pose, next_pose;
 		uint32_t use_n = cands[i].eligible ? n : 0;
-		uint32_t use_recon = cands[i].eligible ? recon_n : 0;
-		dboolean rival_recon;
+		uint32_t prev_step = (use_n > 0) ? (use_n - 1) : 0;
+		fixed_t drawn_x = 0, drawn_y = 0, drawn_z = 0;
+		angle_t drawn_ang = 0;
+		dboolean had_drawn = false;
 
 		for (j = 0; j < CLPRED_MAX_EXTRAP_PLAYERS; j++)
 		{
@@ -6577,71 +6645,99 @@ static void CL_PredUpdateExtrapPlayers(dboolean do_reconcile, uint32_t vis_n, ui
 			continue;
 
 		keep_slot[slot] = true;
-		rival_recon = ((do_reconcile || !cands[i].eligible) && existed && cl_pred.extrap_players[slot].pose_new.valid);
-		memset(&recon_pose, 0, sizeof(recon_pose));
 
-		// Single-pass rival replay: captures both recon_pose (at recon_n) and next_pose (at n)
-		CL_PredReplayRivalPlayer(pidx, use_n, use_recon, rival_recon ? &recon_pose : NULL, &next_pose,
+		// Capture where this rival was just drawn at the end of the previous local tic (ezQuake drawn_origin pattern)
+		if (existed && cl_pred.extrap_players[slot].pose_new.valid)
+		{
+			drawn_x = cl_pred.extrap_players[slot].pose_new.x + cl_pred.extrap_players[slot].smooth_err_x;
+			drawn_y = cl_pred.extrap_players[slot].pose_new.y + cl_pred.extrap_players[slot].smooth_err_y;
+			drawn_z = cl_pred.extrap_players[slot].pose_new.z + cl_pred.extrap_players[slot].smooth_err_z;
+			drawn_ang = cl_pred.extrap_players[slot].pose_new.drawangle + (angle_t)cl_pred.extrap_players[slot].smooth_err_drawangle;
+			had_drawn = true;
+		}
+
+		memset(&prev_pose, 0, sizeof(prev_pose));
+		memset(&next_pose, 0, sizeof(next_pose));
+
+		// Single-pass rival replay: ALWAYS captures prev_pose = 1 tic before next_pose (step use_n - 1)
+		// so pose_old -> pose_new is always an exact 1x-speed 1-tic segment (never 2x-6x burst fast-forward!).
+		CL_PredReplayRivalPlayer(pidx, use_n, prev_step, &prev_pose, &next_pose,
 			cl_pred.extrap_players[slot].step_x,
 			cl_pred.extrap_players[slot].step_y,
 			cl_pred.extrap_players[slot].step_z);
+
+		if (use_n == 0)
+		{
+			// Ineligible rival (spinning out in pain or gliding out past range):
+			// Interpolate across their real 1-tic confirmed step [old -> cur] instead of collapsing pose_old == pose_new
+			// so remaining smooth_err decays cleanly to 0 with zero 35 Hz sawtooth!
+			prev_pose = next_pose;
+			if (sv_adv > 0 && !rp->mo->resetinterp)
+			{
+				prev_pose.x = rp->mo->old_x;
+				prev_pose.y = rp->mo->old_y;
+				prev_pose.z = rp->mo->old_z;
+				prev_pose.angle = rp->mo->old_angle;
+				prev_pose.drawangle = rp->old_drawangle;
+			}
+		}
+		else if (hold_steady)
+		{
+			// Long stall (>2 tics): hold steady at maxed-out coast pose without oscillating back and forth
+			prev_pose = next_pose;
+		}
 
 		cl_pred.extrap_players[slot].active = true;
 		cl_pred.extrap_players[slot].player_idx = pidx;
 		cl_pred.extrap_players[slot].mo = rp->mo;
 		cl_pred.extrap_players[slot].step_count = use_n;
+		cl_pred.extrap_players[slot].pose_old = prev_pose;
+		cl_pred.extrap_players[slot].pose_new = next_pose;
 
-		if (rival_recon && recon_pose.valid)
+		if (had_drawn && !rp->mo->resetinterp)
 		{
-			dboolean snap = (!cv_cl_movement_smooth.value || rp->mo->resetinterp);
-			fixed_t dx = cl_pred.extrap_players[slot].pose_new.x - recon_pose.x;
-			fixed_t dy = cl_pred.extrap_players[slot].pose_new.y - recon_pose.y;
-			fixed_t dz = cl_pred.extrap_players[slot].pose_new.z - recon_pose.z;
-			int32_t ddang = (int32_t)(cl_pred.extrap_players[slot].pose_new.drawangle - recon_pose.drawangle);
-
-			if (!snap && (dx || dy || dz || ddang))
-				snap = (R_PointToDist2(dx, dy, 0, 0) > CLPRED_RIVAL_SNAP_THRESHOLD || abs(dz) > CLPRED_RIVAL_SNAP_THRESHOLD);
+			// Start the new 1-tic glide from exact drawn_origin (C0 continuous across stalls, bursts, & coast decay!)
+			fixed_t ex = drawn_x - prev_pose.x;
+			fixed_t ey = drawn_y - prev_pose.y;
+			fixed_t ez = drawn_z - prev_pose.z;
+			int32_t edang = (int32_t)(drawn_ang - prev_pose.drawangle);
+			dboolean snap = (!cv_cl_movement_smooth.value
+				|| R_PointToDist2(ex, ey, 0, 0) > CLPRED_RIVAL_SNAP_THRESHOLD
+				|| abs(ez) > CLPRED_RIVAL_SNAP_THRESHOLD);
 
 			if (snap)
 			{
-				cl_pred.extrap_players[slot].pose_old = recon_pose;
 				CL_PredClearRivalSmoothErr(slot);
 			}
-			else if (dx || dy || dz || ddang)
+			else
 			{
-				cl_pred.extrap_players[slot].pose_old.x -= dx;
-				cl_pred.extrap_players[slot].pose_old.y -= dy;
-				cl_pred.extrap_players[slot].pose_old.z -= dz;
-				cl_pred.extrap_players[slot].pose_old.drawangle -= (angle_t)ddang;
-				cl_pred.extrap_players[slot].smooth_err_x = CLAMP(cl_pred.extrap_players[slot].smooth_err_x + dx, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_y = CLAMP(cl_pred.extrap_players[slot].smooth_err_y + dy, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_z = CLAMP(cl_pred.extrap_players[slot].smooth_err_z + dz, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_drawangle += ddang;
+				cl_pred.extrap_players[slot].smooth_err_x = ex;
+				cl_pred.extrap_players[slot].smooth_err_y = ey;
+				cl_pred.extrap_players[slot].smooth_err_z = ez;
+				cl_pred.extrap_players[slot].smooth_err_drawangle = edang;
 			}
-			cl_pred.extrap_players[slot].pose_new = recon_pose;
 		}
-
-		if (existed && cl_pred.extrap_players[slot].pose_new.valid && !rp->mo->resetinterp)
+		else if (cv_cl_movement_smooth.value && !rp->mo->resetinterp && use_n > 0)
 		{
-			cl_pred.extrap_players[slot].pose_old = cl_pred.extrap_players[slot].pose_new;
-			cl_pred.extrap_players[slot].pose_new = next_pose;
-		}
-		else
-		{
-			// Newly entering range: glide smoothly from confirmed position into extrapolated position
-			cl_pred.extrap_players[slot].pose_old = next_pose;
-			cl_pred.extrap_players[slot].pose_new = next_pose;
-			if (cv_cl_movement_smooth.value && use_n > 0)
+			// Newly entering range: glide smoothly from confirmed position into extrapolated trajectory
+			fixed_t ex = rp->mo->x - prev_pose.x;
+			fixed_t ey = rp->mo->y - prev_pose.y;
+			fixed_t ez = rp->mo->z - prev_pose.z;
+			if (R_PointToDist2(ex, ey, 0, 0) <= CLPRED_RIVAL_SNAP_THRESHOLD && abs(ez) <= CLPRED_RIVAL_SNAP_THRESHOLD)
 			{
-				cl_pred.extrap_players[slot].smooth_err_x = CLAMP(rp->mo->x - next_pose.x, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_y = CLAMP(rp->mo->y - next_pose.y, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_z = CLAMP(rp->mo->z - next_pose.z, -CLPRED_RIVAL_SNAP_THRESHOLD, CLPRED_RIVAL_SNAP_THRESHOLD);
-				cl_pred.extrap_players[slot].smooth_err_drawangle = (int32_t)(rp->drawangle - next_pose.drawangle);
+				cl_pred.extrap_players[slot].smooth_err_x = ex;
+				cl_pred.extrap_players[slot].smooth_err_y = ey;
+				cl_pred.extrap_players[slot].smooth_err_z = ez;
+				cl_pred.extrap_players[slot].smooth_err_drawangle = (int32_t)(rp->drawangle - prev_pose.drawangle);
 			}
 			else
 			{
 				CL_PredClearRivalSmoothErr(slot);
 			}
+		}
+		else
+		{
+			CL_PredClearRivalSmoothErr(slot);
 		}
 
 		cl_pred.extrap_players[slot].vis_sec = CL_PredSectorAt(
@@ -7126,21 +7222,25 @@ void CL_PredDrawHUDFeedback(void)
 }
 
 // Netcode: Return the remaining visual smoothing offset so the camera glides together with our predicted kart
-void CL_PredGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz)
+void CL_PredGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang)
 {
 	if (viewnum == 0 && cl_pred.shadow_valid && cl_pred.pose_new.valid
 		&& CL_PredIsEnabledInLevel() && displayplayers[0] == consoleplayer
 		&& !camera[0].freecam && !players[consoleplayer].awayviewtics)
 	{
-		*ox = cl_pred.smooth_err_x;
-		*oy = cl_pred.smooth_err_y;
-		*oz = cl_pred.smooth_err_z;
+		*ox = cl_pred.cam_smooth_err_x;
+		*oy = cl_pred.cam_smooth_err_y;
+		*oz = cl_pred.cam_smooth_err_z;
+		if (oang)
+			*oang = !camera[0].chase ? cl_pred.cam_smooth_err_angle : 0;
 	}
 	else
 	{
 		*ox = 0;
 		*oy = 0;
 		*oz = 0;
+		if (oang)
+			*oang = 0;
 	}
 }
 
@@ -7198,6 +7298,8 @@ static dboolean CL_PredStepChaseCamera(player_t *player, camera_t *thiscam, dboo
 	saved_player = players[consoleplayer];
 	players[consoleplayer] = cl_pred.shadow_player;
 	cam_mo = cl_pred.shadow_mo;
+	// Smooth chase camera focus heading across bump/wall-scrape reconciliations
+	cam_mo.angle = cl_pred.shadow_mo.angle + (angle_t)cl_pred.cam_smooth_err_angle;
 	cam_mo.player = &players[consoleplayer];
 	players[consoleplayer].mo = &cam_mo;
 

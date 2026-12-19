@@ -1003,13 +1003,14 @@ void R_ApplyViewMorph(int s)
 
 angle_t R_ViewRollAngle(const player_t *player, uint8_t viewnum)
 {
-	angle_t roll = player->viewrollangle;
+	const player_t *p = CL_PredGetHudPlayer(player);
+	angle_t roll = p->viewrollangle;
 
 	if (cv_tilting.value)
 	{
-		if (!player->spectator && !camera[viewnum].freecam)
+		if (!p->spectator && !camera[viewnum].freecam)
 		{
-			roll += player->tilt;
+			roll += p->tilt;
 		}
 
 		if (cv_actionmovie.value)

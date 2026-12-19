@@ -477,7 +477,7 @@ static void D_Display(void)
 			for (i = 0; i <= r_splitscreen; ++i)
 			{
 				R_SetViewContext(static_cast<viewcontext_e>(VIEWCONTEXT_PLAYER1 + i));
-				R_InterpolateViewRollAngle(R_GetTimeFrac(RTF_LEVEL));
+				R_InterpolateViewRollAngle(R_GetTimeFrac(RTF_CAMERA));
 				R_CheckViewMorph(i);
 			}
 		}
@@ -1096,6 +1096,14 @@ void D_SRB2Loop(void)
 		interp = !dedicated && R_UsingFrameInterpolation();
 		doDisplay = false;
 
+		// [Netcode] Decay existing prediction smoothing for the elapsed frame time BEFORE
+		// CL_PredOnLocalTic adds any brand-new reconciliation error, so new corrections render at
+		// exact C0 continuity on Frame 0 instead of snapping 25-50% away before first display.
+		if (!dedicated && !frameskip && (interp || realtics > 0 || singletics))
+		{
+			CL_PredUpdateVisualSmoothing(interp ? FLOAT_TO_FIXED(deltatics) : (realtics * FRACUNIT));
+		}
+
 		if (realtics > 0 || singletics)
 		{
 			FrameMarkStart(sl_Tic);
@@ -1152,8 +1160,9 @@ void D_SRB2Loop(void)
 
 			const dboolean lagging = ((deltatics >= 1.0) || (hu_stopped && !CL_PredIsSmoothingActive()));
 
-			I_UpdateTime(cv_timescale.value);
-
+			// [Netcode] Single monotonic clock read per frame (Odamex/ezQuake model):
+			// Avoid calling I_UpdateTime() a second time here so g_time.timefrac never wraps
+			// backward across a 1/35s boundary without running the new tic.
 			R_SetTimeFrac(lagging ? FRACUNIT : g_time.timefrac);
 		}
 		else
@@ -1166,8 +1175,6 @@ void D_SRB2Loop(void)
 		{
 			if (!frameskip)
 			{
-				// [Netcode] Smoothly blend out any small prediction correction every rendered frame
-				CL_PredUpdateVisualSmoothing(renderdeltatics);
 				D_Display();
 			}
 			else if (!dedicated && frameskip)
