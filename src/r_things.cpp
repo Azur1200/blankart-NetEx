@@ -5175,7 +5175,8 @@ fixed_t R_GetThingFade(mobj_t *thing)
 {
 	fixed_t fadealpha = FRACUNIT;
 
-	if (!cv_playerfade.value || viewplayer->spectator || leveltime < starttime-(3*TICRATE))
+	if (!thing || !viewplayer || !viewplayer->mo || P_MobjWasRemoved(viewplayer->mo)
+		|| !cv_playerfade.value || viewplayer->spectator || leveltime < starttime-(3*TICRATE))
 		return fadealpha;
 
 	switch (thing->type)
@@ -5198,22 +5199,38 @@ fixed_t R_GetThingFade(mobj_t *thing)
 			break;
 	}
 
-	const int32_t thingdist     = (FixedMul((thing->x - viewx), viewcos) + FixedMul((thing->y - viewy), viewsin)) >> FRACBITS;
-	const int32_t viewplayerdist = (FixedMul((viewplayer->mo->x - viewx), viewcos) + FixedMul((viewplayer->mo->y - viewy), viewsin)) >> FRACBITS;
+	// [Netcode] Use interpolated/predicted render positions for both the target and viewplayer so fade
+	// matches what is drawn on screen instead of measuring against the delayed server kart position.
+	const fixed_t frac = R_GetTimeFrac(RTF_LEVEL);
+	interpmobjstate_t thing_interp, vp_interp;
+	R_InterpolateMobjState(thing, frac, &thing_interp);
+	R_InterpolateMobjState(viewplayer->mo, frac, &vp_interp);
+
+	const int32_t thingdist      = (FixedMul((thing_interp.x - viewx), viewcos) + FixedMul((thing_interp.y - viewy), viewsin)) >> FRACBITS;
+	const int32_t viewplayerdist = (FixedMul((vp_interp.x - viewx), viewcos) + FixedMul((vp_interp.y - viewy), viewsin)) >> FRACBITS;
+
+	// Guard against viewplayerdist <= 1 (e.g. first-person view, camera pushed into kart, or behind camera)
+	// so (viewplayerdist / 2) can never divide by zero or produce negative/wrapped alpha!
+	if (viewplayerdist <= 1)
+		return fadealpha;
 
 	if (thingdist < viewplayerdist)
 	{
-		if (thingdist < viewplayerdist / 2) // stronger fade when very close
+		if (thingdist <= 0)
 		{
-			fadealpha = (thingdist * FRACUNIT) / (viewplayerdist / 2) / 3;
+			fadealpha = 0;
+		}
+		else if (thingdist < viewplayerdist / 2) // stronger fade when very close
+		{
+			fadealpha = (fixed_t)(((int64_t)thingdist * FRACUNIT) / (viewplayerdist / 2) / 3);
 		}
 		else
 		{
-			fadealpha = (thingdist * FRACUNIT) / viewplayerdist;
+			fadealpha = (fixed_t)(((int64_t)thingdist * FRACUNIT) / viewplayerdist);
 		}
 	}
 
-	return fadealpha;
+	return CLAMP(fadealpha, 0, FRACUNIT);
 }
 
 /* Check if precipitation may be drawn from our current view. */
