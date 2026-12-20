@@ -7808,7 +7808,7 @@ static void K_MoveHeldObjects(player_t *player)
 {
 	TryMoveResult_t result = {0};
 	kartitemequip_e equipstyle = KITEMEQUIP_NONE;
-	if (!player->mo)
+	if (!player->mo || P_IsPredicting())
 		return;
 
 	if (!player->mo->hnext)

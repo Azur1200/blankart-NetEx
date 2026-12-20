@@ -926,13 +926,45 @@ typedef struct cl_pred_state_s
 		uint32_t seq;
 	} broken_boxes[CLPRED_MAX_BROKEN_BOXES];
 
-#define CLPRED_MAX_HIT_HAZARDS     16
+#define CLPRED_MAX_HIT_HAZARDS     24
 	struct
 	{
 		const mobj_t *mo;
 		uint32_t seq;
 		dboolean hide;
+		uint8_t grace;
 	} hit_hazards[CLPRED_MAX_HIT_HAZARDS];
+
+	// Automatic 0ms local throw/drop preview pool (rendered via CL_PredGetGhostVfxMobj)
+#define CLPRED_MAX_GHOST_PROJS     12
+#define CLPRED_MAX_PENDING_THROWS  8
+	struct
+	{
+		dboolean active;
+		uint32_t spawn_seq;
+		uint8_t age;
+		uint8_t max_age;
+		dboolean hide_shield;
+		dboolean is_missile;
+		mobj_t mo;
+	} ghost_projs[CLPRED_MAX_GHOST_PROJS];
+	uint32_t ghost_proj_next;
+
+	struct
+	{
+		uint32_t seq;
+		dboolean hide_shield;
+		dboolean is_missile;
+		mobj_t mo;
+	} pending_throws[CLPRED_MAX_PENDING_THROWS];
+	uint32_t pending_throw_count;
+
+	struct
+	{
+		uint32_t seq;
+		uint8_t idx;
+	} played_throw_cues[CLPRED_MAX_VFX_CUES];
+	uint32_t played_throw_cue_next;
 
 	// Per-frame cache of attached VFX & held/orbiting items for cross-sector rendering
 	cl_pred_attached_t attached[CLPRED_MAX_ATTACHED];
@@ -958,6 +990,7 @@ typedef struct cl_pred_state_s
 		fixed_t old_x, old_y, old_z;
 		fixed_t new_x, new_y, new_z;
 		fixed_t smooth_err_x, smooth_err_y, smooth_err_z;
+		fixed_t smooth_vel_x, smooth_vel_y, smooth_vel_z;
 		fixed_t step_x[CLPRED_EXTRAP_STEPS];
 		fixed_t step_y[CLPRED_EXTRAP_STEPS];
 		fixed_t step_z[CLPRED_EXTRAP_STEPS];
@@ -1048,10 +1081,15 @@ typedef struct cl_pred_state_s
 		fixed_t smooth_err_x;
 		fixed_t smooth_err_y;
 		fixed_t smooth_err_z;
+		fixed_t smooth_vel_x;
+		fixed_t smooth_vel_y;
+		fixed_t smooth_vel_z;
 		int32_t smooth_err_drawangle;
 		fixed_t step_x[CLPRED_EXTRAP_STEPS];
 		fixed_t step_y[CLPRED_EXTRAP_STEPS];
 		fixed_t step_z[CLPRED_EXTRAP_STEPS];
+		angle_t step_angle[CLPRED_EXTRAP_STEPS];
+		angle_t step_drawangle[CLPRED_EXTRAP_STEPS];
 		uint32_t step_count;
 		sector_t *vis_sec;
 	} extrap_players[CLPRED_MAX_EXTRAP_PLAYERS];
@@ -1081,12 +1119,15 @@ typedef struct cl_pred_state_s
 		tic_t last_seen_tic;
 	} unlinked_followers[CLPRED_MAX_UNLINKED_FOLLOWERS];
 	uint32_t unlinked_follower_count;
-	// Netcode: Visual extrapolation jitter-coast state & late-packet stall flag
+	// Netcode: Visual extrapolation PLL sub-tick clocks, jitter-coast state & late-packet stall flag
 	tic_t last_vis_server_tic;
 	uint32_t vis_coast_tics;
 	uint32_t vis_coast_clean_tics;
 	uint32_t last_vis_extrap_n;
 	uint32_t last_item_vis_extrap_n;
+	double vis_clock_rival;
+	double vis_clock_item;
+	dboolean vis_clock_init;
 	dboolean server_tic_stalled;
 } cl_pred_state_t;
 
@@ -1096,11 +1137,13 @@ static dboolean CL_PredIsPlayerEligible(const player_t *p);
 static dboolean CL_PredIsCosmeticRngClass(pr_class_t cls);
 static dboolean CL_PredStepChaseCamera(player_t *player, camera_t *thiscam, dboolean resetcalled);
 static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_steps, cl_pred_pose_t *out_recon_pose);
-static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean hold_steady);
-static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean hold_steady);
+static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolean hold_steady);
+static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboolean hold_steady);
 static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
 	const mobj_t *const *ignored_mos, uint32_t ignored_count,
 	cl_pred_hit_info_t *out_hit, mobj_t **out_hit_box);
+static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t step_seq);
+static void CL_PredFlushAndStepGhostProjs(uint32_t n);
 
 // Netcode: Shared session guards, math, RNG, lookup, and compaction helpers
 
@@ -1198,6 +1241,9 @@ static inline void CL_PredClearRivalSmoothErr(int32_t slot)
 	cl_pred.extrap_players[slot].smooth_err_x = 0;
 	cl_pred.extrap_players[slot].smooth_err_y = 0;
 	cl_pred.extrap_players[slot].smooth_err_z = 0;
+	cl_pred.extrap_players[slot].smooth_vel_x = 0;
+	cl_pred.extrap_players[slot].smooth_vel_y = 0;
+	cl_pred.extrap_players[slot].smooth_vel_z = 0;
 	cl_pred.extrap_players[slot].smooth_err_drawangle = 0;
 }
 
@@ -1209,6 +1255,106 @@ static inline void CL_PredDecayVec3(fixed_t *x, fixed_t *y, fixed_t *z, double f
 	if (abs(*x) < (FRACUNIT >> 3)) *x = 0;
 	if (abs(*y) < (FRACUNIT >> 3)) *y = 0;
 	if (abs(*z) < (FRACUNIT >> 3)) *z = 0;
+}
+
+// Netcode: Analytical critically-damped velocity-continuous spring (zeta = 1.0 -> zero overshoot,
+// C1 smooth direction transition, framerate-independent across 35/60/144/240 FPS).
+// Velocity error is stored in fixed-point units per tic (1/35s).
+static inline void CL_PredDecayCritDampedAxis(fixed_t *err, fixed_t *vel_per_tic, double omega, double dt_sec)
+{
+	double e0 = (double)(*err);
+	double v0 = (double)(*vel_per_tic) * (double)TICRATE;
+	double decay = exp(-omega * dt_sec);
+	double c2 = v0 + omega * e0;
+	double e_new = (e0 + c2 * dt_sec) * decay;
+	double v_new = (v0 - omega * c2 * dt_sec) * decay;
+	*err = (fixed_t)e_new;
+	*vel_per_tic = (fixed_t)(v_new / (double)TICRATE);
+	if (abs(*err) < (FRACUNIT >> 3) && abs(*vel_per_tic) < (FRACUNIT >> 3))
+	{
+		*err = 0;
+		*vel_per_tic = 0;
+	}
+}
+
+static inline void CL_PredDecayCritDampedVec3(
+	fixed_t *ex, fixed_t *ey, fixed_t *ez,
+	fixed_t *vx, fixed_t *vy, fixed_t *vz,
+	double omega, double dt_sec)
+{
+	CL_PredDecayCritDampedAxis(ex, vx, omega, dt_sec);
+	CL_PredDecayCritDampedAxis(ey, vy, omega, dt_sec);
+	CL_PredDecayCritDampedAxis(ez, vz, omega, dt_sec);
+}
+
+// Netcode: Sample a predicted step_x/y/z[0..count-1] path at a continuous fractional tick horizon `t`
+static void CL_PredSampleStepPath(
+	fixed_t base_x, fixed_t base_y, fixed_t base_z,
+	const fixed_t *sx, const fixed_t *sy, const fixed_t *sz, uint32_t count,
+	double t, fixed_t *out_x, fixed_t *out_y, fixed_t *out_z)
+{
+	uint32_t k;
+	fixed_t f, ax, ay, az, bx, by, bz;
+
+	if (count == 0 || t <= 0.0)
+	{
+		*out_x = base_x;
+		*out_y = base_y;
+		*out_z = base_z;
+		return;
+	}
+	if (t >= (double)count)
+	{
+		*out_x = sx[count - 1];
+		*out_y = sy[count - 1];
+		*out_z = sz[count - 1];
+		return;
+	}
+
+	{
+		double fl = floor(t);
+		k = (uint32_t)fl;
+	}
+	if (k >= count)
+		k = count - 1;
+	f = (fixed_t)((t - (double)k) * (double)FRACUNIT);
+	f = CLAMP(f, 0, FRACUNIT);
+
+	ax = (k == 0) ? base_x : sx[k - 1];
+	ay = (k == 0) ? base_y : sy[k - 1];
+	az = (k == 0) ? base_z : sz[k - 1];
+	bx = sx[k];
+	by = sy[k];
+	bz = sz[k];
+
+	*out_x = CL_PredLerpFixed(ax, bx, f);
+	*out_y = CL_PredLerpFixed(ay, by, f);
+	*out_z = CL_PredLerpFixed(az, bz, f);
+}
+
+// Netcode: Drift-free sub-tick PLL clock update: glides at exact 1.0x speed across 1-tic stalls/bursts
+// and gently slews (±2-3%/tic) toward target horizon to absorb jitter while catching up cleanly on real ping jumps.
+static double CL_PredAdvanceVisClock(double prev_clock, dboolean init, uint32_t sv_adv, double target, double max_cap)
+{
+	double natural, err, pull, next;
+
+	if (target <= 0.0)
+		return 0.0;
+	if (!init)
+		return CLAMP(target, 0.0, max_cap);
+
+	natural = prev_clock + (1.0 - (double)sv_adv);
+	err = target - natural;
+	if (fabs(err) <= 1.5)
+	{
+		pull = CLAMP(err * 0.08, -0.03, 0.03);
+	}
+	else
+	{
+		pull = CLAMP(err * 0.25, -0.35, 0.35);
+	}
+	next = natural + pull;
+	return CLAMP(next, 0.0, max_cap);
 }
 
 static inline void CL_PredDecayAngle(int32_t *ang, double factor)
@@ -1423,6 +1569,9 @@ static inline void CL_PredResetSmoothAndError(void)
 		cl_pred.extrap_items[i].smooth_err_x = 0;
 		cl_pred.extrap_items[i].smooth_err_y = 0;
 		cl_pred.extrap_items[i].smooth_err_z = 0;
+		cl_pred.extrap_items[i].smooth_vel_x = 0;
+		cl_pred.extrap_items[i].smooth_vel_y = 0;
+		cl_pred.extrap_items[i].smooth_vel_z = 0;
 	}
 }
 
@@ -1533,6 +1682,11 @@ static void CL_PredResetVisualState(void)
 	memset(cl_pred.itembox_cues, 0, sizeof(cl_pred.itembox_cues));
 	memset(cl_pred.broken_boxes, 0, sizeof(cl_pred.broken_boxes));
 	memset(cl_pred.hit_hazards, 0, sizeof(cl_pred.hit_hazards));
+	memset(cl_pred.ghost_projs, 0, sizeof(cl_pred.ghost_projs));
+	cl_pred.ghost_proj_next = 0;
+	cl_pred.pending_throw_count = 0;
+	memset(cl_pred.played_throw_cues, 0, sizeof(cl_pred.played_throw_cues));
+	cl_pred.played_throw_cue_next = 0;
 	cl_pred.attached_count = 0;
 	cl_pred.extrap_count = 0;
 	cl_pred.locked_trail_count = 0;
@@ -1559,6 +1713,9 @@ static void CL_PredResetVisualState(void)
 	cl_pred.vis_coast_clean_tics = 0;
 	cl_pred.last_vis_extrap_n = 0;
 	cl_pred.last_item_vis_extrap_n = 0;
+	cl_pred.vis_clock_rival = 0.0;
+	cl_pred.vis_clock_item = 0.0;
+	cl_pred.vis_clock_init = false;
 	cl_pred.server_tic_stalled = false;
 }
 
@@ -2455,6 +2612,11 @@ static void CL_PredReplayOnConsolePlayer(
 			work_mo.scale = saved_pre_scale;
 		CL_PredApplyLuaPostBoost(&players[consoleplayer], lvis);
 
+		// Automatic 0ms local throw/drop preview captured at the exact post-PlayerThink state
+		// (matching where K_MoveKartPlayer -> K_ThrowKartItem spawns on the real server!)
+		if (allow_dynamic_extrap && cl_pred.recording_kart_bump && cl_pred.recording_step_attack_edge && !hinfo.latched)
+			CL_PredTryRecordLocalThrow(&players[consoleplayer], &work_mo, step_seq);
+
 		// Mirror THINK_MAIN surface thinkers (carrying conveyors, sector/FOF friction, wind/water pushers)
 		P_PredApplySurfaceThinkers(&work_mo);
 		P_PredPlayerMobjThink(&work_mo);
@@ -2662,6 +2824,7 @@ static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_s
 	cl_pred.shadow_kart_overlap_cur = 0;
 	cl_pred.shadow_sound_event_count = 0;
 	cl_pred.pending_vfx_count = 0;
+	cl_pred.pending_throw_count = 0;
 	cl_pred.recording_kart_bump = true;
 	CL_PredReplayOnConsolePlayer(p, p->mo, NULL, 0, leveltime, cmds, cmd_seqs, n, true,
 		recon_steps, capture_recon ? out_recon_pose : NULL,
@@ -2914,9 +3077,11 @@ static dboolean CL_PredIsScratchMobj(const void *p)
 static dboolean CL_PredIsGhostMobj(const void *p)
 {
 	const uintptr_t addr = (uintptr_t)p;
-	const uintptr_t base = (uintptr_t)&cl_pred.ghost_vfx[0];
-	const uintptr_t end = base + sizeof(cl_pred.ghost_vfx);
-	return (addr >= base && addr < end);
+	const uintptr_t vbase = (uintptr_t)&cl_pred.ghost_vfx[0];
+	const uintptr_t vend = vbase + sizeof(cl_pred.ghost_vfx);
+	const uintptr_t pbase = (uintptr_t)&cl_pred.ghost_projs[0];
+	const uintptr_t pend = pbase + sizeof(cl_pred.ghost_projs);
+	return (addr >= vbase && addr < vend) || (addr >= pbase && addr < pend);
 }
 
 dboolean CL_PredNoteShadowKartOverlap(int32_t rival_idx)
@@ -3714,14 +3879,21 @@ uint32_t CL_PredGetGhostVfxCount(void)
 	{
 		return 0;
 	}
-	return CLPRED_MAX_GHOST_VFX;
+	return CLPRED_MAX_GHOST_VFX + CLPRED_MAX_GHOST_PROJS;
 }
 
 mobj_t *CL_PredGetGhostVfxMobj(uint32_t idx)
 {
-	if (idx >= CLPRED_MAX_GHOST_VFX || !cl_pred.ghost_vfx[idx].active)
-		return NULL;
-	return &cl_pred.ghost_vfx[idx].mo;
+	if (idx < CLPRED_MAX_GHOST_VFX)
+	{
+		if (!cl_pred.ghost_vfx[idx].active)
+			return NULL;
+		return &cl_pred.ghost_vfx[idx].mo;
+	}
+	idx -= CLPRED_MAX_GHOST_VFX;
+	if (idx < CLPRED_MAX_GHOST_PROJS && cl_pred.ghost_projs[idx].active)
+		return &cl_pred.ghost_projs[idx].mo;
+	return NULL;
 }
 
 dboolean CL_PredIsGhostVfxMobj(const mobj_t *mobj)
@@ -3739,8 +3911,9 @@ static dboolean CL_PredIsHazardHidden(const mobj_t *mobj)
 	{
 		if (cl_pred.hit_hazards[i].mo == mobj && cl_pred.hit_hazards[i].seq != 0)
 		{
+			int32_t grace = cl_pred.hit_hazards[i].grace ? (int32_t)cl_pred.hit_hazards[i].grace : 3;
 			if (cl_pred.confirmed_seq == 0
-				|| (int32_t)(cl_pred.confirmed_seq - cl_pred.hit_hazards[i].seq) <= 3)
+				|| (int32_t)(cl_pred.confirmed_seq - cl_pred.hit_hazards[i].seq) <= grace)
 			{
 				if (cl_pred.hit_hazards[i].hide)
 					return true;
@@ -3750,6 +3923,7 @@ static dboolean CL_PredIsHazardHidden(const mobj_t *mobj)
 				cl_pred.hit_hazards[i].mo = NULL;
 				cl_pred.hit_hazards[i].seq = 0;
 				cl_pred.hit_hazards[i].hide = false;
+				cl_pred.hit_hazards[i].grace = 0;
 			}
 		}
 	}
@@ -3940,7 +4114,7 @@ static void CL_PredSpawnImpactGhostVfx(mobjtype_t type, uint32_t seq, fixed_t x,
 
 // Track a predicted hit hazard (deduplicating sound/VFX and optionally hiding while health > 0).
 // Returns true if newly recorded (caller should fire sound + burst VFX), false if already handled.
-static dboolean CL_PredTrackHitHazard(const mobj_t *mo, uint32_t seq, dboolean hide)
+static dboolean CL_PredTrackHitHazardEx(const mobj_t *mo, uint32_t seq, dboolean hide, uint8_t grace)
 {
 	uint32_t i, slot = 0;
 
@@ -3949,8 +4123,9 @@ static dboolean CL_PredTrackHitHazard(const mobj_t *mo, uint32_t seq, dboolean h
 
 	for (i = 0; i < CLPRED_MAX_HIT_HAZARDS; i++)
 	{
+		int32_t ig = cl_pred.hit_hazards[i].grace ? (int32_t)cl_pred.hit_hazards[i].grace : 3;
 		dboolean expired = (cl_pred.hit_hazards[i].mo == NULL
-			|| (cl_pred.confirmed_seq != 0 && (int32_t)(cl_pred.confirmed_seq - cl_pred.hit_hazards[i].seq) > 3));
+			|| (cl_pred.confirmed_seq != 0 && (int32_t)(cl_pred.confirmed_seq - cl_pred.hit_hazards[i].seq) > ig));
 		if (!expired && cl_pred.hit_hazards[i].mo == mo)
 		{
 			if (hide)
@@ -3971,7 +4146,13 @@ static dboolean CL_PredTrackHitHazard(const mobj_t *mo, uint32_t seq, dboolean h
 	cl_pred.hit_hazards[slot].mo = mo;
 	cl_pred.hit_hazards[slot].seq = seq;
 	cl_pred.hit_hazards[slot].hide = hide;
+	cl_pred.hit_hazards[slot].grace = grace ? grace : 3;
 	return true;
+}
+
+static dboolean CL_PredTrackHitHazard(const mobj_t *mo, uint32_t seq, dboolean hide)
+{
+	return CL_PredTrackHitHazardEx(mo, seq, hide, 3);
 }
 
 // Netcode: Play instant sound & visual flash when our shadow kart grabs an item box or gets hit by a hazard/item
@@ -4298,22 +4479,32 @@ void CL_PredOnLocalTic(tic_t realtics)
 		if (vis_n > CLPRED_EXTRAP_STEPS)
 			vis_n = CLPRED_EXTRAP_STEPS;
 
-		// Deterministic wall-bouncing projectiles can look further ahead than unpredictable steering rival karts,
-		// keeping visual projectile contact 1:1 aligned with 0ms hit prediction even at 250-350ms RTT!
+		// Continuous sub-tick PLL visual clocks for rivals and deterministic moving projectiles:
+		// Glide at 1.0x speed across 1-tic stalls/bursts & upload hiccups while catching up cleanly on real ping jumps.
 		{
 			uint32_t item_vis_n = min(n, CLPRED_ITEM_VIS_EXTRAP_MAX + cl_pred.vis_coast_tics);
+			double rival_cap, item_cap, prev_rc, prev_ic;
 			dboolean item_hold_steady;
 			if (item_vis_n > CLPRED_EXTRAP_STEPS)
 				item_vis_n = CLPRED_EXTRAP_STEPS;
 
-			hold_steady = (sv_adv == 0 && vis_n == cl_pred.last_vis_extrap_n);
-			item_hold_steady = (sv_adv == 0 && item_vis_n == cl_pred.last_item_vis_extrap_n);
+			rival_cap = (double)min((uint32_t)(CLPRED_VIS_EXTRAP_MAX + CLPRED_VIS_COAST_MAX), (uint32_t)CLPRED_EXTRAP_STEPS);
+			item_cap = (double)min((uint32_t)(CLPRED_ITEM_VIS_EXTRAP_MAX + CLPRED_VIS_COAST_MAX), (uint32_t)CLPRED_EXTRAP_STEPS);
+			prev_rc = cl_pred.vis_clock_rival;
+			prev_ic = cl_pred.vis_clock_item;
 
-			// 1. Update nearby projectiles, static hazards, and item boxes FIRST so reconciliation sees fresh positions
-			CL_PredUpdateExtrapItems(item_vis_n, item_vis_n, item_hold_steady);
+			cl_pred.vis_clock_rival = CL_PredAdvanceVisClock(prev_rc, cl_pred.vis_clock_init, sv_adv, (double)vis_n, rival_cap);
+			cl_pred.vis_clock_item = CL_PredAdvanceVisClock(prev_ic, cl_pred.vis_clock_init, sv_adv, (double)item_vis_n, item_cap);
+			cl_pred.vis_clock_init = (n > 0);
 
-			// 2. Single-pass rival update + C0-continuous drawn-position glide (fixes burst lunges, coast freezes, & pain sawtooth)
-			CL_PredUpdateExtrapPlayers(vis_n, sv_adv, hold_steady);
+			hold_steady = (sv_adv == 0 && fabs(cl_pred.vis_clock_rival - prev_rc) < 0.01);
+			item_hold_steady = (sv_adv == 0 && fabs(cl_pred.vis_clock_item - prev_ic) < 0.01);
+
+			// 1. Update extrapolated rival karts FIRST so moving projectiles can check same-tic rival hit-stop!
+			CL_PredUpdateExtrapPlayers(cl_pred.vis_clock_rival, sv_adv, hold_steady);
+
+			// 2. Update nearby projectiles, static hazards, and item boxes (using PLL sub-tick clock & fresh rival steps)
+			CL_PredUpdateExtrapItems(max(n, item_vis_n), cl_pred.vis_clock_item, item_hold_steady);
 
 			cl_pred.last_vis_extrap_n = vis_n;
 			cl_pred.last_item_vis_extrap_n = item_vis_n;
@@ -4362,6 +4553,7 @@ void CL_PredOnLocalTic(tic_t realtics)
 	cl_pred.last_head_seq = head_seq;
 	CL_PredFlushShadowSounds();
 	CL_PredFlushShadowVfx();
+	CL_PredFlushAndStepGhostProjs(n);
 	cl_pred.prev_shadow_kart_overlap = cl_pred.shadow_kart_overlap_cur;
 	CL_PredUpdateLapFeedback();
 	CL_PredUpdateItemHitFeedback();
@@ -4673,24 +4865,40 @@ void CL_PredUpdateVisualSmoothing(fixed_t deltatics_fixed)
 	{
 		if (!cl_pred.extrap_players[i].active)
 			continue;
-		if (!cl_pred.extrap_players[i].smooth_err_x && !cl_pred.extrap_players[i].smooth_err_y
-			&& !cl_pred.extrap_players[i].smooth_err_z && !cl_pred.extrap_players[i].smooth_err_drawangle)
-			continue;
-		CL_PredDecayVec3(&cl_pred.extrap_players[i].smooth_err_x,
-			&cl_pred.extrap_players[i].smooth_err_y,
-			&cl_pred.extrap_players[i].smooth_err_z, rival_factor);
-		CL_PredDecayAngle(&cl_pred.extrap_players[i].smooth_err_drawangle, rival_factor);
+		if (cl_pred.extrap_players[i].smooth_err_x || cl_pred.extrap_players[i].smooth_err_y
+			|| cl_pred.extrap_players[i].smooth_err_z
+			|| cl_pred.extrap_players[i].smooth_vel_x || cl_pred.extrap_players[i].smooth_vel_y
+			|| cl_pred.extrap_players[i].smooth_vel_z)
+		{
+			CL_PredDecayCritDampedVec3(
+				&cl_pred.extrap_players[i].smooth_err_x,
+				&cl_pred.extrap_players[i].smooth_err_y,
+				&cl_pred.extrap_players[i].smooth_err_z,
+				&cl_pred.extrap_players[i].smooth_vel_x,
+				&cl_pred.extrap_players[i].smooth_vel_y,
+				&cl_pred.extrap_players[i].smooth_vel_z,
+				14.0, dt_sec);
+		}
+		if (cl_pred.extrap_players[i].smooth_err_drawangle)
+			CL_PredDecayAngle(&cl_pred.extrap_players[i].smooth_err_drawangle, rival_factor);
 	}
 
-	item_factor = exp(-24.0 * dt_sec);
+	(void)item_factor;
 	for (i = 0; i < cl_pred.extrap_count; i++)
 	{
 		if (!cl_pred.extrap_items[i].smooth_err_x && !cl_pred.extrap_items[i].smooth_err_y
-			&& !cl_pred.extrap_items[i].smooth_err_z)
+			&& !cl_pred.extrap_items[i].smooth_err_z
+			&& !cl_pred.extrap_items[i].smooth_vel_x && !cl_pred.extrap_items[i].smooth_vel_y
+			&& !cl_pred.extrap_items[i].smooth_vel_z)
 			continue;
-		CL_PredDecayVec3(&cl_pred.extrap_items[i].smooth_err_x,
+		CL_PredDecayCritDampedVec3(
+			&cl_pred.extrap_items[i].smooth_err_x,
 			&cl_pred.extrap_items[i].smooth_err_y,
-			&cl_pred.extrap_items[i].smooth_err_z, item_factor);
+			&cl_pred.extrap_items[i].smooth_err_z,
+			&cl_pred.extrap_items[i].smooth_vel_x,
+			&cl_pred.extrap_items[i].smooth_vel_y,
+			&cl_pred.extrap_items[i].smooth_vel_z,
+			22.0, dt_sec);
 	}
 }
 
@@ -6381,15 +6589,373 @@ static void CL_PredRegisterLaunchItem(mobj_t *mo, const mobj_t *pmo)
 	cl_pred.launch_items[i].vis_sec = CL_PredSectorAt(mo->x + dx, mo->y + dy, mo->subsector);
 }
 
-// Netcode: Step nearby moving hazards/projectiles forward each tic using their live physics flags.
-// Collision positions (step_x/y/z) simulate out to full ping horizon `phys_n`, while visual draw
-// positions, smoothing, bounce sparks, and ghost-trail pinning stay capped at `vis_n`.
-static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean hold_steady)
+static const mobj_t *CL_PredFindCirclingShieldClash(
+	const mobj_t *pmo, const mobj_t *smo, const mobj_t *hmo,
+	fixed_t hx, fixed_t hy, fixed_t hz,
+	const mobj_t *const *ignored_mos, uint32_t ignored_count);
+static uint8_t CL_PredClassifyHazardHit(const player_t *player, const mobj_t *pmo, const mobj_t *hmo, dboolean *out_hide);
+
+// Netcode: Shared 1-tic read-only projectile physics step used by BOTH extrapolated server projectiles
+// and 0ms client-side local throw previews (wall bounces, slopes, ground friction, Orbinaut speed, gravity).
+static void CL_PredStepProjectileOneTic(mobj_t *tmp, dboolean *io_shattered, dboolean *out_bounced)
+{
+	TryMoveResult_t res;
+	fixed_t xmove, ymove, oldx, oldy;
+	dboolean grounded;
+	dboolean bounced_this_step = false;
+
+	if (out_bounced)
+		*out_bounced = false;
+	if (!tmp || (io_shattered && *io_shattered))
+		return;
+
+	xmove = tmp->momx;
+	ymove = tmp->momy;
+	oldx = tmp->x;
+	oldy = tmp->y;
+	grounded = P_IsObjectOnGround(tmp);
+	memset(&res, 0, sizeof(res));
+
+	// Match P_MobjThinker per-tic movement flag reset so multi-bounce chains don't fall into P_SlideMove
+	tmp->eflags &= ~(MFE_PUSHED|MFE_SPRUNG|MFE_JUSTBOUNCEDWALL|MFE_SLOPELAUNCHED|MFE_ALREADYHIT);
+
+	if (tmp->flags & MF_NOCLIP)
+	{
+		tmp->x += xmove;
+		tmp->y += ymove;
+		tmp->subsector = R_PointInSubsector(tmp->x, tmp->y);
+	}
+	else
+	{
+		// Match P_XYMovement slope quantization (p_mobj.c:1645-1662)
+		if (tmp->standingslope && abs(tmp->standingslope->zdelta) > (FRACUNIT >> 8) && grounded)
+		{
+			vector3_t slopemom = { xmove, ymove, 0 };
+			P_QuantizeMomentumToSlope(&slopemom, tmp->standingslope);
+			xmove = slopemom.x;
+			ymove = slopemom.y;
+		}
+
+		if (!P_TryMove(tmp, tmp->x + xmove, tmp->y + ymove, true, &res))
+		{
+			if (tmp->flags & MF_SLIDEME)
+			{
+				fixed_t tx = 0, ty = 0;
+				if (res.normal.x != 0 || res.normal.y != 0)
+				{
+					tx = -res.normal.y;
+					ty = res.normal.x;
+				}
+				else if (res.line != NULL)
+				{
+					fixed_t llen = R_PointToDist2(0, 0, res.line->dx, res.line->dy);
+					if (llen > 0)
+					{
+						tx = FixedDiv(res.line->dx, llen);
+						ty = FixedDiv(res.line->dy, llen);
+					}
+				}
+				if (tx != 0 || ty != 0)
+				{
+					fixed_t tdot = FixedMul(tmp->momx, tx) + FixedMul(tmp->momy, ty);
+					tmp->momx = FixedMul(tdot, tx);
+					tmp->momy = FixedMul(tdot, ty);
+					P_TryMove(tmp, tmp->x + tmp->momx, tmp->y + tmp->momy, true, NULL);
+				}
+				else
+				{
+					tmp->momx = tmp->momy = 0;
+					if (io_shattered) *io_shattered = true;
+				}
+			}
+			else if ((tmp->flags & (MF_BOUNCE | MF_GRENADEBOUNCE)) && res.line != NULL)
+			{
+				P_BounceMove(tmp, &res);
+				bounced_this_step = true;
+				if (tmp->type == MT_ORBINAUT)
+				{
+					if (tmp->health > 1)
+						tmp->health--;
+					if (tmp->health <= 1)
+					{
+						tmp->momx = tmp->momy = 0;
+						if (io_shattered) *io_shattered = true;
+					}
+				}
+				else if (tmp->type == MT_JAWZ && tmp->health <= 1)
+				{
+					tmp->momx = tmp->momy = 0;
+					if (io_shattered) *io_shattered = true;
+				}
+			}
+			else if ((tmp->flags & (MF_BOUNCE | MF_GRENADEBOUNCE)) && (res.normal.x != 0 || res.normal.y != 0))
+			{
+				fixed_t dot = FixedMul(tmp->momx, res.normal.x) + FixedMul(tmp->momy, res.normal.y);
+				fixed_t damp = FRACUNIT - (FRACUNIT >> 2) - (FRACUNIT >> 3);
+				tmp->momx = FixedMul(tmp->momx - 2 * FixedMul(dot, res.normal.x), damp);
+				tmp->momy = FixedMul(tmp->momy - 2 * FixedMul(dot, res.normal.y), damp);
+				P_TryMove(tmp, tmp->x + tmp->momx, tmp->y + tmp->momy, true, NULL);
+				bounced_this_step = true;
+				if (tmp->type == MT_ORBINAUT)
+				{
+					if (tmp->health > 1)
+						tmp->health--;
+					if (tmp->health <= 1)
+					{
+						tmp->momx = tmp->momy = 0;
+						if (io_shattered) *io_shattered = true;
+					}
+				}
+			}
+			else
+			{
+				tmp->momx = tmp->momy = 0;
+				if (io_shattered) *io_shattered = true;
+			}
+		}
+
+		// Match P_XYMovement: apply ground friction on EVERY non-shattered tic (including bounce tics!)
+		if (!(io_shattered && *io_shattered) && (grounded || bounced_this_step) && P_IsObjectOnGround(tmp)
+			&& !(tmp->flags & MF_NOCLIPHEIGHT) && tmp->type != MT_BALLHOG)
+		{
+			fixed_t fric = (oldx == tmp->x && oldy == tmp->y)
+				? ORIG_FRICTION : (tmp->friction ? tmp->friction : ORIG_FRICTION);
+			tmp->momx = FixedMul(tmp->momx, fric);
+			tmp->momy = FixedMul(tmp->momy, fric);
+		}
+	}
+
+	// Match MT_ORBINAUT post-movement speed regulation (p_mobj.c:9148-9181)
+	if (!(io_shattered && *io_shattered) && tmp->type == MT_ORBINAUT && tmp->movefactor > 0)
+	{
+		fixed_t finalspeed = tmp->movefactor;
+		fixed_t curspd = R_PointToDist2(0, 0, tmp->momx, tmp->momy);
+		fixed_t fricsafe = (!P_IsObjectOnGround(tmp))
+			? FRACUNIT : ((tmp->friction == 0) ? 1 : tmp->friction);
+		fixed_t thrustamount;
+		angle_t mang = K_MomentumAngle(tmp);
+
+		if (tmp->health <= 5)
+		{
+			int32_t bh;
+			for (bh = 5; bh >= tmp->health; bh--)
+				finalspeed = FixedMul(finalspeed, FRACUNIT - (FRACUNIT / 4));
+		}
+
+		if (curspd >= finalspeed)
+		{
+			thrustamount = FixedDiv(finalspeed, fricsafe) - finalspeed;
+		}
+		else
+		{
+			fixed_t beatfriction = FixedDiv(curspd, fricsafe) - curspd;
+			thrustamount = beatfriction + FixedDiv(finalspeed - curspd, fricsafe);
+		}
+
+		if (curspd > 0 || thrustamount > 0)
+			P_Thrust(tmp, mang, thrustamount);
+	}
+
+	if (!(io_shattered && *io_shattered) && !(tmp->flags & MF_NOGRAVITY))
+	{
+		if (tmp->eflags & MFE_VERTICALFLIP)
+		{
+			if (tmp->z + tmp->height < tmp->ceilingz || tmp->momz < 0)
+			{
+				tmp->momz += FixedMul((5 * gravity) / 2, tmp->scale);
+				tmp->z += tmp->momz;
+			}
+			if (tmp->z + tmp->height >= tmp->ceilingz)
+			{
+				tmp->z = tmp->ceilingz - tmp->height;
+				if (tmp->flags & MF_GRENADEBOUNCE)
+				{
+					if (abs(tmp->momz) < tmp->scale)
+					{
+						tmp->momx = tmp->momy = tmp->momz = 0;
+						if (io_shattered) *io_shattered = true;
+					}
+					else if (tmp->momz > 0)
+					{
+						tmp->momz = -tmp->momz / 2;
+					}
+				}
+				else if ((tmp->flags & MF_MISSILE) && !(tmp->flags & (MF_BOUNCE | MF_NOCLIP)))
+				{
+					tmp->momx = tmp->momy = tmp->momz = 0;
+					if (io_shattered) *io_shattered = true;
+				}
+				else
+				{
+					tmp->momz = 0;
+				}
+			}
+		}
+		else
+		{
+			if (tmp->z > tmp->floorz || tmp->momz > 0)
+			{
+				tmp->momz -= FixedMul((5 * gravity) / 2, tmp->scale);
+				tmp->z += tmp->momz;
+			}
+			if (tmp->z <= tmp->floorz)
+			{
+				tmp->z = tmp->floorz;
+				if (tmp->flags & MF_GRENADEBOUNCE)
+				{
+					if (abs(tmp->momz) < tmp->scale)
+					{
+						tmp->momx = tmp->momy = tmp->momz = 0;
+						if (io_shattered) *io_shattered = true;
+					}
+					else if (tmp->momz < 0)
+					{
+						tmp->momz = -tmp->momz / 2;
+					}
+				}
+				else if ((tmp->flags & MF_MISSILE) && !(tmp->flags & (MF_BOUNCE | MF_NOCLIP)))
+				{
+					tmp->momx = tmp->momy = tmp->momz = 0;
+					if (io_shattered) *io_shattered = true;
+				}
+				else
+				{
+					tmp->momz = 0;
+				}
+			}
+		}
+	}
+	else if (!(io_shattered && *io_shattered) && tmp->momz != 0)
+	{
+		tmp->z += tmp->momz;
+	}
+
+	if (out_bounced)
+		*out_bounced = bounced_this_step;
+}
+
+// Netcode: Retire and hand off an active 0ms local throw preview when the server's real projectile arrives
+static dboolean CL_PredConsumeMatchingGhostProj(const mobj_t *mo, fixed_t *out_gx, fixed_t *out_gy, fixed_t *out_gz)
+{
+	uint32_t i;
+	int32_t best = -1;
+	uint32_t best_seq = 0;
+
+	if (!mo || mo->mobjlifetime > 3)
+		return false;
+
+	for (i = 0; i < CLPRED_MAX_GHOST_PROJS; i++)
+	{
+		if (!cl_pred.ghost_projs[i].active)
+			continue;
+		if (cl_pred.ghost_projs[i].mo.type != mo->type)
+			continue;
+		if (cl_pred.confirmed_seq != 0)
+		{
+			int32_t diff = (int32_t)(cl_pred.confirmed_seq - cl_pred.ghost_projs[i].spawn_seq);
+			if (diff < -4 || diff > 5)
+				continue;
+		}
+		if (best < 0 || SeqAfter(best_seq, cl_pred.ghost_projs[i].spawn_seq))
+		{
+			best = (int32_t)i;
+			best_seq = cl_pred.ghost_projs[i].spawn_seq;
+		}
+	}
+
+	if (best < 0)
+		return false;
+
+	if (out_gx) *out_gx = cl_pred.ghost_projs[best].mo.x;
+	if (out_gy) *out_gy = cl_pred.ghost_projs[best].mo.y;
+	if (out_gz) *out_gz = cl_pred.ghost_projs[best].mo.z;
+	cl_pred.ghost_projs[best].active = false;
+	return true;
+}
+
+// Netcode: Automatic rival hit-stop check for extrapolated moving harmful projectiles (built-in & custom Lua).
+// Uses a tight 80% body radius + physical hnext shield overlap + shared immunity guard (Guardrail #5).
+static dboolean CL_PredCheckExtrapItemRivalHit(
+	const mobj_t *mo, const mobj_t *tmp, uint32_t step_idx,
+	dboolean *out_hide, mobjtype_t *out_vfx, const mobj_t **out_clash_shield)
+{
+	uint32_t r;
+
+	if (!mo || !tmp || !CL_PredIsHarmfulExtrapItem(mo) || cl_pred.extrap_player_count == 0)
+		return false;
+
+	for (r = 0; r < CLPRED_MAX_EXTRAP_PLAYERS; r++)
+	{
+		const player_t *rp;
+		const mobj_t *rmo;
+		uint32_t rs;
+		mobj_t r_stub;
+		fixed_t bd;
+		const mobj_t *sh;
+		dboolean hide = true;
+		uint8_t cand;
+
+		if (!cl_pred.extrap_players[r].active || cl_pred.extrap_players[r].step_count == 0)
+			continue;
+		rp = &players[cl_pred.extrap_players[r].player_idx];
+		rmo = cl_pred.extrap_players[r].mo;
+		if (!rmo || P_MobjWasRemoved(rmo) || P_PlayerInPain(rp))
+			continue;
+		if (mo->target == rmo && mo->threshold > 0)
+			continue;
+
+		rs = (step_idx < cl_pred.extrap_players[r].step_count)
+			? step_idx : (cl_pred.extrap_players[r].step_count - 1);
+
+		r_stub = *rmo;
+		r_stub.x = cl_pred.extrap_players[r].step_x[rs];
+		r_stub.y = cl_pred.extrap_players[r].step_y[rs];
+		r_stub.z = cl_pred.extrap_players[r].step_z[rs];
+		r_stub.angle = cl_pred.extrap_players[r].step_angle[rs];
+
+		// 1. Check rival's physical circling/trailed hnext shield items first
+		if (!rp->hyudorotimer && !rp->smonitortimer)
+		{
+			sh = CL_PredFindCirclingShieldClash(rmo, &r_stub, mo, tmp->x, tmp->y, tmp->z, NULL, 0);
+			if (sh != NULL)
+			{
+				if (out_hide) *out_hide = true;
+				if (out_vfx) *out_vfx = MT_ITEMCLASH;
+				if (out_clash_shield) *out_clash_shield = sh;
+				return true;
+			}
+		}
+
+		// 2. Tight 80% combined radius body overlap so razor-thin dodges don't trigger false stops
+		bd = FixedMul(r_stub.radius + tmp->radius, (80 * FRACUNIT) / 100);
+		if (abs(r_stub.x - tmp->x) >= bd || abs(r_stub.y - tmp->y) >= bd)
+			continue;
+		if (r_stub.z > tmp->z + tmp->height || r_stub.z + r_stub.height < tmp->z)
+			continue;
+
+		cand = CL_PredClassifyHazardHit(rp, rmo, mo, &hide);
+		if (cand == CLPRED_HIT_NONE)
+			continue;
+
+		if (out_hide) *out_hide = hide;
+		if (out_vfx) *out_vfx = (cand == CLPRED_HIT_MINE || mo->type == MT_LANDMINE) ? MT_EXPLODE : MT_BUMP;
+		if (out_clash_shield) *out_clash_shield = NULL;
+		return true;
+	}
+
+	return false;
+}
+
+// Netcode: Step nearby moving hazards/projectiles forward using their live physics flags,
+// sampling visuals along the continuous PLL sub-tick clock `item_clock` with velocity-continuous blending
+// (strictly cleared on wall bounces!) and automatic rival hit-stop.
+static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolean hold_steady)
 {
 	typedef struct prev_ex_s
 	{
 		mobj_t *mo;
 		fixed_t x, y, z;
+		fixed_t vx, vy, vz;
 		fixed_t dx, dy, dz;
 		tic_t bounce_vfx_tic;
 	} prev_ex_t;
@@ -6398,7 +6964,7 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 	uint32_t prev_count = 0;
 	const mobj_t *pmo;
 	uint32_t pn, vn, i, s;
-	fixed_t range_moving, range_static, fwd_cos, fwd_sin, scale_world;
+	fixed_t range_moving, range_static, fwd_cos, fwd_sin, scale_world, vel_clamp;
 	thinker_t *th;
 	uint32_t saved_rng[PRNUMCLASS];
 
@@ -6433,6 +6999,9 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 		prev[prev_count].x = vx;
 		prev[prev_count].y = vy;
 		prev[prev_count].z = vz;
+		prev[prev_count].vx = (cl_pred.extrap_items[i].new_x - cl_pred.extrap_items[i].old_x) + cl_pred.extrap_items[i].smooth_vel_x;
+		prev[prev_count].vy = (cl_pred.extrap_items[i].new_y - cl_pred.extrap_items[i].old_y) + cl_pred.extrap_items[i].smooth_vel_y;
+		prev[prev_count].vz = (cl_pred.extrap_items[i].new_z - cl_pred.extrap_items[i].old_z) + cl_pred.extrap_items[i].smooth_vel_z;
 		prev[prev_count].bounce_vfx_tic = cl_pred.extrap_items[i].bounce_vfx_tic;
 		if (old_mo && !P_MobjWasRemoved(old_mo))
 		{
@@ -6487,7 +7056,12 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 	if (!pmo || P_MobjWasRemoved(pmo))
 		return;
 
-	vn = min(vis_n, (uint32_t)CLPRED_EXTRAP_STEPS);
+	{
+		double vc = (item_clock > 0.0) ? ceil(item_clock) : 0.0;
+		vn = (uint32_t)vc;
+	}
+	if (vn > CLPRED_EXTRAP_STEPS)
+		vn = CLPRED_EXTRAP_STEPS;
 	pn = min(max(phys_n, vn), (uint32_t)CLPRED_EXTRAP_STEPS);
 	if (pn == 0)
 		return;
@@ -6495,6 +7069,7 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 	scale_world = mapobjectscale > 0 ? mapobjectscale : FRACUNIT;
 	range_moving = FixedMul(2048 * FRACUNIT, scale_world);
 	range_static = FixedMul(1024 * FRACUNIT, scale_world);
+	vel_clamp = FixedMul(128 * FRACUNIT, scale_world);
 	fwd_cos = FINECOSINE((pmo->angle >> ANGLETOFINESHIFT) & FINEMASK);
 	fwd_sin = FINESINE((pmo->angle >> ANGLETOFINESHIFT) & FINEMASK);
 
@@ -6541,7 +7116,10 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 			if (stationary)
 			{
 				if (mo->target == pmo && mo->mobjlifetime <= 2)
-					CL_PredRegisterLaunchItem(mo, pmo);
+				{
+					if (!CL_PredConsumeMatchingGhostProj(mo, NULL, NULL, NULL))
+						CL_PredRegisterLaunchItem(mo, pmo);
+				}
 				continue;
 			}
 		}
@@ -6556,7 +7134,10 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 			&& stationary)
 		{
 			if (mo->target == pmo && mo->mobjlifetime <= 2 && CL_PredIsLaunchItemType(mo->type))
-				CL_PredRegisterLaunchItem(mo, pmo);
+			{
+				if (!CL_PredConsumeMatchingGhostProj(mo, NULL, NULL, NULL))
+					CL_PredRegisterLaunchItem(mo, pmo);
+			}
 
 			if (cv_cl_movement_extrapitems.value
 				&& !(mo->flags & MF_NOCLIPTHING)
@@ -6576,7 +7157,10 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 		if (stationary)
 		{
 			if (mo->target == pmo && mo->mobjlifetime <= 2)
-				CL_PredRegisterLaunchItem(mo, pmo);
+			{
+				if (!CL_PredConsumeMatchingGhostProj(mo, NULL, NULL, NULL))
+					CL_PredRegisterLaunchItem(mo, pmo);
+			}
 
 			if (cv_cl_movement_extrapitems.value
 				&& (mo->type == MT_ORBINAUT || mo->type == MT_JAWZ_DUD)
@@ -6589,29 +7173,30 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 			continue;
 		}
 
-		// Brand-new backwards-fired local projectiles: smoothly ease them out from our predicted rear
-		// instead of pushing them further into the chase camera; NEVER cancel extrapolation mid-flight
-		// after a bounce or when the player turns!
+		// Brand-new backwards-fired local projectiles: if a 0ms ghost preview already tracked it,
+		// hand off directly into extrapolation (zero pop!); otherwise ease out smoothly via launch_items[].
 		if (mo->target == pmo && mo->mobjlifetime <= 2)
 		{
 			fixed_t fwd_dot = FixedMul(mo->momx, fwd_cos) + FixedMul(mo->momy, fwd_sin);
 			if (fwd_dot < 0)
 			{
-				CL_PredRegisterLaunchItem(mo, pmo);
-				if (cv_cl_movement_extrapitems.value && CL_PredIsStaticHazardType(mo->type)
-					&& !(mo->flags & MF_NOCLIPTHING)
-					&& cl_pred.near_hazard_count < CLPRED_MAX_EXTRAP_ITEMS
-					&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) <= range_static)
+				fixed_t gx = 0, gy = 0, gz = 0;
+				if (!CL_PredConsumeMatchingGhostProj(mo, &gx, &gy, &gz))
 				{
-					cl_pred.near_hazards[cl_pred.near_hazard_count++] = mo;
+					CL_PredRegisterLaunchItem(mo, pmo);
+					if (cv_cl_movement_extrapitems.value && CL_PredIsStaticHazardType(mo->type)
+						&& !(mo->flags & MF_NOCLIPTHING)
+						&& cl_pred.near_hazard_count < CLPRED_MAX_EXTRAP_ITEMS
+						&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) <= range_static)
+					{
+						cl_pred.near_hazards[cl_pred.near_hazard_count++] = mo;
+					}
+					continue;
 				}
-				continue;
 			}
 		}
 		if (CL_PredIsInLaunchItems(mo))
 		{
-			// Keep freshly-dropped sliding static hazards (Banana/Mine/EggMine/Landmine/Sink)
-			// checkable by shadow impact the instant their self-throw threshold ends!
 			if (cv_cl_movement_extrapitems.value && CL_PredIsStaticHazardType(mo->type)
 				&& !(mo->flags & MF_NOCLIPTHING)
 				&& cl_pred.near_hazard_count < CLPRED_MAX_EXTRAP_ITEMS
@@ -6635,13 +7220,19 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 			uint32_t idx = cl_pred.extrap_count;
 			dboolean found_prev = false;
 			dboolean shattered = false;
+			dboolean any_bounced = false;
 			dboolean tip_bounced = false;
 			fixed_t tip_bx = tmp.x, tip_by = tmp.y, tip_bz = tmp.z;
 			tic_t prev_bounce_tic = 0;
 			fixed_t vis_x = tmp.x, vis_y = tmp.y, vis_z = tmp.z;
+			fixed_t base_old_x = tmp.x, base_old_y = tmp.y, base_old_z = tmp.z;
 			subsector_t *vis_ss = tmp.subsector;
-			sector_t *vis_sec = vis_ss ? vis_ss->sector : NULL;
 			fixed_t sc = scale_world;
+			dboolean had_ghost_handoff = false;
+			fixed_t ghost_x = 0, ghost_y = 0, ghost_z = 0;
+
+			if (mo->target == pmo && mo->mobjlifetime <= 3)
+				had_ghost_handoff = CL_PredConsumeMatchingGhostProj(mo, &ghost_x, &ghost_y, &ghost_z);
 
 			CL_PredDetachShadowMobj(&tmp, NULL);
 
@@ -6649,242 +7240,39 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 			{
 				if (!shattered)
 				{
-					TryMoveResult_t res;
-					fixed_t xmove = tmp.momx;
-					fixed_t ymove = tmp.momy;
-					fixed_t oldx = tmp.x;
-					fixed_t oldy = tmp.y;
-					dboolean grounded = P_IsObjectOnGround(&tmp);
 					dboolean bounced_this_step = false;
-					memset(&res, 0, sizeof(res));
-
-					// Match P_MobjThinker per-tic movement flag reset so multi-bounce chains don't fall into P_SlideMove
-					tmp.eflags &= ~(MFE_PUSHED|MFE_SPRUNG|MFE_JUSTBOUNCEDWALL|MFE_SLOPELAUNCHED|MFE_ALREADYHIT);
-
-					if (tmp.flags & MF_NOCLIP)
+					CL_PredStepProjectileOneTic(&tmp, &shattered, &bounced_this_step);
+					if (bounced_this_step)
 					{
-						tmp.x += xmove;
-						tmp.y += ymove;
-						tmp.subsector = R_PointInSubsector(tmp.x, tmp.y);
-					}
-					else
-					{
-						// Match P_XYMovement slope quantization (p_mobj.c:1645-1662)
-						if (tmp.standingslope && abs(tmp.standingslope->zdelta) > (FRACUNIT >> 8) && grounded)
+						any_bounced = true;
+						if (vn > 0 && s == vn - 1)
 						{
-							vector3_t slopemom = { xmove, ymove, 0 };
-							P_QuantizeMomentumToSlope(&slopemom, tmp.standingslope);
-							xmove = slopemom.x;
-							ymove = slopemom.y;
-						}
-
-						if (!P_TryMove(&tmp, tmp.x + xmove, tmp.y + ymove, true, &res))
-						{
-							if (tmp.flags & MF_SLIDEME)
-							{
-								fixed_t tx = 0, ty = 0;
-								if (res.normal.x != 0 || res.normal.y != 0)
-								{
-									tx = -res.normal.y;
-									ty = res.normal.x;
-								}
-								else if (res.line != NULL)
-								{
-									fixed_t llen = R_PointToDist2(0, 0, res.line->dx, res.line->dy);
-									if (llen > 0)
-									{
-										tx = FixedDiv(res.line->dx, llen);
-										ty = FixedDiv(res.line->dy, llen);
-									}
-								}
-								if (tx != 0 || ty != 0)
-								{
-									fixed_t tdot = FixedMul(tmp.momx, tx) + FixedMul(tmp.momy, ty);
-									tmp.momx = FixedMul(tdot, tx);
-									tmp.momy = FixedMul(tdot, ty);
-									P_TryMove(&tmp, tmp.x + tmp.momx, tmp.y + tmp.momy, true, NULL);
-								}
-								else
-								{
-									tmp.momx = tmp.momy = 0;
-									shattered = true;
-								}
-							}
-							else if ((tmp.flags & (MF_BOUNCE | MF_GRENADEBOUNCE)) && res.line != NULL)
-							{
-								P_BounceMove(&tmp, &res);
-								bounced_this_step = true;
-								if (vn > 0 && s == vn - 1)
-								{
-									tip_bounced = true;
-									tip_bx = tmp.x;
-									tip_by = tmp.y;
-									tip_bz = tmp.z;
-								}
-								if (tmp.type == MT_ORBINAUT)
-								{
-									if (tmp.health > 1)
-										tmp.health--;
-									if (tmp.health <= 1)
-									{
-										tmp.momx = tmp.momy = 0;
-										shattered = true;
-									}
-								}
-								else if (tmp.type == MT_JAWZ && tmp.health <= 1)
-								{
-									tmp.momx = tmp.momy = 0;
-									shattered = true;
-								}
-							}
-							else if ((tmp.flags & (MF_BOUNCE | MF_GRENADEBOUNCE)) && (res.normal.x != 0 || res.normal.y != 0))
-							{
-								fixed_t dot = FixedMul(tmp.momx, res.normal.x) + FixedMul(tmp.momy, res.normal.y);
-								fixed_t damp = FRACUNIT - (FRACUNIT >> 2) - (FRACUNIT >> 3);
-								tmp.momx = FixedMul(tmp.momx - 2 * FixedMul(dot, res.normal.x), damp);
-								tmp.momy = FixedMul(tmp.momy - 2 * FixedMul(dot, res.normal.y), damp);
-								P_TryMove(&tmp, tmp.x + tmp.momx, tmp.y + tmp.momy, true, NULL);
-								bounced_this_step = true;
-								if (vn > 0 && s == vn - 1)
-								{
-									tip_bounced = true;
-									tip_bx = tmp.x;
-									tip_by = tmp.y;
-									tip_bz = tmp.z;
-								}
-								if (tmp.type == MT_ORBINAUT)
-								{
-									if (tmp.health > 1)
-										tmp.health--;
-									if (tmp.health <= 1)
-									{
-										tmp.momx = tmp.momy = 0;
-										shattered = true;
-									}
-								}
-							}
-							else
-							{
-								// Non-bouncing projectile or blocked by solid object (kart/prop): stop cleanly
-								tmp.momx = tmp.momy = 0;
-								shattered = true;
-							}
-						}
-
-						// Match P_XYMovement: apply ground friction on EVERY non-shattered tic (including bounce tics!)
-						if (!shattered && (grounded || bounced_this_step) && P_IsObjectOnGround(&tmp)
-							&& !(tmp.flags & MF_NOCLIPHEIGHT) && tmp.type != MT_BALLHOG)
-						{
-							fixed_t fric = (oldx == tmp.x && oldy == tmp.y)
-								? ORIG_FRICTION : (tmp.friction ? tmp.friction : ORIG_FRICTION);
-							tmp.momx = FixedMul(tmp.momx, fric);
-							tmp.momy = FixedMul(tmp.momy, fric);
+							tip_bounced = true;
+							tip_bx = tmp.x;
+							tip_by = tmp.y;
+							tip_bz = tmp.z;
 						}
 					}
 
-					// Match MT_ORBINAUT post-movement speed regulation (p_mobj.c:9148-9181)
-					if (!shattered && tmp.type == MT_ORBINAUT && tmp.movefactor > 0)
+					// Automatic rival hit-stop: stop extrapolated harmful projectiles cleanly on rival contact
+					if (!shattered && s < vn)
 					{
-						fixed_t finalspeed = tmp.movefactor;
-						fixed_t curspd = R_PointToDist2(0, 0, tmp.momx, tmp.momy);
-						fixed_t fricsafe = (!P_IsObjectOnGround(&tmp))
-							? FRACUNIT : ((tmp.friction == 0) ? 1 : tmp.friction);
-						fixed_t thrustamount;
-						angle_t mang = K_MomentumAngle(&tmp);
-
-						if (tmp.health <= 5)
+						dboolean r_hide = true;
+						mobjtype_t r_vfx = MT_BUMP;
+						const mobj_t *r_sh = NULL;
+						if (CL_PredCheckExtrapItemRivalHit(mo, &tmp, s, &r_hide, &r_vfx, &r_sh))
 						{
-							int32_t bh;
-							for (bh = 5; bh >= tmp.health; bh--)
-								finalspeed = FixedMul(finalspeed, FRACUNIT - (FRACUNIT / 4));
-						}
-
-						if (curspd >= finalspeed)
-						{
-							thrustamount = FixedDiv(finalspeed, fricsafe) - finalspeed;
-						}
-						else
-						{
-							fixed_t beatfriction = FixedDiv(curspd, fricsafe) - curspd;
-							thrustamount = beatfriction + FixedDiv(finalspeed - curspd, fricsafe);
-						}
-
-						if (curspd > 0 || thrustamount > 0)
-							P_Thrust(&tmp, mang, thrustamount);
-					}
-
-					if (!shattered && !(tmp.flags & MF_NOGRAVITY))
-					{
-						if (tmp.eflags & MFE_VERTICALFLIP)
-						{
-							if (tmp.z + tmp.height < tmp.ceilingz || tmp.momz < 0)
+							uint32_t hit_seq = cl_pred.confirmed_seq ? (cl_pred.confirmed_seq + s + 1) : cl_pred.last_head_seq;
+							shattered = true;
+							tmp.momx = tmp.momy = 0;
+							if (CL_PredTrackHitHazardEx(mo, hit_seq, r_hide, 2))
 							{
-								tmp.momz += FixedMul((5 * gravity) / 2, tmp.scale);
-								tmp.z += tmp.momz;
-							}
-							if (tmp.z + tmp.height >= tmp.ceilingz)
-							{
-								tmp.z = tmp.ceilingz - tmp.height;
-								if (tmp.flags & MF_GRENADEBOUNCE)
-								{
-									if (abs(tmp.momz) < tmp.scale)
-									{
-										tmp.momx = tmp.momy = tmp.momz = 0;
-										shattered = true;
-									}
-									else if (tmp.momz > 0)
-									{
-										tmp.momz = -tmp.momz / 2;
-									}
-								}
-								else if ((tmp.flags & MF_MISSILE) && !(tmp.flags & (MF_BOUNCE | MF_NOCLIP)))
-								{
-									tmp.momx = tmp.momy = tmp.momz = 0;
-									shattered = true;
-								}
-								else
-								{
-									tmp.momz = 0;
-								}
+								if (r_sh)
+									CL_PredTrackHitHazardEx(r_sh, hit_seq, true, 2);
+								CL_PredSpawnImpactGhostVfx(r_vfx, hit_seq, tmp.x, tmp.y, tmp.z + (tmp.height >> 1),
+									(mo->scale > 0) ? mo->scale : sc);
 							}
 						}
-						else
-						{
-							if (tmp.z > tmp.floorz || tmp.momz > 0)
-							{
-								tmp.momz -= FixedMul((5 * gravity) / 2, tmp.scale);
-								tmp.z += tmp.momz;
-							}
-							if (tmp.z <= tmp.floorz)
-							{
-								tmp.z = tmp.floorz;
-								if (tmp.flags & MF_GRENADEBOUNCE)
-								{
-									if (abs(tmp.momz) < tmp.scale)
-									{
-										tmp.momx = tmp.momy = tmp.momz = 0;
-										shattered = true;
-									}
-									else if (tmp.momz < 0)
-									{
-										tmp.momz = -tmp.momz / 2;
-									}
-								}
-								else if ((tmp.flags & MF_MISSILE) && !(tmp.flags & (MF_BOUNCE | MF_NOCLIP)))
-								{
-									tmp.momx = tmp.momy = tmp.momz = 0;
-									shattered = true;
-								}
-								else
-								{
-									tmp.momz = 0;
-								}
-							}
-						}
-					}
-					else if (!shattered && tmp.momz != 0)
-					{
-						tmp.z += tmp.momz;
 					}
 				}
 
@@ -6893,37 +7281,44 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 				cl_pred.extrap_items[idx].step_z[s] = tmp.z;
 
 				if (s < vn)
-				{
-					vis_x = tmp.x;
-					vis_y = tmp.y;
-					vis_z = tmp.z;
 					vis_ss = tmp.subsector;
-					vis_sec = vis_ss ? vis_ss->sector : vis_sec;
-				}
+			}
+
+			// Sample continuous sub-tick PLL visual horizon `item_clock` and `max(0, item_clock - 1.0)`
+			CL_PredSampleStepPath(mo->x, mo->y, mo->z,
+				cl_pred.extrap_items[idx].step_x, cl_pred.extrap_items[idx].step_y, cl_pred.extrap_items[idx].step_z,
+				pn, item_clock, &vis_x, &vis_y, &vis_z);
+			if (hold_steady)
+			{
+				base_old_x = vis_x;
+				base_old_y = vis_y;
+				base_old_z = vis_z;
+			}
+			else
+			{
+				double prev_t = (item_clock > 1.0) ? (item_clock - 1.0) : 0.0;
+				CL_PredSampleStepPath(mo->x, mo->y, mo->z,
+					cl_pred.extrap_items[idx].step_x, cl_pred.extrap_items[idx].step_y, cl_pred.extrap_items[idx].step_z,
+					pn, prev_t, &base_old_x, &base_old_y, &base_old_z);
 			}
 
 			cl_pred.extrap_items[idx].mo = mo;
 			cl_pred.extrap_items[idx].step_count = pn;
+			cl_pred.extrap_items[idx].old_x = base_old_x;
+			cl_pred.extrap_items[idx].old_y = base_old_y;
+			cl_pred.extrap_items[idx].old_z = base_old_z;
 			cl_pred.extrap_items[idx].new_x = vis_x;
 			cl_pred.extrap_items[idx].new_y = vis_y;
 			cl_pred.extrap_items[idx].new_z = vis_z;
 			cl_pred.extrap_items[idx].smooth_err_x = 0;
 			cl_pred.extrap_items[idx].smooth_err_y = 0;
 			cl_pred.extrap_items[idx].smooth_err_z = 0;
-			cl_pred.extrap_items[idx].vis_sec = vis_sec;
+			cl_pred.extrap_items[idx].smooth_vel_x = 0;
+			cl_pred.extrap_items[idx].smooth_vel_y = 0;
+			cl_pred.extrap_items[idx].smooth_vel_z = 0;
 
 			{
-				fixed_t base_old_x = (vn >= 2) ? cl_pred.extrap_items[idx].step_x[vn - 2] : mo->x;
-				fixed_t base_old_y = (vn >= 2) ? cl_pred.extrap_items[idx].step_y[vn - 2] : mo->y;
-				fixed_t base_old_z = (vn >= 2) ? cl_pred.extrap_items[idx].step_z[vn - 2] : mo->z;
 				fixed_t snap_lim = FixedMul(CLPRED_ITEM_SNAP_THRESHOLD, sc);
-
-				if (hold_steady)
-				{
-					base_old_x = vis_x;
-					base_old_y = vis_y;
-					base_old_z = vis_z;
-				}
 
 				for (i = 0; i < prev_count; i++)
 				{
@@ -6933,10 +7328,6 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 						fixed_t ey = prev[i].y - base_old_y;
 						fixed_t ez = prev[i].z - base_old_z;
 						fixed_t edist = R_PointToDist2(ex, ey, 0, 0);
-
-						cl_pred.extrap_items[idx].old_x = base_old_x;
-						cl_pred.extrap_items[idx].old_y = base_old_y;
-						cl_pred.extrap_items[idx].old_z = base_old_z;
 						prev_bounce_tic = prev[i].bounce_vfx_tic;
 
 						if (cv_cl_movement_smooth.value && edist <= snap_lim && abs(ez) <= snap_lim)
@@ -6944,6 +7335,22 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 							cl_pred.extrap_items[idx].smooth_err_x = ex;
 							cl_pred.extrap_items[idx].smooth_err_y = ey;
 							cl_pred.extrap_items[idx].smooth_err_z = ez;
+
+							// Guardrail #4: ONLY apply velocity blending on smooth flight (never across wall bounces!)
+							if (!any_bounced && !shattered && !hold_steady)
+							{
+								fixed_t nvx = vis_x - base_old_x;
+								fixed_t nvy = vis_y - base_old_y;
+								fixed_t nvz = vis_z - base_old_z;
+								// Also skip velocity blend if velocity direction reversed sharply (e.g. bounce just confirmed)
+								int64_t vdot = (int64_t)prev[i].vx * nvx + (int64_t)prev[i].vy * nvy;
+								if (vdot >= 0)
+								{
+									cl_pred.extrap_items[idx].smooth_vel_x = CLAMP(prev[i].vx - nvx, -vel_clamp, vel_clamp);
+									cl_pred.extrap_items[idx].smooth_vel_y = CLAMP(prev[i].vy - nvy, -vel_clamp, vel_clamp);
+									cl_pred.extrap_items[idx].smooth_vel_z = CLAMP(prev[i].vz - nvz, -vel_clamp, vel_clamp);
+								}
+							}
 						}
 						found_prev = true;
 						break;
@@ -6952,14 +7359,23 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 
 				if (!found_prev)
 				{
-					cl_pred.extrap_items[idx].old_x = base_old_x;
-					cl_pred.extrap_items[idx].old_y = base_old_y;
-					cl_pred.extrap_items[idx].old_z = base_old_z;
-
-					// Smoothly glide only distant projectiles entering view range (never lag close items behind their trails)
-					if (cv_cl_movement_smooth.value && mo->mobjlifetime > 2
+					if (had_ghost_handoff && cv_cl_movement_smooth.value)
+					{
+						// Seamless 1:1 handoff from 0ms local throw preview!
+						fixed_t ex = ghost_x - base_old_x;
+						fixed_t ey = ghost_y - base_old_y;
+						fixed_t ez = ghost_z - base_old_z;
+						if (R_PointToDist2(ex, ey, 0, 0) <= snap_lim && abs(ez) <= snap_lim)
+						{
+							cl_pred.extrap_items[idx].smooth_err_x = ex;
+							cl_pred.extrap_items[idx].smooth_err_y = ey;
+							cl_pred.extrap_items[idx].smooth_err_z = ez;
+						}
+					}
+					else if (cv_cl_movement_smooth.value && mo->mobjlifetime > 2
 						&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) > FixedMul(1024 * FRACUNIT, sc))
 					{
+						// Smoothly glide only distant projectiles entering view range
 						fixed_t ex = mo->x - base_old_x;
 						fixed_t ey = mo->y - base_old_y;
 						fixed_t ez = mo->z - base_old_z;
@@ -6978,7 +7394,6 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 					cl_pred.extrap_items[idx].bounce_vfx_tic = leveltime;
 				}
 
-				// Keep render sector matched to the actual smoothed position so gliding items don't clip at sector edges
 				cl_pred.extrap_items[idx].vis_sec = CL_PredSectorAt(
 					vis_x + cl_pred.extrap_items[idx].smooth_err_x,
 					vis_y + cl_pred.extrap_items[idx].smooth_err_y,
@@ -7014,21 +7429,528 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, uint32_t vis_n, dboolean h
 }
 
 // =========================================================================
+// Netcode: Automatic 0ms local throw/drop preview (built-in throwables & droppables)
+// Launches a client-only ghost projectile on frame 0 using exact K_ThrowKartItem speed/angle/gravity
+// (no P_SetOrigin, no P_RemoveMobj, no RNG!) and hides 1 consumed orbiting/trailed shield item,
+// then hands off 1:1 when the server confirms the real projectile.
+// =========================================================================
+
+static fixed_t CL_PredGetThrowProjSpeed(dboolean missile, mobjtype_t type)
+{
+	if (missile && type != MT_BALLHOG)
+	{
+		fixed_t spd = mobjinfo[type].speed;
+		if (gamespeed == KARTSPEED_EASY)
+			spd = FixedMul(spd, FRACUNIT - FRACUNIT / 4);
+		else if (gamespeed == KARTSPEED_HARD)
+			spd = FixedMul(spd, FRACUNIT + FRACUNIT / 4);
+		else if (gamespeed == KARTSPEED_EXPERT)
+			spd = FixedMul(spd, FRACUNIT + FRACUNIT / 2);
+		return FixedMul(spd, mapobjectscale);
+	}
+	switch (gamespeed)
+	{
+		case KARTSPEED_EASY:   return 68 * mapobjectscale;
+		case KARTSPEED_HARD:   return 96 * mapobjectscale;
+		case KARTSPEED_EXPERT: return 110 * mapobjectscale;
+		default:               return 82 * mapobjectscale;
+	}
+}
+
+static void CL_PredQueueThrowMobj(
+	const player_t *sp, mobj_t *work_mo, uint32_t step_seq,
+	dboolean missile, mobjtype_t type, angle_t launch_ang, int32_t dir,
+	dboolean hide_shield, fixed_t projspeed)
+{
+	mobj_t *dst;
+	state_t *st;
+	subsector_t *ss;
+	fixed_t x, y, z, finalspeed;
+	uint32_t pslot;
+
+	if (cl_pred.pending_throw_count >= CLPRED_MAX_PENDING_THROWS)
+		return;
+	if (type <= MT_NULL || type >= NUMMOBJTYPES)
+		return;
+
+	pslot = cl_pred.pending_throw_count++;
+	memset(&cl_pred.pending_throws[pslot], 0, sizeof(cl_pred.pending_throws[pslot]));
+	cl_pred.pending_throws[pslot].seq = step_seq;
+	cl_pred.pending_throws[pslot].hide_shield = hide_shield;
+	cl_pred.pending_throws[pslot].is_missile = missile;
+
+	dst = &cl_pred.pending_throws[pslot].mo;
+	st = &states[mobjinfo[type].spawnstate];
+	dst->thinker.function = (actionf_p1)P_MobjThinker;
+	dst->type = type;
+	dst->info = &mobjinfo[type];
+	dst->flags = dst->info->flags;
+	dst->flags2 = dst->info->flags2;
+	dst->renderflags = dst->info->renderflags;
+	dst->health = dst->info->spawnhealth;
+	dst->state = st;
+	dst->tics = st->tics;
+	dst->sprite = st->sprite;
+	dst->frame = st->frame;
+	if (st->frame & FF_ANIMATE)
+		dst->anim_duration = (st->var2 > 0) ? (uint16_t)st->var2 : 1;
+	dst->scale = dst->destscale = dst->old_scale = (work_mo->scale > 0) ? work_mo->scale : mapobjectscale;
+	dst->realxscale = dst->realyscale = dst->spritexscale = dst->spriteyscale = dst->scale;
+	dst->radius = FixedMul(dst->info->radius, dst->scale);
+	dst->height = FixedMul(dst->info->height, dst->scale);
+	dst->friction = ORIG_FRICTION;
+
+	if (type == MT_ORBINAUT || type == MT_BANANA || type == MT_LANDMINE)
+		dst->color = sp->skincolor;
+	else if (type == MT_EGGMANITEM)
+		dst->color = SKINCOLOR_BLACK;
+	else
+		dst->color = dst->info->spawnhealth ? sp->skincolor : 0;
+
+	if (type == MT_LANDMINE)
+	{
+		x = work_mo->x;
+		y = work_mo->y;
+		z = work_mo->z + (work_mo->height / 2);
+		dst->angle = work_mo->angle;
+		dst->momx = 0;
+		dst->momy = 0;
+		dst->momz = (30 * mapobjectscale * P_MobjFlip(work_mo)) + work_mo->momz;
+		if (work_mo->eflags & MFE_VERTICALFLIP)
+		{
+			z -= work_mo->height;
+			dst->flags2 |= MF2_OBJECTFLIP;
+			dst->eflags |= MFE_VERTICALFLIP;
+		}
+	}
+	else if (missile)
+	{
+		fixed_t raw_speed = (dir == -1 && type != MT_SPB) ? (projspeed * (-dir) / 8) : (projspeed * dir);
+		angle_t an = (dir == -1 && type != MT_SPB) ? (launch_ang + ANGLE_180) : launch_ang;
+		finalspeed = raw_speed;
+
+		if (sp->speed > K_GetKartSpeed(sp, false, false))
+		{
+			angle_t input = work_mo->angle - an;
+			if (input > ANGLE_180)
+				input = InvAngle(input);
+			finalspeed = max(raw_speed, FixedMul(raw_speed, FixedMul(
+				FixedDiv(sp->speed, K_GetKartSpeed(sp, false, false)),
+				(((180 << FRACBITS) - AngleFixed(input)) / 180))));
+		}
+
+		x = work_mo->x + work_mo->momx + FixedMul(finalspeed, FINECOSINE((an >> ANGLETOFINESHIFT) & FINEMASK));
+		y = work_mo->y + work_mo->momy + FixedMul(finalspeed, FINESINE((an >> ANGLETOFINESHIFT) & FINEMASK));
+		z = (P_MobjFlip(work_mo) < 0) ? (work_mo->z + work_mo->height - dst->height) : work_mo->z;
+		if (P_MobjFlip(work_mo) < 0)
+			dst->eflags |= MFE_VERTICALFLIP;
+		dst->angle = an;
+		dst->momx = FixedMul(finalspeed, FINECOSINE((an >> ANGLETOFINESHIFT) & FINEMASK));
+		dst->momy = FixedMul(finalspeed, FINESINE((an >> ANGLETOFINESHIFT) & FINEMASK));
+		if (type == MT_ORBINAUT)
+			dst->movefactor = finalspeed;
+	}
+	else if (dir > 0)
+	{
+		angle_t fa = (work_mo->angle >> ANGLETOFINESHIFT) & FINEMASK;
+		fixed_t h = (20 + (dir * 10)) * mapobjectscale + (work_mo->momz * P_MobjFlip(work_mo));
+		x = work_mo->x;
+		y = work_mo->y;
+		z = work_mo->z + (work_mo->height / 2);
+		if (work_mo->eflags & MFE_VERTICALFLIP)
+		{
+			z -= work_mo->height;
+			dst->flags2 |= MF2_OBJECTFLIP;
+			dst->eflags |= MFE_VERTICALFLIP;
+		}
+		dst->angle = work_mo->angle;
+		dst->momz = h * P_MobjFlip(dst);
+		dst->momx = work_mo->momx + FixedMul(FINECOSINE(fa), projspeed * dir);
+		dst->momy = work_mo->momy + FixedMul(FINESINE(fa), projspeed * dir);
+		if (work_mo->eflags & MFE_UNDERWATER)
+			dst->momz = (117 * dst->momz) / 200;
+	}
+	else
+	{
+		fixed_t dropradius = FixedHypot(work_mo->radius, work_mo->radius) + FixedHypot(dst->radius, dst->radius);
+		angle_t back_ang = ((work_mo->angle + ANGLE_180) >> ANGLETOFINESHIFT) & FINEMASK;
+		x = work_mo->x + FixedMul(dropradius, FINECOSINE(back_ang));
+		y = work_mo->y + FixedMul(dropradius, FINESINE(back_ang));
+		z = work_mo->z;
+		dst->angle = work_mo->angle;
+		dst->momx = dst->momy = dst->momz = 0;
+		if (work_mo->eflags & MFE_VERTICALFLIP)
+		{
+			dst->flags2 |= MF2_OBJECTFLIP;
+			dst->eflags |= MFE_VERTICALFLIP;
+		}
+	}
+
+	ss = R_PointInSubsector(x, y);
+	dst->x = dst->old_x = x;
+	dst->y = dst->old_y = y;
+	dst->z = dst->old_z = z;
+	dst->subsector = ss;
+	if (ss && ss->sector)
+	{
+		// Read-only P_CheckPosition computes exact floorz/ceilingz including 3D FOF bridges & slopes (zero map links!)
+		P_CheckPosition(dst, x, y, NULL);
+		dst->floorz = g_tm.floorz;
+		dst->ceilingz = g_tm.ceilingz;
+		if ((missile || dir <= 0) && type != MT_EGGMINE && type != MT_LANDMINE && P_IsObjectOnGround(work_mo))
+			dst->z = dst->old_z = (P_MobjFlip(work_mo) < 0) ? (dst->ceilingz - dst->height) : dst->floorz;
+	}
+}
+
+static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t step_seq)
+{
+	kartitemtype_e eq, active;
+	int32_t dir = 1;
+	dboolean nohyudoro;
+
+	if (!sp || !work_mo || step_seq == 0 || !cv_cl_movement_extrapitems.value)
+		return;
+	if (P_PlayerInPain(sp) || sp->respawn != 0 || sp->spectator || sp->exiting || mapreset)
+		return;
+	if ((sp->itemflags & IF_USERINGS) || sp->itemusecooldown != 0 || sp->itemroulette != 0)
+		return;
+	if (sp->eggmanexplode || sp->growshrinktimer > 0 || K_SMonitorSlotHogging(sp))
+		return;
+	if (sp->equippeditem == KITEM_NONE && sp->itemblink >= TICRATE - 2)
+		return;
+
+	eq = (kartitemtype_e)sp->equippeditem;
+	active = (eq != KITEM_NONE) ? eq : (kartitemtype_e)sp->itemtype;
+	nohyudoro = (sp->stealingtimer == 0 && sp->stolentimer == 0);
+	if (active == KITEM_NONE)
+		return;
+
+	// 1. Equipped items ready to fire/drop immediately (hide 1 orbiting/trailed hnext shield on frame 0!)
+	if (eq == KITEM_ORBINAUT)
+	{
+		dir = (sp->throwdir != 0) ? sp->throwdir : 1;
+		CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_ORBINAUT, work_mo->angle, dir, true,
+			CL_PredGetThrowProjSpeed(true, MT_ORBINAUT));
+	}
+	else if (eq == KITEM_JAWZ)
+	{
+		if (sp->throwdir == -1)
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_JAWZ_DUD, work_mo->angle, -1, true,
+				CL_PredGetThrowProjSpeed(true, MT_JAWZ_DUD));
+		else
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_JAWZ, work_mo->angle, 1, true,
+				CL_PredGetThrowProjSpeed(true, MT_JAWZ));
+	}
+	else if (eq == KITEM_BANANA)
+	{
+		dir = (sp->throwdir != 0) ? sp->throwdir : -1;
+		CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_BANANA, work_mo->angle, dir, true,
+			CL_PredGetThrowProjSpeed(false, MT_BANANA));
+	}
+	else if (eq == KITEM_EGGMAN)
+	{
+		if (K_IsKartItemAlternate(KITEM_EGGMAN))
+		{
+			if (sp->throwdir == 1)
+				CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_EGGMINE, work_mo->angle, 1, true,
+					CL_PredGetThrowProjSpeed(false, MT_EGGMINE));
+			else
+				CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_EGGMINE, work_mo->angle, 4, true,
+					CL_PredGetThrowProjSpeed(true, MT_EGGMINE));
+		}
+		else
+		{
+			dir = (sp->throwdir != 0) ? sp->throwdir : -1;
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_EGGMANITEM, work_mo->angle, dir, true,
+				CL_PredGetThrowProjSpeed(false, MT_EGGMANITEM));
+		}
+	}
+	else if (eq == KITEM_MINE)
+	{
+		dir = (sp->throwdir == 1) ? 2 : ((sp->throwdir == -1) ? -1 : 1);
+		CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_SSMINE, work_mo->angle, dir, true,
+			CL_PredGetThrowProjSpeed(false, MT_SSMINE));
+	}
+	else if (eq == KITEM_KITCHENSINK)
+	{
+		dir = (sp->throwdir == 1) ? 2 : 1;
+		CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_SINK, work_mo->angle, dir, true,
+			CL_PredGetThrowProjSpeed(false, MT_SINK));
+	}
+	// 2. Direct-throw items (fire on first press without equipping!)
+	else if (eq == KITEM_NONE && nohyudoro && sp->itemamount > 0)
+	{
+		if (active == KITEM_BALLHOG)
+		{
+			static const int32_t fan_offs[5] = { -0x06000000, -0x03000000, 0, 0x03000000, 0x06000000 };
+			fixed_t bspd = CL_PredGetThrowProjSpeed(true, MT_BALLHOG);
+			int32_t fi;
+			dir = (sp->throwdir != 0) ? sp->throwdir : 1;
+			for (fi = 0; fi < 5; fi++)
+				CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_BALLHOG,
+					work_mo->angle + (angle_t)fan_offs[fi], dir, false, bspd);
+		}
+		else if (active == KITEM_SPB)
+		{
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_SPB, work_mo->angle, 1, false,
+				CL_PredGetThrowProjSpeed(true, MT_SPB));
+		}
+		else if (active == KITEM_MINE && K_IsKartItemAlternate(KITEM_MINE))
+		{
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_LANDMINE, work_mo->angle, -1, false, 0);
+		}
+		else if (active == KITEM_ORBINAUT || active == KITEM_JAWZ || active == KITEM_BANANA
+			|| active == KITEM_MINE || active == KITEM_EGGMAN || active == KITEM_KITCHENSINK)
+		{
+			// 1st press equips orbiting/trailed items in shadow state so a rapid 2nd press within 1 RTT fires at 0ms!
+			sp->equippeditem = active;
+			sp->itemflags |= (active == KITEM_EGGMAN && !K_IsKartItemAlternate(KITEM_EGGMAN)) ? IF_EGGMANOUT : IF_ITEMOUT;
+			return;
+		}
+		else
+		{
+			return;
+		}
+	}
+	else
+	{
+		return;
+	}
+
+	// Decrement shadow inventory so multi-tap throws (e.g. 3 Orbinauts) track count cleanly!
+	if (sp->itemamount > 0)
+		sp->itemamount--;
+	if (sp->itemamount <= 0)
+	{
+		sp->itemamount = 0;
+		sp->equippeditem = KITEM_NONE;
+		sp->itemtype = KITEM_NONE;
+		sp->itemflags &= ~(IF_ITEMOUT | IF_EGGMANOUT);
+	}
+	else if (eq == KITEM_MINE || eq == KITEM_KITCHENSINK || eq == KITEM_EGGMAN)
+	{
+		sp->equippeditem = KITEM_NONE;
+		sp->itemflags &= ~(IF_ITEMOUT | IF_EGGMANOUT);
+	}
+}
+
+static dboolean CL_PredWasThrowPlayed(uint32_t seq, uint8_t idx)
+{
+	uint32_t i;
+	for (i = 0; i < CLPRED_MAX_VFX_CUES; i++)
+	{
+		if (cl_pred.played_throw_cues[i].seq == seq && cl_pred.played_throw_cues[i].idx == idx)
+			return true;
+	}
+	return false;
+}
+
+static void CL_PredHideOneEquippedShield(const mobj_t *pmo, uint32_t seq)
+{
+	const mobj_t *sh;
+	const mobj_t *best = NULL;
+	uint32_t guard = 0;
+
+	if (!pmo || P_MobjWasRemoved(pmo))
+		return;
+
+	// Match K_UpdateHnextList: server removes the node with the highest movedir (tail of orbiting/trailed chain)
+	for (sh = pmo->hnext; sh && !P_MobjWasRemoved(sh) && guard < 16; sh = sh->hnext, guard++)
+	{
+		if (sh->health > 0 && P_IsKartEquippedItem(sh->type) && !CL_PredIsHazardHidden(sh))
+		{
+			if (!best || sh->movedir >= best->movedir)
+				best = sh;
+		}
+	}
+
+	if (best)
+		CL_PredTrackHitHazardEx(best, seq, true, 2);
+}
+
+static void CL_PredFlushAndStepGhostProjs(uint32_t n)
+{
+	uint32_t i, saved_rng[PRNUMCLASS];
+	const mobj_t *pmo;
+
+	if (!cl_pred.shadow_valid || !cv_cl_movement.value || !cv_cl_movement_extrapitems.value
+		|| dedicated || rendermode == render_none || gamestate != GS_LEVEL)
+	{
+		memset(cl_pred.ghost_projs, 0, sizeof(cl_pred.ghost_projs));
+		cl_pred.pending_throw_count = 0;
+		return;
+	}
+
+	pmo = playeringame[consoleplayer] ? players[consoleplayer].mo : NULL;
+
+	// 1. Step existing 0ms throw previews forward by 1 tic using exact shared projectile physics
+	CL_PredSaveRng(saved_rng);
+	cl_pred_active_flag = true;
+	P_PredPushMapState();
+
+	for (i = 0; i < CLPRED_MAX_GHOST_PROJS; i++)
+	{
+		mobj_t *mo;
+		dboolean done = false;
+		dboolean shattered = false;
+
+		if (!cl_pred.ghost_projs[i].active)
+			continue;
+
+		cl_pred.ghost_projs[i].age++;
+		if (cl_pred.ghost_projs[i].age > cl_pred.ghost_projs[i].max_age
+			|| (cl_pred.confirmed_seq != 0
+				&& (int32_t)(cl_pred.confirmed_seq - cl_pred.ghost_projs[i].spawn_seq) > 3))
+		{
+			cl_pred.ghost_projs[i].active = false;
+			continue;
+		}
+
+		mo = &cl_pred.ghost_projs[i].mo;
+		mo->old_x = mo->x;
+		mo->old_y = mo->y;
+		mo->old_z = mo->z;
+		mo->old_angle = mo->angle;
+		mo->old_scale = mo->scale;
+		mo->resetinterp = false;
+
+		if (mo->momx != 0 || mo->momy != 0 || mo->momz != 0)
+		{
+			CL_PredStepProjectileOneTic(mo, &shattered, NULL);
+			if (shattered)
+			{
+				cl_pred.ghost_projs[i].active = false;
+				continue;
+			}
+		}
+
+		CL_PredStepGhostAnim(mo, &done);
+		if (done || !mo->subsector)
+			cl_pred.ghost_projs[i].active = false;
+	}
+
+	P_PredPopMapState();
+	cl_pred_active_flag = false;
+	CL_PredRestoreRng(saved_rng, false, false);
+
+	// 2. Spawn newly recorded throws on frame 0 (deduplicated by seq + call index)
+	for (i = 0; i < cl_pred.pending_throw_count; i++)
+	{
+		uint32_t tseq = cl_pred.pending_throws[i].seq;
+		uint8_t cidx = 0;
+		uint32_t j, slot;
+		mobj_t *dst;
+
+		if (tseq == 0)
+			continue;
+		if (cl_pred.confirmed_seq != 0 && !SeqAfter(tseq, cl_pred.confirmed_seq))
+			continue;
+
+		for (j = 0; j < i; j++)
+		{
+			if (cl_pred.pending_throws[j].seq == tseq)
+				cidx++;
+		}
+		if (CL_PredWasThrowPlayed(tseq, cidx))
+			continue;
+
+		slot = cl_pred.ghost_proj_next;
+		for (j = 0; j < CLPRED_MAX_GHOST_PROJS; j++)
+		{
+			uint32_t cand = (cl_pred.ghost_proj_next + j) % CLPRED_MAX_GHOST_PROJS;
+			if (!cl_pred.ghost_projs[cand].active)
+			{
+				slot = cand;
+				break;
+			}
+		}
+
+		memset(&cl_pred.ghost_projs[slot], 0, sizeof(cl_pred.ghost_projs[slot]));
+		cl_pred.ghost_projs[slot].active = true;
+		cl_pred.ghost_projs[slot].spawn_seq = tseq;
+		cl_pred.ghost_projs[slot].age = 0;
+		cl_pred.ghost_projs[slot].max_age = (uint8_t)CLAMP(n + 5, 8, 18);
+		cl_pred.ghost_projs[slot].hide_shield = cl_pred.pending_throws[i].hide_shield;
+		cl_pred.ghost_projs[slot].is_missile = cl_pred.pending_throws[i].is_missile;
+		cl_pred.ghost_projs[slot].mo = cl_pred.pending_throws[i].mo;
+		cl_pred.ghost_proj_next = (slot + 1) % CLPRED_MAX_GHOST_PROJS;
+
+		dst = &cl_pred.ghost_projs[slot].mo;
+		dst->x += cl_pred.smooth_err_x;
+		dst->y += cl_pred.smooth_err_y;
+		dst->z += cl_pred.smooth_err_z;
+		dst->old_x = dst->x;
+		dst->old_y = dst->y;
+		dst->old_z = dst->z;
+		dst->resetinterp = true;
+		dst->subsector = R_PointInSubsector(dst->x, dst->y);
+		if (!dst->subsector)
+			cl_pred.ghost_projs[slot].active = false;
+
+		{
+			uint32_t pslot = cl_pred.played_throw_cue_next;
+			cl_pred.played_throw_cues[pslot].seq = tseq;
+			cl_pred.played_throw_cues[pslot].idx = cidx;
+			cl_pred.played_throw_cue_next = (pslot + 1) % CLPRED_MAX_VFX_CUES;
+		}
+
+		// Only hide 1 orbiting/trailed shield and play throw sound once per seq (e.g. 5-Ballhog fan plays 1 sound)
+		if (cidx == 0)
+		{
+			if (cl_pred.pending_throws[i].hide_shield && pmo)
+				CL_PredHideOneEquippedShield(pmo, tseq);
+			if (dst->info && dst->info->seesound)
+			{
+				CL_PredPlayLocalSfx(dst->info->seesound);
+				CL_PredPushAutoSoundCue(tseq, dst->info->seesound, CLPRED_SND_SELF, NULL);
+			}
+		}
+	}
+	cl_pred.pending_throw_count = 0;
+}
+
+// =========================================================================
 // Netcode: Nearby rival kart extrapolation (cl_movement_extrapplayers)
 // Projects the closest racers forward using their last known steering/speed
 // so side-by-side racing, bumping, and passing stay aligned on your screen.
 // =========================================================================
 
-// Netcode: Simulate one rival kart forward in read-only shadow mode without touching the real world
+static angle_t CL_PredSampleStepAngle(angle_t base_ang, const angle_t *s_ang, uint32_t count, double t)
+{
+	uint32_t k;
+	fixed_t f;
+	angle_t a, b;
+
+	if (count == 0 || t <= 0.0)
+		return base_ang;
+	if (t >= (double)count)
+		return s_ang[count - 1];
+
+	{
+		double fl = floor(t);
+		k = (uint32_t)fl;
+	}
+	if (k >= count)
+		k = count - 1;
+	f = CLAMP((fixed_t)((t - (double)k) * (double)FRACUNIT), 0, FRACUNIT);
+	a = (k == 0) ? base_ang : s_ang[k - 1];
+	b = s_ang[k];
+	return CL_PredLerpAngle(a, b, f);
+}
+
+// Netcode: Simulate one rival kart forward in read-only shadow mode without touching the real world.
+// Records per-step poses so fractional PLL clock sampling & velocity-continuous blending stay smooth.
 static void CL_PredReplayRivalPlayer(
 	int32_t pidx,
 	uint32_t steps,
-	uint32_t recon_steps,
-	cl_pred_pose_t *out_recon_pose,
+	double sample_t,
+	cl_pred_pose_t *out_prev_pose,
 	cl_pred_pose_t *out_pose,
 	fixed_t *out_sx,
 	fixed_t *out_sy,
-	fixed_t *out_sz)
+	fixed_t *out_sz,
+	angle_t *out_sang,
+	angle_t *out_sdang)
 {
 	player_t saved_player;
 	mobj_t work_mo;
@@ -7036,6 +7958,7 @@ static void CL_PredReplayRivalPlayer(
 	tic_t saved_leveltime;
 	uint32_t saved_rng[PRNUMCLASS];
 	uint32_t k;
+	dboolean is_human;
 
 	I_Assert(!cl_pred_active_flag);
 
@@ -7046,8 +7969,8 @@ static void CL_PredReplayRivalPlayer(
 	if (steps == 0)
 	{
 		CL_PredCapturePose(&saved_player, saved_player.mo, out_pose);
-		if (out_recon_pose)
-			*out_recon_pose = *out_pose;
+		if (out_prev_pose)
+			*out_prev_pose = *out_pose;
 		return;
 	}
 
@@ -7064,19 +7987,30 @@ static void CL_PredReplayRivalPlayer(
 		&& cl_pred.lua_vis[pidx].mo == saved_player.mo)
 		? &cl_pred.lua_vis[pidx] : NULL;
 
-	if (out_recon_pose && recon_steps == 0)
-		CL_PredCapturePose(&players[pidx], &work_mo, out_recon_pose);
-
-	// Hold rival's last confirmed steering/drift/throttle; never speculate item fires
+	// Hold rival's last confirmed steering/drift/throttle; never speculate item fires.
+	// Leave bot rivals untouched; gently taper extreme sharp turning on later steps for human rivals
+	// so holding an old hard turn doesn't sling them sideways off corners.
 	held_cmd = saved_player.cmd;
 	held_cmd.buttons &= ~BT_ATTACK;
+	is_human = (!saved_player.bot && !K_PlayerUsesBotMovement(&saved_player));
 
 	for (k = 0; k < steps; k++)
 	{
 		fixed_t saved_pre_scale = work_mo.scale;
 		dboolean applied_pre_scale = false;
+		ticcmd_t step_cmd = held_cmd;
 		leveltime = saved_leveltime + k;
-		players[pidx].cmd = held_cmd;
+
+		if (is_human && k >= 3 && step_cmd.turning != 0)
+		{
+			uint32_t t;
+			int32_t turn = step_cmd.turning;
+			for (t = 3; t <= k; t++)
+				turn = (turn * 3) / 4;
+			step_cmd.turning = (int16_t)turn;
+		}
+
+		players[pidx].cmd = step_cmd;
 
 		applied_pre_scale = CL_PredApplyLuaPreBoost(&players[pidx], &work_mo, lvis, &saved_pre_scale);
 		P_PredClearCrossedFinishLines();
@@ -7094,20 +8028,42 @@ static void CL_PredReplayRivalPlayer(
 		if (out_sx) out_sx[k] = work_mo.x;
 		if (out_sy) out_sy[k] = work_mo.y;
 		if (out_sz) out_sz[k] = work_mo.z;
+		if (out_sang) out_sang[k] = work_mo.angle;
+		if (out_sdang) out_sdang[k] = players[pidx].drawangle;
 
-		players[pidx].oldcmd = held_cmd;
-
-		if (out_recon_pose && (k + 1) == recon_steps)
-		{
-			CL_PredCapturePose(&players[pidx], &work_mo, out_recon_pose);
-			CL_PredApplyLuaVisualOverrides(pidx, &saved_player, &players[pidx], &work_mo, recon_steps, out_recon_pose);
-		}
+		players[pidx].oldcmd = step_cmd;
 	}
 
 	CL_PredCapturePose(&players[pidx], &work_mo, out_pose);
 	CL_PredApplyLuaVisualOverrides(pidx, &saved_player, &players[pidx], &work_mo, steps, out_pose);
-	if (out_recon_pose && !out_recon_pose->valid)
-		*out_recon_pose = *out_pose;
+
+	// Sample exact fractional PLL horizon `sample_t` and `max(0, sample_t - 1.0)` along the simulated path
+	if (out_sx && out_sy && out_sz && out_sang && out_sdang)
+	{
+		fixed_t bx = saved_player.mo->x, by = saved_player.mo->y, bz = saved_player.mo->z;
+		angle_t bang = saved_player.mo->angle, bdang = saved_player.drawangle;
+		double prev_t = (sample_t > 1.0) ? (sample_t - 1.0) : 0.0;
+
+		CL_PredSampleStepPath(bx, by, bz, out_sx, out_sy, out_sz, steps, sample_t,
+			&out_pose->x, &out_pose->y, &out_pose->z);
+		out_pose->angle = CL_PredSampleStepAngle(bang, out_sang, steps, sample_t);
+		out_pose->drawangle = CL_PredSampleStepAngle(bdang, out_sdang, steps, sample_t);
+		out_pose->subsector = R_PointInSubsector(out_pose->x, out_pose->y);
+
+		if (out_prev_pose)
+		{
+			*out_prev_pose = *out_pose;
+			CL_PredSampleStepPath(bx, by, bz, out_sx, out_sy, out_sz, steps, prev_t,
+				&out_prev_pose->x, &out_prev_pose->y, &out_prev_pose->z);
+			out_prev_pose->angle = CL_PredSampleStepAngle(bang, out_sang, steps, prev_t);
+			out_prev_pose->drawangle = CL_PredSampleStepAngle(bdang, out_sdang, steps, prev_t);
+			out_prev_pose->subsector = R_PointInSubsector(out_prev_pose->x, out_prev_pose->y);
+		}
+	}
+	else if (out_prev_pose)
+	{
+		*out_prev_pose = *out_pose;
+	}
 
 	P_PredPopMapState();
 	cl_pred_active_flag = false;
@@ -7117,21 +8073,23 @@ static void CL_PredReplayRivalPlayer(
 	CL_PredRestoreRng(saved_rng, false, false);
 }
 
-// Netcode: Pick the closest rival racers, simulate them forward, and smoothly glide from their currently drawn pose
-static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean hold_steady)
+// Netcode: Pick the highest-priority rival racers (prioritizing targets ahead in our aim cone),
+// simulate them forward along our continuous PLL clock, and apply velocity-continuous blending.
+static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboolean hold_steady)
 {
 	typedef struct cand_rival_s
 	{
 		int32_t pidx;
-		fixed_t dist;
+		fixed_t score;
 		dboolean eligible;
 	} cand_rival_t;
 
 	cand_rival_t cands[MAXPLAYERS];
 	uint32_t cand_count = 0;
 	const mobj_t *pmo;
-	fixed_t range_rivals, range_exit, exit_eps, sc;
-	uint32_t n, i, j;
+	fixed_t range_rivals, range_fwd, range_exit, exit_eps, sc, fwd_cos, fwd_sin, vel_clamp;
+	angle_t aim_ang;
+	uint32_t sim_n, i, j;
 	dboolean keep_slot[CLPRED_MAX_EXTRAP_PLAYERS];
 
 	if (!cv_cl_movement_extrapplayers.value || !CL_PredIsEnabledInLevel() || !playeringame[consoleplayer])
@@ -7149,8 +8107,13 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 		return;
 	}
 
-	n = min(vis_n, (uint32_t)CLPRED_EXTRAP_STEPS);
-	if (n == 0)
+	{
+		double rc = (rival_clock > 0.0) ? ceil(rival_clock) : 0.0;
+		sim_n = (uint32_t)rc;
+	}
+	if (sim_n > CLPRED_EXTRAP_STEPS)
+		sim_n = CLPRED_EXTRAP_STEPS;
+	if (sim_n == 0)
 	{
 		memset(cl_pred.extrap_players, 0, sizeof(cl_pred.extrap_players));
 		cl_pred.extrap_player_count = 0;
@@ -7159,14 +8122,21 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 
 	sc = mapobjectscale > 0 ? mapobjectscale : FRACUNIT;
 	range_rivals = FixedMul(2048 * FRACUNIT, sc);
-	range_exit = FixedMul(3072 * FRACUNIT, sc);
+	range_fwd = FixedMul(3072 * FRACUNIT, sc);
+	range_exit = FixedMul(3584 * FRACUNIT, sc);
 	exit_eps = FixedMul(4 * FRACUNIT, sc);
+	vel_clamp = FixedMul(96 * FRACUNIT, sc);
 
-	// Collect nearby active rivals (also keep already-tracked rivals that entered pain or drifted out of range so they glide smoothly back)
+	aim_ang = cl_pred.pose_new.valid ? cl_pred.pose_new.angle : pmo->angle;
+	fwd_cos = FINECOSINE((aim_ang >> ANGLETOFINESHIFT) & FINEMASK);
+	fwd_sin = FINESINE((aim_ang >> ANGLETOFINESHIFT) & FINEMASK);
+
+	// Collect nearby active rivals (prioritizing karts ahead in our aim cone so 25-31p packs
+	// behind/beside us never crowd out the target we're actually shooting at!)
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
 		const player_t *rp;
-		fixed_t d;
+		fixed_t dx, dy, d, fwd_dot, score, active_range;
 		dboolean elig;
 		dboolean already_tracked = false;
 
@@ -7176,11 +8146,17 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 		if (!rp->mo || P_MobjWasRemoved(rp->mo) || rp->playerstate != PST_LIVE || rp->spectator || rp->respawn != 0)
 			continue;
 
-		d = R_PointToDist2(rp->mo->x, rp->mo->y, pmo->x, pmo->y);
+		dx = rp->mo->x - pmo->x;
+		dy = rp->mo->y - pmo->y;
+		d = R_PointToDist2(dx, dy, 0, 0);
 		if (d > range_exit)
 			continue;
 
-		elig = (d <= range_rivals) && CL_PredIsRivalEligible(rp);
+		fwd_dot = (d > 0) ? (FixedMul(FixedDiv(dx, d), fwd_cos) + FixedMul(FixedDiv(dy, d), fwd_sin)) : FRACUNIT;
+		active_range = (fwd_dot > (FRACUNIT >> 1)) ? range_fwd : range_rivals;
+		score = (fwd_dot > (FRACUNIT >> 1)) ? (d >> 1) : d;
+
+		elig = (d <= active_range) && CL_PredIsRivalEligible(rp);
 		if (!elig)
 		{
 			for (j = 0; j < CLPRED_MAX_EXTRAP_PLAYERS; j++)
@@ -7203,17 +8179,17 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 		}
 
 		cands[cand_count].pidx = (int32_t)i;
-		cands[cand_count].dist = d;
+		cands[cand_count].score = score;
 		cands[cand_count].eligible = elig;
 		cand_count++;
 	}
 
-	// Sort candidates by distance (nearest first; small N <= 32)
+	// Sort candidates by aim-cone priority score (lowest first; small N <= 32)
 	for (i = 0; i < cand_count; i++)
 	{
 		for (j = i + 1; j < cand_count; j++)
 		{
-			if (cands[j].dist < cands[i].dist)
+			if (cands[j].score < cands[i].score)
 			{
 				cand_rival_t tmp = cands[i];
 				cands[i] = cands[j];
@@ -7233,9 +8209,9 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 		int32_t slot = -1;
 		dboolean existed = false;
 		cl_pred_pose_t prev_pose, next_pose;
-		uint32_t use_n = cands[i].eligible ? n : 0;
-		uint32_t prev_step = (use_n > 0) ? (use_n - 1) : 0;
+		uint32_t use_n = cands[i].eligible ? sim_n : 0;
 		fixed_t drawn_x = 0, drawn_y = 0, drawn_z = 0;
+		fixed_t drawn_vx = 0, drawn_vy = 0, drawn_vz = 0;
 		angle_t drawn_ang = 0;
 		dboolean had_drawn = false;
 
@@ -7278,31 +8254,36 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 
 		keep_slot[slot] = true;
 
-		// Capture where this rival was just drawn at the end of the previous local tic (ezQuake drawn_origin pattern)
+		// Capture where this rival was just drawn AND its rendered velocity (for C1 velocity blending!)
 		if (existed && cl_pred.extrap_players[slot].pose_new.valid)
 		{
-			drawn_x = cl_pred.extrap_players[slot].pose_new.x + cl_pred.extrap_players[slot].smooth_err_x;
-			drawn_y = cl_pred.extrap_players[slot].pose_new.y + cl_pred.extrap_players[slot].smooth_err_y;
-			drawn_z = cl_pred.extrap_players[slot].pose_new.z + cl_pred.extrap_players[slot].smooth_err_z;
-			drawn_ang = cl_pred.extrap_players[slot].pose_new.drawangle + (angle_t)cl_pred.extrap_players[slot].smooth_err_drawangle;
+			const cl_pred_pose_t *po = cl_pred.extrap_players[slot].pose_old.valid
+				? &cl_pred.extrap_players[slot].pose_old : &cl_pred.extrap_players[slot].pose_new;
+			const cl_pred_pose_t *pn = &cl_pred.extrap_players[slot].pose_new;
+			drawn_x = pn->x + cl_pred.extrap_players[slot].smooth_err_x;
+			drawn_y = pn->y + cl_pred.extrap_players[slot].smooth_err_y;
+			drawn_z = pn->z + cl_pred.extrap_players[slot].smooth_err_z;
+			drawn_vx = (pn->x - po->x) + cl_pred.extrap_players[slot].smooth_vel_x;
+			drawn_vy = (pn->y - po->y) + cl_pred.extrap_players[slot].smooth_vel_y;
+			drawn_vz = (pn->z - po->z) + cl_pred.extrap_players[slot].smooth_vel_z;
+			drawn_ang = pn->drawangle + (angle_t)cl_pred.extrap_players[slot].smooth_err_drawangle;
 			had_drawn = true;
 		}
 
 		memset(&prev_pose, 0, sizeof(prev_pose));
 		memset(&next_pose, 0, sizeof(next_pose));
 
-		// Single-pass rival replay: ALWAYS captures prev_pose = 1 tic before next_pose (step use_n - 1)
-		// so pose_old -> pose_new is always an exact 1x-speed 1-tic segment (never 2x-6x burst fast-forward!).
-		CL_PredReplayRivalPlayer(pidx, use_n, prev_step, &prev_pose, &next_pose,
+		CL_PredReplayRivalPlayer(pidx, use_n, rival_clock, &prev_pose, &next_pose,
 			cl_pred.extrap_players[slot].step_x,
 			cl_pred.extrap_players[slot].step_y,
-			cl_pred.extrap_players[slot].step_z);
+			cl_pred.extrap_players[slot].step_z,
+			cl_pred.extrap_players[slot].step_angle,
+			cl_pred.extrap_players[slot].step_drawangle);
 
 		if (use_n == 0)
 		{
 			// Ineligible rival (spinning out in pain or gliding out past range):
-			// Interpolate across their real 1-tic confirmed step [old -> cur] instead of collapsing pose_old == pose_new
-			// so remaining smooth_err decays cleanly to 0 with zero 35 Hz sawtooth!
+			// Interpolate across their real 1-tic confirmed step [old -> cur] with pure C0 glide (no velocity overshoot!)
 			prev_pose = next_pose;
 			if (sv_adv > 0 && !rp->mo->resetinterp)
 			{
@@ -7328,7 +8309,7 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 
 		if (had_drawn && !rp->mo->resetinterp)
 		{
-			// Start the new 1-tic glide from exact drawn_origin (C0 continuous across stalls, bursts, & coast decay!)
+			// Start the new 1-tic glide from exact drawn_origin + C1 velocity match (Guardrail #4: skip velocity blend on pain/stop!)
 			fixed_t ex = drawn_x - prev_pose.x;
 			fixed_t ey = drawn_y - prev_pose.y;
 			fixed_t ez = drawn_z - prev_pose.z;
@@ -7347,6 +8328,21 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 				cl_pred.extrap_players[slot].smooth_err_y = ey;
 				cl_pred.extrap_players[slot].smooth_err_z = ez;
 				cl_pred.extrap_players[slot].smooth_err_drawangle = edang;
+				if (use_n > 0 && !hold_steady && !P_PlayerInPain(rp))
+				{
+					fixed_t nvx = next_pose.x - prev_pose.x;
+					fixed_t nvy = next_pose.y - prev_pose.y;
+					fixed_t nvz = next_pose.z - prev_pose.z;
+					cl_pred.extrap_players[slot].smooth_vel_x = CLAMP(drawn_vx - nvx, -vel_clamp, vel_clamp);
+					cl_pred.extrap_players[slot].smooth_vel_y = CLAMP(drawn_vy - nvy, -vel_clamp, vel_clamp);
+					cl_pred.extrap_players[slot].smooth_vel_z = CLAMP(drawn_vz - nvz, -vel_clamp, vel_clamp);
+				}
+				else
+				{
+					cl_pred.extrap_players[slot].smooth_vel_x = 0;
+					cl_pred.extrap_players[slot].smooth_vel_y = 0;
+					cl_pred.extrap_players[slot].smooth_vel_z = 0;
+				}
 			}
 		}
 		else if (cv_cl_movement_smooth.value && !rp->mo->resetinterp && use_n > 0)
@@ -7360,6 +8356,9 @@ static void CL_PredUpdateExtrapPlayers(uint32_t vis_n, uint32_t sv_adv, dboolean
 				cl_pred.extrap_players[slot].smooth_err_x = ex;
 				cl_pred.extrap_players[slot].smooth_err_y = ey;
 				cl_pred.extrap_players[slot].smooth_err_z = ez;
+				cl_pred.extrap_players[slot].smooth_vel_x = 0;
+				cl_pred.extrap_players[slot].smooth_vel_y = 0;
+				cl_pred.extrap_players[slot].smooth_vel_z = 0;
 				cl_pred.extrap_players[slot].smooth_err_drawangle = (int32_t)(rp->drawangle - prev_pose.drawangle);
 			}
 			else
