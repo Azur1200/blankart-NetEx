@@ -33,6 +33,7 @@
 #include "info.h"
 #include "v_video.h"
 #include "st_stuff.h"
+#include "cl_predict.h"
 #include "command.h"
 #include "m_random.h"
 #include "k_objects.h"
@@ -721,7 +722,7 @@ static dboolean isDisplayPlayerAttacker(player_t* p)
 }
 
 static dboolean canUseHudfeed(void) {
-	if (dedicated || rendermode == render_none) return false;
+	if (dedicated || rendermode == render_none || P_IsPredicting()) return false;
 	return cv_hudfeed_enabled.value;
 }
 

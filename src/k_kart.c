@@ -1074,7 +1074,7 @@ static void K_SetPlayerBumped(player_t *player, mobj_t *comparemobj)
 			S_StartSound(player->mo, sfx_s3k6e);
 		}
 
-		if (comparemobj->player != NULL && comparemobj->player->attractionattack)
+		if (!P_IsPredicting() && comparemobj->player != NULL && comparemobj->player->attractionattack)
 		{
 			comparemobj->player->attractionattack = 0;
 			comparemobj->player->attractionattack_hipower = 0;
@@ -2411,7 +2411,7 @@ void K_KartPainEnergyFling(player_t *player)
 	fixed_t z;
 
 	// Better safe than sorry.
-	if (!player)
+	if (!player || P_IsPredicting())
 		return;
 
 	// P_PlayerRingBurst: "There's no ring spilling in kart, so I'm hijacking this for the same thing as TD"
@@ -3416,6 +3416,9 @@ void K_PlayHitEmSound(mobj_t *source, mobj_t *other)
 
 void K_TryHurtSoundExchange(mobj_t *victim, mobj_t *attacker)
 {
+	if (P_IsPredicting())
+		return;
+
 	if (victim == NULL || P_MobjWasRemoved(victim) == true || victim->player == NULL)
 	{
 		return;
@@ -4891,7 +4894,7 @@ void K_BattleAwardHit(player_t *player, player_t *victim, mobj_t *inflictor, uin
 	uint8_t points = 1;
 	dboolean trapItem = false;
 
-	if (player == NULL || victim == NULL)
+	if (player == NULL || victim == NULL || P_IsPredicting())
 	{
 		// Invalid player or victim
 		return;
@@ -5532,7 +5535,7 @@ void K_DestroyBumpers(player_t *player, uint8_t amount)
 {
 	uint8_t oldBumpers = player->bumper;
 
-	if (!(gametypes[gametype]->rules & GTR_BUMPERS))
+	if (P_IsPredicting() || !(gametypes[gametype]->rules & GTR_BUMPERS))
 	{
 		return;
 	}
@@ -5555,7 +5558,7 @@ void K_TakeBumpersFromPlayer(player_t *player, player_t *victim, uint8_t amount)
 
 	uint8_t tookBumpers = 0;
 
-	if (!(gametypes[gametype]->rules & GTR_BUMPERS))
+	if (P_IsPredicting() || !(gametypes[gametype]->rules & GTR_BUMPERS))
 	{
 		return;
 	}
@@ -6669,7 +6672,7 @@ void K_PuntMine(mobj_t *origMine, mobj_t *punter)
 	fixed_t spd;
 	mobj_t *mine;
 
-	if (!origMine || P_MobjWasRemoved(origMine))
+	if (!origMine || P_MobjWasRemoved(origMine) || P_IsPredicting())
 		return;
 
 	// This guarantees you hit a mine being dragged
@@ -7107,7 +7110,7 @@ void K_DropHnextList(player_t *player)
 	dboolean dropall = true;
 	dboolean ponground = true;
 
-	if (work == NULL || P_MobjWasRemoved(work))
+	if (work == NULL || P_MobjWasRemoved(work) || P_IsPredicting())
 	{
 		return;
 	}
@@ -7354,7 +7357,7 @@ void K_PopPlayerShield(player_t *player)
 			break;
 	}
 
-	if (!P_MobjWasRemoved(player->shieldtracer))
+	if (!P_IsPredicting() && !P_MobjWasRemoved(player->shieldtracer))
 		P_RemoveMobj(player->shieldtracer);
 	K_UnsetItemOut(player);
 }
@@ -7533,6 +7536,8 @@ mobj_t *K_CreatePaperItem(fixed_t x, fixed_t y, fixed_t z, angle_t angle, int8_t
 // For getting EXTRA hit!
 void K_DropItems(player_t *player)
 {
+	if (P_IsPredicting())
+		return;
 	K_DropHnextList(player);
 
 	if (player->mo && !P_MobjWasRemoved(player->mo))
@@ -13999,7 +14004,7 @@ void K_GetPlayerNumber(void)
 //
 void K_StripItems(player_t *player)
 {
-	if (LUA_HookKartStripItems(player, player->itemtype))
+	if (P_IsPredicting() || LUA_HookKartStripItems(player, player->itemtype))
 		return;
 
 	K_DropRocketSneaker(player);
@@ -14279,12 +14284,13 @@ int32_t K_GetShieldFromPlayer(const player_t *player)
 {
 	if (P_IsPredicting())
 	{
-		if (player->equippeditem == KITEM_FLAMESHIELD)
-			return KSHIELD_FLAME;
-		if (player->equippeditem == KITEM_BUBBLESHIELD)
-			return KSHIELD_BUBBLE;
-		if (player->equippeditem == KITEM_NONE)
-			return KSHIELD_NONE;
+		switch (player->equippeditem)
+		{
+			case KITEM_FLAMESHIELD:   return KSHIELD_FLAME;
+			case KITEM_BUBBLESHIELD:  return KSHIELD_BUBBLE;
+			case KITEM_THUNDERSHIELD: return K_IsKartItemAlternate(KITEM_THUNDERSHIELD) ? KSHIELD_ATTRACTION : KSHIELD_THUNDER;
+			default:                  return KSHIELD_NONE;
+		}
 	}
 
 	if (P_MobjWasRemoved(player->shieldtracer))

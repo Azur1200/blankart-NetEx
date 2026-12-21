@@ -12634,9 +12634,14 @@ size_t iquehead = 0, iquetail = 0;
 #endif
 void P_RemoveMobj(mobj_t *mobj)
 {
-	// [Netcode] During shadow prediction, simply discard scratch ghost spawns without touching real world state
+	// [Netcode] During shadow prediction, mark detached copy dead & discard scratch ghost spawns without touching real world state
 	if (P_IsPredicting())
 	{
+		if (mobj)
+		{
+			mobj->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SPECIAL);
+			mobj->health = 0;
+		}
 		CL_PredDiscardScratchMobj(mobj);
 		return;
 	}

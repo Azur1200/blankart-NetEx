@@ -1407,6 +1407,19 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, uint8_t damag
 {
 	mobj_t *mo;
 
+	// [Netcode] During shadow prediction, simply mark the detached shadow copy dead without
+	// touching real world lists, Lua hooks, score/stats, or death shrapnel.
+	if (P_IsPredicting())
+	{
+		if (target)
+		{
+			target->flags &= ~(MF_SHOOTABLE|MF_FLOAT|MF_SPECIAL);
+			target->flags2 &= ~(MF2_SKULLFLY|MF2_NIGHTSPULL);
+			target->health = 0;
+		}
+		return;
+	}
+
 	if (target->flags & (MF_ENEMY|MF_BOSS))
 		target->momx = target->momy = target->momz = 0;
 
@@ -2796,7 +2809,7 @@ void P_PlayerRingBurst(player_t *player, int32_t num_rings)
 		return;
 
 	// Better safe than sorry.
-	if (!player)
+	if (!player || P_IsPredicting())
 		return;
 
 	// Have a shield? You get hit, but don't lose your rings!

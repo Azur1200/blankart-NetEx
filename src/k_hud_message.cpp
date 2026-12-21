@@ -23,6 +23,7 @@
 #include "g_party.h"
 
 #include "k_bot.h"
+#include "cl_predict.h"
 
 #include "cxxutil.hpp"
 
@@ -126,6 +127,8 @@ static std::vector<messagestate_t> messagestates{MAXSPLITSCREENPLAYERS};
 
 void K_AddMessage(const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
+	if (P_IsPredicting())
+		return;
 	for (auto &state : messagestates)
 	{
 		if (interrupt)
@@ -150,7 +153,7 @@ void K_ClearPersistentMessages()
 // Return value can be used for "paired" splitscreen messages, true = was displayed
 void K_AddMessageForPlayer(player_t *player, const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
-	if (!player)
+	if (!player || P_IsPredicting())
 		return;
 
 	if (player && !P_IsDisplayPlayer(player))

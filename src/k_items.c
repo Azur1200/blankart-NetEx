@@ -2097,6 +2097,9 @@ void K_DoThunderShield(player_t *player)
 	fixed_t sy;
 	angle_t an;
 
+	if (P_IsPredicting())
+		return;
+
 	S_StartSound(player->mo, sfx_zio3);
 	K_ThunderShieldAttack(player->mo, (cv_kartthunder_radius.value + THUNDERSPRITE) * FRACUNIT);
 
@@ -2146,6 +2149,9 @@ void K_DoAttractionShield(player_t *player, fixed_t power)
 	fixed_t sy;
 	angle_t an;
 
+	if (P_IsPredicting())
+		return;
+
 	if (S_SoundPlaying(player->mo, sfx_vwre))
 	{
 		S_StopSoundByID(player->mo, sfx_vwre);
@@ -2194,7 +2200,7 @@ void K_DoAttractionShield(player_t *player, fixed_t power)
 #define SHARDROT (360 * FRACUNIT / 40)
 void K_BreakBubbleShield(player_t* player)
 {
-	if (K_GetShieldFromPlayer(player) != KSHIELD_BUBBLE)
+	if (P_IsPredicting() || K_GetShieldFromPlayer(player) != KSHIELD_BUBBLE)
 		return;
 
 	const int32_t flip = P_MobjFlip(player->mo);
@@ -2426,6 +2432,8 @@ void K_SpawnEggMineBumpEffect(mobj_t *mo)
 void K_DoEggMineStrip(mobj_t *tmo, mobj_t *inflictor, mobj_t *source)
 {
 	(void)source;
+	if (P_IsPredicting())
+		return;
 	if (inflictor && (inflictor->type == MT_LANDMINE || inflictor->type == MT_EGGMINE))
 	{
 		if (tmo->player && P_CanPickupItem(tmo->player, PICKUPITEM_EGGMINE))

@@ -3,6 +3,7 @@
 #include "g_game.h"
 #include "byteptr.h"
 #include "z_zone.h"
+#include "cl_predict.h"
 
 kartstats_t kartstats = {0};
 
@@ -50,7 +51,7 @@ void K_StatTicker(void)
 
 void K_StatPlayerHit(player_t *victim, player_t *source)
 {
-	if (demo.playback)
+	if (demo.playback || P_IsPredicting())
 		return;
 
 	if (victim == &players[consoleplayer])
@@ -64,7 +65,7 @@ void K_StatPlayerHit(player_t *victim, player_t *source)
 
 void K_StatPlayerSink(player_t *victim, player_t *source)
 {
-	if (demo.playback)
+	if (demo.playback || P_IsPredicting())
 		return;
 
 	if (victim == &players[consoleplayer])

@@ -20,6 +20,7 @@
 #include "d_netcmd.h"
 #include "p_local.h"
 #include "st_stuff.h"
+#include "cl_predict.h"
 
 #include "r_fps.h"
 
@@ -279,7 +280,7 @@ static void K_DirectorSwitchRandom(void)
 
 void K_DirectorFollowAttack(player_t *player, mobj_t *inflictor, mobj_t *source)
 {
-	if (!K_DirectorIsEnabled())
+	if (P_IsPredicting() || !K_DirectorIsEnabled())
 	{
 		return;
 	}

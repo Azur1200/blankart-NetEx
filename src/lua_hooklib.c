@@ -25,6 +25,7 @@
 #include "lua_profile.h"
 
 #include "command.h"
+#include "cl_predict.h"
 #include "m_perfstats.h"
 #include "d_netcmd.h" // for cv_perfstats
 #include "i_system.h" // I_GetPreciseTime
@@ -336,6 +337,10 @@ static dboolean init_hook_type
 		int          nonzero
 ){
 	hook->status = status;
+
+	// [Netcode] Central Lua sandbox wall: never invoke Lua hooks during read-only shadow prediction
+	if (P_IsPredicting())
+		return false;
 
 	if (nonzero)
 	{

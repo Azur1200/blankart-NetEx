@@ -33,6 +33,7 @@
 #include "p_mobj.h"
 #include "p_slopes.h"
 #include "k_kart.h"
+#include "k_collide.h"
 #include "k_battle.h"
 #include "k_hud.h"
 #include "k_bot.h"
@@ -547,37 +548,6 @@ uint32_t SV_PredGetAckSeqForTic(int32_t node, tic_t tic)
 #define CLPRED_VIS_COAST_MAX 2u
 #define CLPRED_VIS_COAST_DECAY 35u
 
-typedef enum cl_pred_hit_e
-{
-	CLPRED_HIT_NONE = 0,
-	CLPRED_HIT_SHIELD_CLASH = 1, // Circling/trailed hnext item physically intercepted hazard
-	CLPRED_HIT_FLAME_MELT = 2,   // Active Flame Shield (flamestore > 0) melted meltable hazard
-	CLPRED_HIT_BUBBLE_DEF = 3,   // Idle Bubble Shield popped to block non-explosion hit
-	CLPRED_HIT_GROWN_ORBI = 4,   // Grown/Invincible/Flashing equal-mass Orbinaut/Jawz knockback
-	CLPRED_HIT_SPINOUT = 5,      // Standard spinout hit (Banana, Ballhog, non-target SPB, Sink, custom Lua)
-	CLPRED_HIT_ORBI = 6,         // Orbinaut / Jawz / Jawz Dud damaging hit
-	CLPRED_HIT_FLIP = 7,         // Flipover hit (EggMine health > 2, Landmine)
-	CLPRED_HIT_MINE = 8,         // Armed SSMine proximity blast or targeted SPB explosion
-} cl_pred_hit_e;
-
-typedef struct cl_pred_hit_info_s
-{
-	uint8_t kind;
-	uint32_t seq;
-	fixed_t x, y, z;
-	fixed_t omx, omy;
-	const mobj_t *mo;
-	const mobj_t *shield;
-	dboolean hide_hazard;
-	dboolean latched;
-	uint32_t latched_tics;
-} cl_pred_hit_info_t;
-
-static inline dboolean CL_PredIsDamagingHit(uint8_t kind)
-{
-	return (kind >= CLPRED_HIT_SPINOUT && kind <= CLPRED_HIT_MINE);
-}
-
 typedef struct cl_pred_tx_s
 {
 	uint32_t seq;
@@ -777,6 +747,7 @@ typedef struct cl_pred_state_s
 	angle_t last_delta_angle;
 	uint32_t shadow_replays;
 	uint32_t rng_violations;
+	uint32_t state_violations;
 
 	// Visual pose, sub-tic lerp endpoints, smooth reconciliation
 	cl_pred_pose_t pose_old;
@@ -818,6 +789,8 @@ typedef struct cl_pred_state_s
 	dboolean recording_step_attack_edge;
 	const mobj_t *shadow_work_mo;
 	const mobj_t *real_console_mo;
+	const mobj_t *shadow_hazard_mo;
+	const mobj_t *real_hazard_mo;
 	uint32_t shadow_kart_overlap_cur;
 	uint32_t prev_shadow_kart_overlap;
 
@@ -909,15 +882,23 @@ typedef struct cl_pred_state_s
 	uint8_t prev_shadow_laps;
 	cl_pred_seq_cue_t lap_cues[CLPRED_SEQ_SLOTS];
 
-	// Extrapolated item, grown-orbi, proximity-mine & item-box pickup cue state (exact seq-matched)
-	cl_pred_hit_info_t shadow_hit;
-	dboolean prev_shadow_hit_latched;
+	// Shadow pain handoff & temporary hazard hides / item-box pickup cues (exact seq-matched)
+	dboolean prev_shadow_in_pain;
 	dboolean prev_server_in_pain;
 	cl_pred_seq_cue_t item_hit_cues[CLPRED_SEQ_SLOTS];
 	cl_pred_seq_cue_t mine_cues[CLPRED_SEQ_SLOTS];
 	mobj_t *shadow_itembox_hit;
 	uint32_t shadow_itembox_seq;
 	cl_pred_seq_cue_t itembox_cues[CLPRED_SEQ_SLOTS];
+
+#define CLPRED_MAX_PENDING_HIDES   8
+	struct
+	{
+		const mobj_t *mo;
+		uint32_t seq;
+		dboolean is_mine_sound;
+	} pending_hides[CLPRED_MAX_PENDING_HIDES];
+	uint32_t pending_hide_count;
 
 #define CLPRED_MAX_BROKEN_BOXES    8
 	struct
@@ -1139,9 +1120,9 @@ static dboolean CL_PredStepChaseCamera(player_t *player, camera_t *thiscam, dboo
 static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_steps, cl_pred_pose_t *out_recon_pose);
 static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolean hold_steady);
 static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboolean hold_steady);
-static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
-	const mobj_t *const *ignored_mos, uint32_t ignored_count,
-	cl_pred_hit_info_t *out_hit, mobj_t **out_hit_box);
+static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx, uint32_t step_seq,
+	const mobj_t **ignored_mos, uint32_t *ignored_count, uint32_t ignored_cap,
+	mobj_t **out_hit_box);
 static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t step_seq);
 static void CL_PredFlushAndStepGhostProjs(uint32_t n);
 
@@ -1654,6 +1635,8 @@ static void CL_PredResetVisualState(void)
 	cl_pred.recording_step_attack_edge = false;
 	cl_pred.shadow_work_mo = NULL;
 	cl_pred.real_console_mo = NULL;
+	cl_pred.shadow_hazard_mo = NULL;
+	cl_pred.real_hazard_mo = NULL;
 	cl_pred.shadow_kart_overlap_cur = 0;
 	cl_pred.prev_shadow_kart_overlap = 0;
 	cl_pred.shadow_sound_event_count = 0;
@@ -1672,9 +1655,9 @@ static void CL_PredResetVisualState(void)
 	cl_pred.auto_vfx_cue_next = 0;
 	cl_pred.prev_shadow_laps = (playeringame[consoleplayer] ? players[consoleplayer].laps : 0);
 	memset(cl_pred.lap_cues, 0, sizeof(cl_pred.lap_cues));
-	memset(&cl_pred.shadow_hit, 0, sizeof(cl_pred.shadow_hit));
-	cl_pred.prev_shadow_hit_latched = false;
+	cl_pred.prev_shadow_in_pain = false;
 	cl_pred.prev_server_in_pain = false;
+	cl_pred.pending_hide_count = 0;
 	memset(cl_pred.item_hit_cues, 0, sizeof(cl_pred.item_hit_cues));
 	memset(cl_pred.mine_cues, 0, sizeof(cl_pred.mine_cues));
 	cl_pred.shadow_itembox_hit = NULL;
@@ -2383,134 +2366,33 @@ static dboolean CL_PredIsCosmeticRngClass(pr_class_t c)
 	}
 }
 
-// Netcode: Apply purely visual S_KART_SPINOUT pose + rotation on predicted damaging item contact
-// without mutating authoritative player/director/stats state or triggering sky-launches.
-static void CL_PredApplyHitSpinPose(player_t *p, const mobj_t *mo, uint32_t latched_tics, cl_pred_pose_t *pose)
+// Netcode: Read-only RAM sync watchdog (debug/PARANOIA only): hashes all OTHER players' structs
+// and shared match globals before & after shadow replay to prove mathematically that zero bytes leak!
+static uint64_t CL_PredHashOtherPlayersState(void)
 {
-	const state_t *st;
-	skin_t *skin;
+	uint64_t h = 14695981039346656037ULL;
+	int32_t i;
 
-	if (!p || !mo || !pose || !pose->valid || latched_tics == 0 || P_PlayerInPain(p))
-		return;
+	h = (h ^ (uint64_t)gamestate) * 1099511628211ULL;
+	h = (h ^ (uint64_t)leveltime) * 1099511628211ULL;
+	h = (h ^ (uint64_t)numgotboxes) * 1099511628211ULL;
 
-	st = &states[S_KART_SPINOUT];
-	skin = (skin_t *)mo->skin;
-	if (st->sprite == SPR_PLAY && skin != NULL)
+	for (i = 0; i < MAXPLAYERS; i++)
 	{
-		uint8_t spr2 = P_GetSkinSprite2(skin, st->frame & FF_FRAMEMASK, p);
-		uint8_t numframes = skin->sprites[spr2].numframes;
-		uint16_t frame = (numframes > 0) ? (uint16_t)((latched_tics - 1) % numframes) : 0;
-		pose->sprite = SPR_PLAY;
-		pose->sprite2 = spr2;
-		pose->frame = frame | (st->frame & ~FF_FRAMEMASK);
-		if (P_PlayerFullbright(p))
-			pose->frame |= FF_FULLBRIGHT;
+		const uint8_t *bytes;
+		size_t b;
+		if (i == consoleplayer || !playeringame[i])
+			continue;
+		bytes = (const uint8_t *)&players[i];
+		for (b = 0; b < sizeof(player_t); b++)
+			h = (h ^ (uint64_t)bytes[b]) * 1099511628211ULL;
 	}
-
-	// Match real spinout spin speed (spinouttimer/8 == 6 -> ANGLE_11hh * 6 per tic)
-	pose->drawangle -= (angle_t)(ANGLE_11hh * 6 * latched_tics);
-	pose->rollangle = 0;
-}
-
-// Netcode: Apply initial horizontal hit-brake on predicted damaging contact (no Z sky-launches!)
-static void CL_PredApplyInitialHitBrake(player_t *player, mobj_t *smo, const cl_pred_hit_info_t *hit)
-{
-	const uint8_t hit_kind = hit->kind;
-	fixed_t top_spd = K_GetKartSpeed(player, true, true);
-	fixed_t cur_spd = R_PointToDist2(0, 0, smo->momx, smo->momy);
-	fixed_t sc = (smo->scale > 0) ? smo->scale : FRACUNIT;
-
-	// Clear boosts & active drift just like P_DamageMobj so the kart can't boost right through the hazard
-	player->drift = 0;
-	player->driftcharge = 0;
-	player->driftboost = 0;
-	player->recoverydash = 0;
-	player->recoverydashcharge = 0;
-	player->airdriftspeed = 0;
-	player->ringboost = 0;
-	player->glanceDir = 0;
-	player->kickstartaccel = 0;
-	player->pflags &= ~(PF_GAINAX | PF_KICKSTARTACCEL);
-
-	if (hit_kind == CLPRED_HIT_ORBI || hit_kind == CLPRED_HIT_FLIP || hit_kind == CLPRED_HIT_MINE)
-	{
-		player->sneakertimer = 0;
-		player->numsneakers = 0;
-		player->numpanels = 0;
-		player->flamestore = 0;
-		player->flamedash = 0;
-		player->bubbleboost = 0;
-		smo->flags2 &= ~MF2_WATERRUN;
-	}
-
-	if (hit_kind == CLPRED_HIT_MINE)
-	{
-		smo->momx /= 4;
-		smo->momy /= 4;
-	}
-	else if (hit_kind == CLPRED_HIT_FLIP)
-	{
-		fixed_t target_spd = FixedMul(FLIPOVERSPEED, sc) + (cur_spd / 8);
-		if (cur_spd > target_spd && cur_spd > 0)
-		{
-			fixed_t ratio = FixedDiv(target_spd, cur_spd);
-			smo->momx = FixedMul(smo->momx, ratio);
-			smo->momy = FixedMul(smo->momy, ratio);
-		}
-	}
-	else if (hit_kind == CLPRED_HIT_ORBI)
-	{
-		// Mirror K_KartBouncing impact deflection for moving Orbinauts/Jawz so head-on hits arrest/deflect cleanly
-		if (hit->omx != 0 || hit->omy != 0)
-		{
-			fixed_t dx = smo->x - hit->x;
-			fixed_t dy = smo->y - hit->y;
-			fixed_t dist = R_PointToDist2(0, 0, dx, dy);
-			if (dist > 0)
-			{
-				fixed_t nx = FixedDiv(dx, dist);
-				fixed_t ny = FixedDiv(dy, dist);
-				fixed_t rel_vx = smo->momx - hit->omx;
-				fixed_t rel_vy = smo->momy - hit->omy;
-				fixed_t dot = FixedMul(rel_vx, nx) + FixedMul(rel_vy, ny);
-				if (dot < 0)
-				{
-					smo->momx -= FixedMul(dot, nx);
-					smo->momy -= FixedMul(dot, ny);
-				}
-			}
-		}
-		smo->momx /= 2;
-		smo->momy /= 2;
-	}
-	else // CLPRED_HIT_SPINOUT: Banana / Ballhog / custom Lua spinout
-	{
-		fixed_t half_top = top_spd / 2;
-		fixed_t min_spd = top_spd / 4;
-		if (cur_spd > half_top && cur_spd > 0)
-		{
-			fixed_t damped = (cur_spd * 3) / 4;
-			if (damped < half_top)
-				damped = half_top;
-			{
-				fixed_t ratio = FixedDiv(damped, cur_spd);
-				smo->momx = FixedMul(smo->momx, ratio);
-				smo->momy = FixedMul(smo->momy, ratio);
-			}
-		}
-		else if (cur_spd < min_spd && min_spd > 0)
-		{
-			P_InstaThrust(smo, smo->angle, min_spd);
-		}
-	}
-
-	player->rmomx = smo->momx - player->cmomx;
-	player->rmomy = smo->momy - player->cmomy;
-	player->speed = R_PointToDist2(0, 0, player->rmomx, player->rmomy);
+	return h;
 }
 
 // Netcode: Core shadow simulator: temporarily steps our kart forward for N unconfirmed inputs,
-// then restores the real server-confirmed player, RNG, and map globals bit-for-bit
+// running BlanKart's REAL collision, damage, and bounce functions on air-gapped stack copies,
+// then restores the real server-confirmed player, RNG, and map globals bit-for-bit.
 static void CL_PredReplayOnConsolePlayer(
 	const player_t *base_player,
 	const mobj_t *base_mo,
@@ -2525,7 +2407,6 @@ static void CL_PredReplayOnConsolePlayer(
 	cl_pred_pose_t *out_recon_pose,
 	player_t *out_player,
 	mobj_t *out_mo,
-	cl_pred_hit_info_t *out_hit,
 	mobj_t **out_hit_box,
 	uint32_t *out_box_seq)
 {
@@ -2534,16 +2415,18 @@ static void CL_PredReplayOnConsolePlayer(
 	tic_t saved_leveltime;
 	uint32_t saved_rng[PRNUMCLASS];
 	uint32_t k;
-	cl_pred_hit_info_t hinfo;
-	const mobj_t *ignored_mos[8];
+	const mobj_t *ignored_mos[12];
 	uint32_t ignored_count = 0;
 	mobj_t *hit_box = NULL;
 	uint32_t box_seq = 0;
+	dboolean check_watchdog = (cv_cl_movement_debug.value >= 2);
+	uint64_t pre_state_hash = 0;
 
 	I_Assert(!cl_pred_active_flag);
 	I_Assert(base_player != NULL && base_mo != NULL && out_player != NULL && out_mo != NULL);
 
-	memset(&hinfo, 0, sizeof(hinfo));
+	if (check_watchdog)
+		pre_state_hash = CL_PredHashOtherPlayersState();
 
 	saved_player = players[consoleplayer];
 	saved_leveltime = leveltime;
@@ -2557,9 +2440,11 @@ static void CL_PredReplayOnConsolePlayer(
 	else
 		P_PredInitTouchingSectorsFromMobj(base_mo);
 
-	// Run directly on players[consoleplayer] so any (player - players) index
-	// arithmetic inside kart helpers resolves to consoleplayer cleanly.
+	// Run directly on players[consoleplayer] with ALL external pointers air-gapped so real world
+	// objects (shieldtracer, arrowbullet, hnext, other players) can never be reached or mutated.
 	players[consoleplayer] = *base_player;
+	players[consoleplayer].shieldtracer = NULL;
+	players[consoleplayer].arrowbullet = NULL;
 	work_mo = *base_mo;
 	CL_PredDetachShadowMobj(&work_mo, &players[consoleplayer]);
 	players[consoleplayer].mo = &work_mo;
@@ -2590,20 +2475,6 @@ static void CL_PredReplayOnConsolePlayer(
 		*pcmd = cmds[k];
 		pcmd->latency = min(((leveltime & TICCMD_LATENCYMASK) - pcmd->latency) & TICCMD_LATENCYMASK, MAXPREDICTTICS - 1);
 
-		// While latched in predicted item-hit braking, neutralize gas/steer/drift inputs so the
-		// shadow kart smoothly coasts/decelerates with real track friction instead of driving right through
-		if (hinfo.latched)
-		{
-			pcmd->forwardmove = 0;
-			pcmd->sidemove = 0;
-			pcmd->turning = 0;
-			pcmd->buttons &= ~(BT_ACCELERATE | BT_BRAKE | BT_DRIFT | BT_ATTACK);
-			players[consoleplayer].drift = 0;
-			players[consoleplayer].driftcharge = 0;
-			players[consoleplayer].kickstartaccel = 0;
-			players[consoleplayer].pflags &= ~PF_KICKSTARTACCEL;
-		}
-
 		// Netcode: Mirror temporary PreThinkFrame and post-native Lua mod boost tweaks
 		applied_pre_scale = CL_PredApplyLuaPreBoost(&players[consoleplayer], &work_mo, lvis, &saved_pre_scale);
 		P_PredClearCrossedFinishLines();
@@ -2612,67 +2483,23 @@ static void CL_PredReplayOnConsolePlayer(
 			work_mo.scale = saved_pre_scale;
 		CL_PredApplyLuaPostBoost(&players[consoleplayer], lvis);
 
-		// Automatic 0ms local throw/drop preview captured at the exact post-PlayerThink state
-		// (matching where K_MoveKartPlayer -> K_ThrowKartItem spawns on the real server!)
-		if (allow_dynamic_extrap && cl_pred.recording_kart_bump && cl_pred.recording_step_attack_edge && !hinfo.latched)
+		// Automatic 0ms forward throw preview captured at exact post-PlayerThink state
+		if (allow_dynamic_extrap && cl_pred.recording_kart_bump && cl_pred.recording_step_attack_edge
+			&& !P_PlayerInPain(&players[consoleplayer]))
+		{
 			CL_PredTryRecordLocalThrow(&players[consoleplayer], &work_mo, step_seq);
+		}
 
 		// Mirror THINK_MAIN surface thinkers (carrying conveyors, sector/FOF friction, wind/water pushers)
 		P_PredApplySurfaceThinkers(&work_mo);
 		P_PredPlayerMobjThink(&work_mo);
 
-		if (hinfo.latched)
+		if (allow_dynamic_extrap)
 		{
-			hinfo.latched_tics++;
-			if (hinfo.kind == CLPRED_HIT_MINE)
-			{
-				work_mo.momx = (work_mo.momx * 3) / 4;
-				work_mo.momy = (work_mo.momy * 3) / 4;
-			}
-			else if (hinfo.kind == CLPRED_HIT_SPINOUT)
-			{
-				fixed_t min_spd = K_GetKartSpeed(&players[consoleplayer], false, true) / 4;
-				fixed_t cur_spd = R_PointToDist2(0, 0, work_mo.momx, work_mo.momy);
-				if (cur_spd > 0 && cur_spd < min_spd)
-				{
-					fixed_t ratio = FixedDiv(min_spd, cur_spd);
-					work_mo.momx = FixedMul(work_mo.momx, ratio);
-					work_mo.momy = FixedMul(work_mo.momy, ratio);
-				}
-			}
-			players[consoleplayer].rmomx = work_mo.momx - players[consoleplayer].cmomx;
-			players[consoleplayer].rmomy = work_mo.momy - players[consoleplayer].cmomy;
-			players[consoleplayer].speed = R_PointToDist2(0, 0, players[consoleplayer].rmomx, players[consoleplayer].rmomy);
-		}
-		else if (allow_dynamic_extrap)
-		{
-			cl_pred_hit_info_t step_hit;
 			mobj_t *sbox = NULL;
-			memset(&step_hit, 0, sizeof(step_hit));
-
 			K_PredApplyNewKartCollision(&players[consoleplayer], k);
-			CL_PredCheckShadowItemImpact(&players[consoleplayer], k, ignored_mos, ignored_count, &step_hit, &sbox);
-
-			if (step_hit.kind != CLPRED_HIT_NONE)
-			{
-				step_hit.seq = step_seq;
-				if (CL_PredIsDamagingHit(step_hit.kind))
-				{
-					hinfo = step_hit;
-					hinfo.latched = true;
-					hinfo.latched_tics = 1;
-					CL_PredApplyInitialHitBrake(&players[consoleplayer], &work_mo, &step_hit);
-				}
-				else
-				{
-					if (hinfo.kind == CLPRED_HIT_NONE)
-						hinfo = step_hit;
-					if (step_hit.mo && ignored_count < 8)
-						ignored_mos[ignored_count++] = step_hit.mo;
-					if (step_hit.shield && ignored_count < 8)
-						ignored_mos[ignored_count++] = step_hit.shield;
-				}
-			}
+			CL_PredCheckShadowItemImpact(&players[consoleplayer], k, step_seq,
+				ignored_mos, &ignored_count, 12, &sbox);
 			if (sbox && !hit_box)
 			{
 				hit_box = sbox;
@@ -2696,8 +2523,6 @@ static void CL_PredReplayOnConsolePlayer(
 			CL_PredCapturePose(&players[consoleplayer], &work_mo, out_recon_pose);
 			if (allow_dynamic_extrap)
 				CL_PredApplyLuaVisualOverrides(consoleplayer, base_player, &players[consoleplayer], &work_mo, recon_steps, out_recon_pose);
-			if (allow_dynamic_extrap && hinfo.latched)
-				CL_PredApplyHitSpinPose(&players[consoleplayer], &work_mo, hinfo.latched_tics, out_recon_pose);
 		}
 	}
 	cl_pred.recording_step_seq = 0;
@@ -2710,8 +2535,6 @@ static void CL_PredReplayOnConsolePlayer(
 	*out_mo = work_mo;
 	out_player->mo = out_mo;
 	out_mo->player = out_player;
-	if (out_hit)
-		*out_hit = hinfo;
 	if (out_hit_box)
 		*out_hit_box = hit_box;
 	if (out_box_seq)
@@ -2726,6 +2549,20 @@ static void CL_PredReplayOnConsolePlayer(
 
 	// Restore all PRNG seeds; decorative classes may advance only during live visual replay
 	CL_PredRestoreRng(saved_rng, cl_pred.recording_kart_bump, true);
+
+	if (check_watchdog)
+	{
+		uint64_t post_state_hash = CL_PredHashOtherPlayersState();
+		if (post_state_hash != pre_state_hash)
+		{
+			cl_pred.state_violations++;
+			CONS_Alert(CONS_WARNING, "[CL_PRED] Sync watchdog: shared state mutated during prediction! (%016llx -> %016llx)\n",
+				(unsigned long long)pre_state_hash, (unsigned long long)post_state_hash);
+#ifdef PARANOIA
+			I_Error("[CL_PRED] Sync watchdog: shared state mutated during prediction!");
+#endif
+		}
+	}
 }
 
 static void CL_PredCapturePose(const player_t *p, const mobj_t *mo, cl_pred_pose_t *out)
@@ -2800,7 +2637,7 @@ static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_s
 		CL_PredDetachShadowMobj(&cl_pred.shadow_mo, &cl_pred.shadow_player);
 		cl_pred.shadow_player.mo = &cl_pred.shadow_mo;
 		cl_pred.shadow_valid = true;
-		memset(&cl_pred.shadow_hit, 0, sizeof(cl_pred.shadow_hit));
+		cl_pred.pending_hide_count = 0;
 		cl_pred.shadow_itembox_hit = NULL;
 		cl_pred.shadow_itembox_seq = 0;
 		cl_pred.shadow_kart_overlap_cur = 0;
@@ -2825,11 +2662,11 @@ static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_s
 	cl_pred.shadow_sound_event_count = 0;
 	cl_pred.pending_vfx_count = 0;
 	cl_pred.pending_throw_count = 0;
+	cl_pred.pending_hide_count = 0;
 	cl_pred.recording_kart_bump = true;
 	CL_PredReplayOnConsolePlayer(p, p->mo, NULL, 0, leveltime, cmds, cmd_seqs, n, true,
 		recon_steps, capture_recon ? out_recon_pose : NULL,
 		&cl_pred.shadow_player, &cl_pred.shadow_mo,
-		&cl_pred.shadow_hit,
 		&cl_pred.shadow_itembox_hit, &cl_pred.shadow_itembox_seq);
 	cl_pred.recording_kart_bump = false;
 
@@ -2861,9 +2698,10 @@ static void CL_PredApplyReconcilePose(const player_t *p, const cl_pred_pose_t *r
 
 	{
 		const dboolean server_in_pain = P_PlayerInPain(p);
-		const dboolean in_pain = (server_in_pain || cl_pred.shadow_hit.latched || cl_pred.prev_shadow_hit_latched);
-		const dboolean spin_handoff = ((server_in_pain && !cl_pred.prev_server_in_pain && cl_pred.prev_shadow_hit_latched)
-			|| (!server_in_pain && !cl_pred.shadow_hit.latched && cl_pred.prev_shadow_hit_latched));
+		const dboolean shadow_in_pain = (cl_pred.shadow_valid && P_PlayerInPain(&cl_pred.shadow_player));
+		const dboolean in_pain = (server_in_pain || shadow_in_pain || cl_pred.prev_shadow_in_pain);
+		const dboolean spin_handoff = ((server_in_pain && !cl_pred.prev_server_in_pain && cl_pred.prev_shadow_in_pain)
+			|| (!server_in_pain && !shadow_in_pain && cl_pred.prev_shadow_in_pain));
 		const fixed_t snap_limit = in_pain ? CLPRED_PAIN_SNAP_THRESHOLD : CLPRED_SNAP_THRESHOLD;
 		fixed_t dx = cl_pred.pose_new.x - recon_pose->x;
 		fixed_t dy = cl_pred.pose_new.y - recon_pose->y;
@@ -3132,6 +2970,9 @@ const void *CL_PredMapSoundOrigin(const void *origin_p, sfxenum_t sfx_id, dboole
 		return cl_pred.real_console_mo;
 	}
 
+	if (origin_p == cl_pred.shadow_hazard_mo && cl_pred.real_hazard_mo != NULL)
+		return cl_pred.real_hazard_mo;
+
 	return origin_p;
 }
 
@@ -3155,6 +2996,11 @@ void CL_PredOnShadowSound(const void *origin_p, sfxenum_t sfx_id, int32_t volume
 		kind = CLPRED_SND_GLOBAL;
 	else if (origin_p == cl_pred.shadow_work_mo || CL_PredIsScratchMobj(origin_p))
 		kind = (sfx_id == sfx_s3k49 || sfx_id == sfx_s3k44) ? CLPRED_SND_NEAR_SELF : CLPRED_SND_SELF;
+	else if (origin_p == cl_pred.shadow_hazard_mo && cl_pred.real_hazard_mo != NULL)
+	{
+		kind = CLPRED_SND_RAW;
+		origin_p = cl_pred.real_hazard_mo;
+	}
 	else
 		kind = CLPRED_SND_RAW;
 
@@ -3332,8 +3178,6 @@ static void CL_PredFlushShadowSounds(void)
 			const void *dst_origin = pmo;
 			if (cl_pred.shadow_sound_events[i].origin_kind == CLPRED_SND_GLOBAL)
 				dst_origin = NULL;
-			else if (cl_pred.shadow_sound_events[i].origin_kind == CLPRED_SND_RAW)
-				dst_origin = cl_pred.shadow_sound_events[i].raw_origin;
 
 			S_StartSoundAtVolume(dst_origin, ssfx, cl_pred.shadow_sound_events[i].volume);
 		}
@@ -3539,7 +3383,9 @@ void CL_PredDiscardScratchMobj(mobj_t *mobj)
 
 static dboolean CL_PredIsCosmeticGhostCandidate(const mobj_t *mo)
 {
-	if (!mo || mo->sprite == SPR_NULL || mo->sprite >= numsprites)
+	if (!mo || mo->sprite >= numsprites)
+		return false;
+	if (mo->sprite == SPR_NULL && !(mo->state && mo->state->nextstate != S_NULL))
 		return false;
 	if (mo->renderflags & RF_DONTDRAW)
 		return false;
@@ -3556,7 +3402,8 @@ static dboolean CL_PredIsFollowKartGhost(const mobj_t *mo, dboolean had_self_tar
 		return false;
 	if (mo->momx != 0 || mo->momy != 0 || mo->momz != 0)
 		return false;
-	return (mo->type == MT_BOOSTFLAME || mo->type == MT_BOOSTSTACK || mo->type == MT_OVERLAY);
+	return (mo->type == MT_BOOSTFLAME || mo->type == MT_BOOSTSTACK || mo->type == MT_OVERLAY
+		|| mo->type == MT_INSTASHIELDA || mo->type == MT_INSTASHIELDB);
 }
 
 static dboolean CL_PredIsContinuousTrailType(mobjtype_t type)
@@ -3668,7 +3515,7 @@ static void CL_PredStepGhostAnim(mobj_t *mo, dboolean *out_done)
 			mo->tics = mo->state->tics;
 			mo->sprite = mo->state->sprite;
 			mo->frame = mo->state->frame;
-			if (mo->sprite == SPR_NULL || mo->sprite >= numsprites)
+			if (mo->sprite >= numsprites)
 			{
 				*out_done = true;
 				return;
@@ -3738,8 +3585,11 @@ static void CL_PredFlushShadowVfx(void)
 			continue;
 		}
 
-		// Seamlessly hand off kart-attached overlays (e.g. MT_BOOSTFLAME) the moment the server confirms spawn_seq
-		if (cl_pred.ghost_vfx[i].follow_kart && cl_pred.confirmed_seq != 0
+		// Seamlessly hand off continuous kart-attached overlays (e.g. MT_BOOSTFLAME) when server confirms spawn_seq,
+		// while letting one-shot kart impact flashes (MT_INSTASHIELDA/B) finish once and hide the delayed duplicate.
+		if (cl_pred.ghost_vfx[i].follow_kart
+			&& mo->type != MT_INSTASHIELDA && mo->type != MT_INSTASHIELDB
+			&& cl_pred.confirmed_seq != 0
 			&& !SeqAfter(cl_pred.ghost_vfx[i].spawn_seq, cl_pred.confirmed_seq))
 		{
 			cl_pred.ghost_vfx[i].active = false;
@@ -3866,8 +3716,8 @@ static void CL_PredFlushShadowVfx(void)
 			cl_pred.played_vfx_cue_next = (pslot + 1) % CLPRED_MAX_VFX_CUES;
 		}
 
-		// Free particles auto-hide the matching delayed server duplicate; follow_kart overlays hand off instead
-		if (!cl_pred.pending_vfx[i].follow_kart)
+		// Free particles and one-shot impact flashes (MT_INSTASHIELDA/B) auto-hide delayed server duplicates
+		if (!cl_pred.pending_vfx[i].follow_kart || vtype == MT_INSTASHIELDA || vtype == MT_INSTASHIELDB)
 			CL_PredPushAutoVfxCue(vseq, vtype);
 	}
 }
@@ -3886,7 +3736,7 @@ mobj_t *CL_PredGetGhostVfxMobj(uint32_t idx)
 {
 	if (idx < CLPRED_MAX_GHOST_VFX)
 	{
-		if (!cl_pred.ghost_vfx[idx].active)
+		if (!cl_pred.ghost_vfx[idx].active || cl_pred.ghost_vfx[idx].mo.sprite == SPR_NULL)
 			return NULL;
 		return &cl_pred.ghost_vfx[idx].mo;
 	}
@@ -4202,91 +4052,22 @@ static void CL_PredUpdateItemHitFeedback(void)
 		}
 	}
 
-	if (!cv_cl_movement_extrapitems.value || cl_pred.shadow_hit.kind == CLPRED_HIT_NONE)
-		return;
-
+	// Commit temporary client-side hides for hazards consumed by real-engine shadow collision
+	// (sounds and sparks/instashield/explosions are already emitted & deduplicated automatically!)
+	if (cv_cl_movement_extrapitems.value && cl_pred.pending_hide_count > 0)
 	{
-		const cl_pred_hit_info_t *hit = &cl_pred.shadow_hit;
-		uint32_t seq = hit->seq ? hit->seq : cl_pred.last_head_seq;
-		fixed_t sc = (cl_pred.shadow_mo.scale > 0) ? cl_pred.shadow_mo.scale : mapobjectscale;
-		dboolean newly_handled = CL_PredTrackHitHazard(hit->mo, seq, hit->hide_hazard);
-
-		if (!newly_handled)
-			return;
-
-		switch (hit->kind)
+		uint32_t hi;
+		for (hi = 0; hi < cl_pred.pending_hide_count; hi++)
 		{
-			case CLPRED_HIT_SHIELD_CLASH:
-			{
-				sfxenum_t dsfx = (hit->mo && hit->mo->info && hit->mo->info->deathsound)
-					? hit->mo->info->deathsound : sfx_s3k7b;
-				if (hit->shield)
-					CL_PredTrackHitHazard(hit->shield, seq, true);
-				CL_PredSpawnImpactGhostVfx(MT_ITEMCLASH, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(dsfx);
-				CL_PredPushAutoSoundCue(seq, dsfx, CLPRED_SND_RAW, hit->mo);
-				if (hit->shield && hit->shield->info && hit->shield->info->deathsound)
-					CL_PredPushAutoSoundCue(seq, hit->shield->info->deathsound, CLPRED_SND_RAW, hit->shield);
-				break;
-			}
-
-			case CLPRED_HIT_FLAME_MELT:
-				CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_s3k43);
-				CL_PredPushAutoSoundCue(seq, sfx_s3k43, CLPRED_SND_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_BUBBLE_DEF:
-				CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_s3k49);
-				CL_PredPushAutoSoundCue(seq, sfx_s3k49, CLPRED_SND_NEAR_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_GROWN_ORBI:
-				CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_s3k7b);
-				CL_PredSeqCueAdd(cl_pred.item_hit_cues, CLPRED_SEQ_SLOTS, seq, 0);
-				CL_PredPushAutoSoundCue(seq, sfx_s3k49, CLPRED_SND_NEAR_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_SPINOUT:
-				CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_slip);
-				CL_PredPushAutoSoundCue(seq, sfx_slip, CLPRED_SND_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_ORBI:
-				CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_s3k7b);
-				CL_PredSeqCueAdd(cl_pred.item_hit_cues, CLPRED_SEQ_SLOTS, seq, 0);
-				CL_PredPushAutoSoundCue(seq, sfx_s3k7b, CLPRED_SND_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_FLIP:
-				if (hit->mo && hit->mo->type == MT_LANDMINE)
-				{
-					CL_PredSpawnImpactGhostVfx(MT_EXPLODE, seq, hit->x, hit->y, hit->z, sc);
-					CL_PredPlayLocalSfx(sfx_s3k4e);
-					CL_PredSeqCueAdd(cl_pred.mine_cues, CLPRED_SEQ_SLOTS, seq, 0);
-				}
-				else
-				{
-					CL_PredSpawnImpactGhostVfx(MT_BUMP, seq, hit->x, hit->y, hit->z, sc);
-				}
-				CL_PredPlayLocalSfx(sfx_flipos);
-				CL_PredPushAutoSoundCue(seq, sfx_flipos, CLPRED_SND_SELF, NULL);
-				break;
-
-			case CLPRED_HIT_MINE:
-				CL_PredSpawnImpactGhostVfx(MT_EXPLODE, seq, hit->x, hit->y, hit->z, sc);
-				CL_PredPlayLocalSfx(sfx_s3k4e);
-				CL_PredSeqCueAdd(cl_pred.mine_cues, CLPRED_SEQ_SLOTS, seq, 0);
-				break;
-
-			default:
-				break;
+			const mobj_t *hmo = cl_pred.pending_hides[hi].mo;
+			uint32_t hseq = cl_pred.pending_hides[hi].seq ? cl_pred.pending_hides[hi].seq : cl_pred.last_head_seq;
+			if (!hmo || P_MobjWasRemoved(hmo))
+				continue;
+			if (CL_PredTrackHitHazard(hmo, hseq, true) && cl_pred.pending_hides[hi].is_mine_sound)
+				CL_PredSeqCueAdd(cl_pred.mine_cues, CLPRED_SEQ_SLOTS, hseq, 0);
 		}
 	}
+	cl_pred.pending_hide_count = 0;
 }
 
 dboolean CL_PredConsumeSuppressedItemBoxSound(const mobj_t *mo)
@@ -4367,7 +4148,7 @@ static void CL_PredMaybePrintDebugLog(void)
 		? R_PointToDist2(camera[0].x, camera[0].y, players[consoleplayer].mo->x, players[consoleplayer].mo->y) : 0;
 	cl_pred.last_debug_log_tic = 0;
 
-	CONS_Printf("[CL_PRED] tic=%u sent=%u conf=%u qlen=%u maxq=%u exact=%u miss=%u ackpkts=%u ovf=%u svunder=%u pred=%u dxy=%d dz=%d dang=%u replays=%u rec=%u snap=%u errxy=%d maxrec=%d cams=%d camc=%d att=%u exi=%u exc=%u tr=%u exp=%u lch=%u rngv=%u\n",
+	CONS_Printf("[CL_PRED] tic=%u sent=%u conf=%u qlen=%u maxq=%u exact=%u miss=%u ackpkts=%u ovf=%u svunder=%u pred=%u dxy=%d dz=%d dang=%u replays=%u rec=%u snap=%u errxy=%d maxrec=%d cams=%d camc=%d att=%u exi=%u exc=%u tr=%u exp=%u lch=%u rngv=%u stv=%u\n",
 		log_tic, cl_pred.last_sent_seq, cl_pred.confirmed_seq,
 		cl_pred.queue_len, cl_pred.max_in_flight,
 		cl_pred.exact_ack_ticks, cl_pred.missing_ack_ticks,
@@ -4385,7 +4166,8 @@ static void CL_PredMaybePrintDebugLog(void)
 		cl_pred.locked_trail_count,
 		cl_pred.extrap_player_count,
 		cl_pred.launch_count,
-		cl_pred.rng_violations);
+		cl_pred.rng_violations,
+		cl_pred.state_violations);
 }
 
 // Netcode: Main 35 Hz heartbeat called once per local game tic right after TryRunTics():
@@ -4520,7 +4302,7 @@ void CL_PredOnLocalTic(tic_t realtics)
 	if (do_recon && recon_pose.valid)
 		CL_PredApplyReconcilePose(p, &recon_pose);
 
-	cl_pred.prev_shadow_hit_latched = cl_pred.shadow_hit.latched;
+	cl_pred.prev_shadow_in_pain = P_PlayerInPain(&cl_pred.shadow_player);
 	cl_pred.prev_server_in_pain = P_PlayerInPain(p);
 
 	if (cl_pred.fast_catchup_tics > 0)
@@ -4530,8 +4312,6 @@ void CL_PredOnLocalTic(tic_t realtics)
 	CL_PredCapturePose(&cl_pred.shadow_player, &cl_pred.shadow_mo, &next_pose);
 	if (cl_pred.predicted_tics > 0)
 		CL_PredApplyLuaVisualOverrides(consoleplayer, p, &cl_pred.shadow_player, &cl_pred.shadow_mo, cl_pred.predicted_tics, &next_pose);
-	if (cl_pred.shadow_hit.latched)
-		CL_PredApplyHitSpinPose(&cl_pred.shadow_player, &cl_pred.shadow_mo, cl_pred.shadow_hit.latched_tics, &next_pose);
 
 	force_snap = (!cl_pred.pose_new.valid
 		|| !cv_cl_movement_smooth.value
@@ -4693,7 +4473,7 @@ void CL_PredSelfTestOnTic(tic_t executed_tic, const ticcmd_t *raw_cmd)
 			CL_PredReplayOnConsolePlayer(&start_slot->player, &start_slot->mo,
 				start_slot->secs, start_slot->sec_count,
 				start_lt, cmds, NULL, horizon, false, 0, NULL,
-				&pred_p, &pred_mo, NULL, NULL, NULL);
+				&pred_p, &pred_mo, NULL, NULL);
 
 			ex = abs(pred_mo.x - p->mo->x);
 			ey = abs(pred_mo.y - p->mo->y);
@@ -5407,10 +5187,13 @@ void CL_PredOnMobjRemoved(const mobj_t *mo)
 		cl_pred.vis_spawn_scope_owner = NULL;
 	if (cl_pred.shadow_itembox_hit == mo)
 		cl_pred.shadow_itembox_hit = NULL;
-	if (cl_pred.shadow_hit.mo == mo)
-		cl_pred.shadow_hit.mo = NULL;
-	if (cl_pred.shadow_hit.shield == mo)
-		cl_pred.shadow_hit.shield = NULL;
+	if (cl_pred.real_hazard_mo == mo)
+		cl_pred.real_hazard_mo = NULL;
+	for (i = 0; i < cl_pred.pending_hide_count; i++)
+	{
+		if (cl_pred.pending_hides[i].mo == mo)
+			cl_pred.pending_hides[i].mo = NULL;
+	}
 
 	if (cl_pred.vis_owner_count > 0)
 	{
@@ -6593,7 +6376,6 @@ static const mobj_t *CL_PredFindCirclingShieldClash(
 	const mobj_t *pmo, const mobj_t *smo, const mobj_t *hmo,
 	fixed_t hx, fixed_t hy, fixed_t hz,
 	const mobj_t *const *ignored_mos, uint32_t ignored_count);
-static uint8_t CL_PredClassifyHazardHit(const player_t *player, const mobj_t *pmo, const mobj_t *hmo, dboolean *out_hide);
 
 // Netcode: Shared 1-tic read-only projectile physics step used by BOTH extrapolated server projectiles
 // and 0ms client-side local throw previews (wall bounces, slopes, ground friction, Orbinaut speed, gravity).
@@ -6893,7 +6675,6 @@ static dboolean CL_PredCheckExtrapItemRivalHit(
 		fixed_t bd;
 		const mobj_t *sh;
 		dboolean hide = true;
-		uint8_t cand;
 
 		if (!cl_pred.extrap_players[r].active || cl_pred.extrap_players[r].step_count == 0)
 			continue;
@@ -6933,12 +6714,22 @@ static dboolean CL_PredCheckExtrapItemRivalHit(
 		if (r_stub.z > tmp->z + tmp->height || r_stub.z + r_stub.height < tmp->z)
 			continue;
 
-		cand = CL_PredClassifyHazardHit(rp, rmo, mo, &hide);
-		if (cand == CLPRED_HIT_NONE)
+		// Skip immune rivals (hyudoro, smonitor, invincibility, grow, flashing, squished, alt-shrink arrow)
+		if (rp->hyudorotimer || rp->smonitortimer || rp->invincibilitytimer
+			|| rp->growshrinktimer > 0 || rp->flashing > 0 || rp->squishedtimer > 0
+			|| K_AltShrinkArrowBulletCondition(rp))
+		{
 			continue;
+		}
+		if (mo->type == MT_EGGMINE && mo->health <= 2)
+			continue;
+		if (rp->flamestore > 0 && K_GetShieldFromPlayer(rp) == KSHIELD_FLAME && mo->type == MT_EGGMINE)
+			hide = false;
+		else if (mo->type == MT_SPB && mo->tracer != rmo)
+			hide = false;
 
 		if (out_hide) *out_hide = hide;
-		if (out_vfx) *out_vfx = (cand == CLPRED_HIT_MINE || mo->type == MT_LANDMINE) ? MT_EXPLODE : MT_BUMP;
+		if (out_vfx) *out_vfx = (mo->type == MT_SSMINE || mo->type == MT_LANDMINE || (mo->type == MT_SPB && mo->tracer == rmo)) ? MT_EXPLODE : MT_BUMP;
 		if (out_clash_shield) *out_clash_shield = NULL;
 		return true;
 	}
@@ -7173,26 +6964,22 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolea
 			continue;
 		}
 
-		// Brand-new backwards-fired local projectiles: if a 0ms ghost preview already tracked it,
-		// hand off directly into extrapolation (zero pop!); otherwise ease out smoothly via launch_items[].
+		// Brand-new backwards-fired local projectiles: ALWAYS ease out smoothly via launch_items[]
+		// (never extrapolate backward shots into the chase camera or into shadow collision!)
 		if (mo->target == pmo && mo->mobjlifetime <= 2)
 		{
 			fixed_t fwd_dot = FixedMul(mo->momx, fwd_cos) + FixedMul(mo->momy, fwd_sin);
 			if (fwd_dot < 0)
 			{
-				fixed_t gx = 0, gy = 0, gz = 0;
-				if (!CL_PredConsumeMatchingGhostProj(mo, &gx, &gy, &gz))
+				CL_PredRegisterLaunchItem(mo, pmo);
+				if (cv_cl_movement_extrapitems.value && CL_PredIsStaticHazardType(mo->type)
+					&& !(mo->flags & MF_NOCLIPTHING)
+					&& cl_pred.near_hazard_count < CLPRED_MAX_EXTRAP_ITEMS
+					&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) <= range_static)
 				{
-					CL_PredRegisterLaunchItem(mo, pmo);
-					if (cv_cl_movement_extrapitems.value && CL_PredIsStaticHazardType(mo->type)
-						&& !(mo->flags & MF_NOCLIPTHING)
-						&& cl_pred.near_hazard_count < CLPRED_MAX_EXTRAP_ITEMS
-						&& R_PointToDist2(mo->x, mo->y, pmo->x, pmo->y) <= range_static)
-					{
-						cl_pred.near_hazards[cl_pred.near_hazard_count++] = mo;
-					}
-					continue;
+					cl_pred.near_hazards[cl_pred.near_hazard_count++] = mo;
 				}
+				continue;
 			}
 		}
 		if (CL_PredIsInLaunchItems(mo))
@@ -7625,27 +7412,28 @@ static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t s
 	if (active == KITEM_NONE)
 		return;
 
-	// 1. Equipped items ready to fire/drop immediately (hide 1 orbiting/trailed hnext shield on frame 0!)
+	// 1. Equipped items ready to fire/drop immediately
+	// (Only spawn 0ms ghost preview for FORWARD throws; backward shots/drops ease cleanly via launch_items[]
+	// so slow backward projectiles never snap into the chase camera or drift-circle behind the kart!)
 	if (eq == KITEM_ORBINAUT)
 	{
 		dir = (sp->throwdir != 0) ? sp->throwdir : 1;
-		CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_ORBINAUT, work_mo->angle, dir, true,
-			CL_PredGetThrowProjSpeed(true, MT_ORBINAUT));
+		if (dir > 0)
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_ORBINAUT, work_mo->angle, dir, true,
+				CL_PredGetThrowProjSpeed(true, MT_ORBINAUT));
 	}
 	else if (eq == KITEM_JAWZ)
 	{
-		if (sp->throwdir == -1)
-			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_JAWZ_DUD, work_mo->angle, -1, true,
-				CL_PredGetThrowProjSpeed(true, MT_JAWZ_DUD));
-		else
+		if (sp->throwdir != -1)
 			CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_JAWZ, work_mo->angle, 1, true,
 				CL_PredGetThrowProjSpeed(true, MT_JAWZ));
 	}
 	else if (eq == KITEM_BANANA)
 	{
 		dir = (sp->throwdir != 0) ? sp->throwdir : -1;
-		CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_BANANA, work_mo->angle, dir, true,
-			CL_PredGetThrowProjSpeed(false, MT_BANANA));
+		if (dir > 0)
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_BANANA, work_mo->angle, dir, true,
+				CL_PredGetThrowProjSpeed(false, MT_BANANA));
 	}
 	else if (eq == KITEM_EGGMAN)
 	{
@@ -7661,15 +7449,17 @@ static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t s
 		else
 		{
 			dir = (sp->throwdir != 0) ? sp->throwdir : -1;
-			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_EGGMANITEM, work_mo->angle, dir, true,
-				CL_PredGetThrowProjSpeed(false, MT_EGGMANITEM));
+			if (dir > 0)
+				CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_EGGMANITEM, work_mo->angle, dir, true,
+					CL_PredGetThrowProjSpeed(false, MT_EGGMANITEM));
 		}
 	}
 	else if (eq == KITEM_MINE)
 	{
 		dir = (sp->throwdir == 1) ? 2 : ((sp->throwdir == -1) ? -1 : 1);
-		CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_SSMINE, work_mo->angle, dir, true,
-			CL_PredGetThrowProjSpeed(false, MT_SSMINE));
+		if (dir > 0)
+			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_SSMINE, work_mo->angle, dir, true,
+				CL_PredGetThrowProjSpeed(false, MT_SSMINE));
 	}
 	else if (eq == KITEM_KITCHENSINK)
 	{
@@ -7686,9 +7476,12 @@ static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t s
 			fixed_t bspd = CL_PredGetThrowProjSpeed(true, MT_BALLHOG);
 			int32_t fi;
 			dir = (sp->throwdir != 0) ? sp->throwdir : 1;
-			for (fi = 0; fi < 5; fi++)
-				CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_BALLHOG,
-					work_mo->angle + (angle_t)fan_offs[fi], dir, false, bspd);
+			if (dir > 0)
+			{
+				for (fi = 0; fi < 5; fi++)
+					CL_PredQueueThrowMobj(sp, work_mo, step_seq, true, MT_BALLHOG,
+						work_mo->angle + (angle_t)fan_offs[fi], dir, false, bspd);
+			}
 		}
 		else if (active == KITEM_SPB)
 		{
@@ -7697,7 +7490,7 @@ static void CL_PredTryRecordLocalThrow(player_t *sp, mobj_t *work_mo, uint32_t s
 		}
 		else if (active == KITEM_MINE && K_IsKartItemAlternate(KITEM_MINE))
 		{
-			CL_PredQueueThrowMobj(sp, work_mo, step_seq, false, MT_LANDMINE, work_mo->angle, -1, false, 0);
+			// Landmine drops behind kart; ease cleanly via launch_items[]
 		}
 		else if (active == KITEM_ORBINAUT || active == KITEM_JAWZ || active == KITEM_BANANA
 			|| active == KITEM_MINE || active == KITEM_EGGMAN || active == KITEM_KITCHENSINK)
@@ -8518,132 +8311,278 @@ static dboolean CL_PredCheckHazardOverlap(
 	}
 }
 
-// Netcode: Shared BlanKart immunity & hit classification guard (mirrors p_inter.c / k_collide.c / p_enemy.c)
-static uint8_t CL_PredClassifyHazardHit(const player_t *player, const mobj_t *pmo, const mobj_t *hmo, dboolean *out_hide)
+// Netcode: Queue a hazard or shield to hide temporarily until the server confirms step_seq
+static void CL_PredPushPendingHide(const mobj_t *mo, uint32_t seq, dboolean is_mine_sound)
 {
-	dboolean battle_invuln = ((gametypes[gametype]->rules & GTR_BUMPERS)
-		&& ((player->bumper <= 0 && player->karmadelay > 0) || player->karmamode == KARMAMODE_ITEM));
-	dboolean is_orbi_jawz = (hmo->type == MT_ORBINAUT || hmo->type == MT_JAWZ);
-	dboolean is_orbi_any = (is_orbi_jawz || hmo->type == MT_JAWZ_DUD);
-	dboolean is_spb_target = (hmo->type == MT_SPB && hmo->tracer != NULL
-		&& !P_MobjWasRemoved(hmo->tracer) && hmo->tracer == pmo);
-	dboolean can_flame_melt = (player->flamestore > 0 && K_GetShieldFromPlayer(player) == KSHIELD_FLAME
-		&& CLPRED_TYPE_IN(hmo->type, MT_ORBINAUT, MT_JAWZ, MT_JAWZ_DUD, MT_BANANA, MT_BALLHOG, MT_EGGMINE, MT_LANDMINE));
+	uint32_t i;
 
-	*out_hide = true;
-
-	// Targeted SPB strips invincibility/grow/hyudoro/smonitor; only active bubbleblowup stalls it
-	if (is_spb_target)
+	if (!mo || !cl_pred.recording_kart_bump)
+		return;
+	for (i = 0; i < cl_pred.pending_hide_count; i++)
 	{
-		if (player->bubbleblowup > 0)
-			return CLPRED_HIT_NONE;
-		*out_hide = true;
-		return CLPRED_HIT_MINE;
-	}
-
-	if (player->hyudorotimer > 0 || player->smonitortimer > 0 || battle_invuln)
-		return CLPRED_HIT_NONE;
-
-	// Armed SSMine deals DMG_EXPLODE: bypasses flashing, Bubble idle, Flame, and Arrow Bullet;
-	// only invincibility/grow/bubbleboost protect against it.
-	if (hmo->type == MT_SSMINE)
-	{
-		if (player->invincibilitytimer > 0 || player->growshrinktimer > 0 || player->bubbleboost > 0)
-			return CLPRED_HIT_NONE;
-		*out_hide = true;
-		return CLPRED_HIT_MINE;
-	}
-
-	// Weakened EggMine (health <= 2) only shoves/bounces without spinning out
-	if (hmo->type == MT_EGGMINE && hmo->health <= 2)
-		return CLPRED_HIT_NONE;
-
-	// Flame Shield (flamestore > 0) melts eligible items cleanly with zero spinout
-	// (EggMine survives Flame Shield without dying, so keep it visible)
-	if (can_flame_melt && (player->flashing == 0 || is_orbi_jawz))
-	{
-		*out_hide = (hmo->type != MT_EGGMINE);
-		return CLPRED_HIT_FLAME_MELT;
-	}
-
-	// Grown / Invincible plows Orbinaut/Jawz with equal-mass knockback (no spinout)
-	if (player->growshrinktimer > 0 || player->invincibilitytimer > 0)
-	{
-		if (is_orbi_any)
+		if (cl_pred.pending_hides[i].mo == mo)
 		{
-			*out_hide = true;
-			return CLPRED_HIT_GROWN_ORBI;
+			if (is_mine_sound)
+				cl_pred.pending_hides[i].is_mine_sound = true;
+			return;
 		}
-		return CLPRED_HIT_NONE;
 	}
-
-	// Post-hit flashing blocks ALL non-explosion damage; Orbinaut/Jawz still bounce with sfx_s3k7b
-	if (player->flashing > 0 || player->squishedtimer > 0)
-	{
-		if (is_orbi_jawz)
-		{
-			*out_hide = true;
-			return CLPRED_HIT_GROWN_ORBI;
-		}
-		return CLPRED_HIT_NONE;
-	}
-
-	// Alt-Shrink Arrow Bullet tanks all non-explosion item hits cleanly
-	if (K_AltShrinkArrowBulletCondition(player))
-		return CLPRED_HIT_NONE;
-
-	// Idle Bubble Shield protects from spinout on non-explosion player-sourced hits (except Kitchen Sink)
-	if (K_GetShieldFromPlayer(player) == KSHIELD_BUBBLE
-		&& cv_kartbubble_defense_canidle.value
-		&& hmo->target != NULL
-		&& hmo->type != MT_SINK)
-	{
-		*out_hide = (hmo->type != MT_SPB);
-		return CLPRED_HIT_BUBBLE_DEF;
-	}
-
-	// Real damaging hit classification
-	if (is_orbi_any)
-	{
-		*out_hide = true;
-		return CLPRED_HIT_ORBI;
-	}
-	if (hmo->type == MT_LANDMINE || hmo->type == MT_EGGMINE)
-	{
-		*out_hide = true;
-		return CLPRED_HIT_FLIP;
-	}
-	if (hmo->type == MT_SPB)
-	{
-		// Non-target SPB spins out the kart and keeps flying!
-		*out_hide = false;
-		return CLPRED_HIT_SPINOUT;
-	}
-
-	*out_hide = true;
-	return CLPRED_HIT_SPINOUT;
+	if (cl_pred.pending_hide_count >= CLPRED_MAX_PENDING_HIDES)
+		return;
+	i = cl_pred.pending_hide_count++;
+	cl_pred.pending_hides[i].mo = mo;
+	cl_pred.pending_hides[i].seq = seq;
+	cl_pred.pending_hides[i].is_mine_sound = is_mine_sound;
 }
 
-// Netcode: Check if our shadow kart touched an item box, hazard, or projectile so we can react right away
-static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
-	const mobj_t *const *ignored_mos, uint32_t ignored_count,
-	cl_pred_hit_info_t *out_hit, mobj_t **out_hit_box)
+// Netcode: Build a structurally air-gapped stack copy of a hazard mobj and a playerless dummy attacker
+// so BlanKart's real collision/damage/bounce functions can run on our shadow kart with zero chance of
+// reaching or mutating any other player_t, real mobj_t, or world list.
+static void CL_PredBuildAirgappedHazard(
+	const mobj_t *real_hmo, const mobj_t *real_pmo, mobj_t *work_mo,
+	fixed_t hx, fixed_t hy, fixed_t hz, fixed_t hmx, fixed_t hmy, fixed_t hmz,
+	mobj_t *out_hmo, mobj_t *out_dummy_src)
+{
+	*out_hmo = *real_hmo;
+	CL_PredDetachShadowMobj(out_hmo, NULL);
+	out_hmo->x = hx;
+	out_hmo->y = hy;
+	out_hmo->z = hz;
+	out_hmo->momx = hmx;
+	out_hmo->momy = hmy;
+	out_hmo->momz = hmz;
+	out_hmo->subsector = R_PointInSubsector(hx, hy);
+	if (!out_hmo->subsector)
+		out_hmo->subsector = work_mo->subsector;
+
+	// Air-gapped dummy attacker preserves source != NULL (for Bubble Shield idle check) while
+	// keeping player == NULL so NO other players[i] struct can ever be reached or mutated.
+	memset(out_dummy_src, 0, sizeof(*out_dummy_src));
+	out_dummy_src->type = MT_PLAYER;
+	out_dummy_src->health = 1;
+	out_dummy_src->scale = (real_hmo->scale > 0) ? real_hmo->scale : mapobjectscale;
+	out_dummy_src->x = hx;
+	out_dummy_src->y = hy;
+	out_dummy_src->z = hz;
+	out_dummy_src->subsector = out_hmo->subsector;
+	out_dummy_src->thinker.function = (actionf_p1)P_MobjThinker;
+
+	if (real_hmo->target != NULL && !P_MobjWasRemoved(real_hmo->target))
+		out_hmo->target = (real_hmo->target == real_pmo) ? work_mo : out_dummy_src;
+	if (real_hmo->tracer != NULL && !P_MobjWasRemoved(real_hmo->tracer))
+		out_hmo->tracer = (real_hmo->tracer == real_pmo) ? work_mo : NULL;
+	if (real_hmo->bubbleplow != NULL && !P_MobjWasRemoved(real_hmo->bubbleplow))
+		out_hmo->bubbleplow = (real_hmo->bubbleplow == real_pmo) ? work_mo : NULL;
+}
+
+// Netcode: Execute BlanKart's REAL collision, damage, and bounce functions on air-gapped stack copies!
+// Automatically matches Grow weight/bounce, Flashing mow-through (no bounce!), Flame Shield melt,
+// Bubble Shield pop/defend, S-Monitor plow, Hyudoro ghost, Alt-Shrink Arrow Bullet, Battle bumpers,
+// and exact spinout/wipeout/crash/flipover/explosion physics without hand-written fake tables.
+static dboolean CL_PredRunRealHazardCollision(
+	player_t *player, const mobj_t *real_pmo, mobj_t *work_mo, const mobj_t *real_hmo,
+	fixed_t hx, fixed_t hy, fixed_t hz, fixed_t hmx, fixed_t hmy, fixed_t hmz,
+	dboolean is_moving, uint32_t step_seq)
+{
+	mobj_t shadow_hmo;
+	mobj_t dummy_src;
+	dboolean was_in_pain;
+	fixed_t pre_mx, pre_my, pre_mz;
+	tic_t pre_instashield;
+	int32_t pre_flamestore;
+	int8_t pre_equipped;
+	dboolean is_mine_sound = false;
+	dboolean interacted;
+
+	CL_PredBuildAirgappedHazard(real_hmo, real_pmo, work_mo, hx, hy, hz, hmx, hmy, hmz,
+		&shadow_hmo, &dummy_src);
+
+	// Mirror p_map.c:914 — anything Bubble Shield can reflect phases through an inflating Bubble Shield holder
+	if (K_IsBubbleDefending(player) && K_BubbleShieldCanReflect(&shadow_hmo))
+	{
+		player->bubblegraze = ApproachOneWayUINT32(player->bubblegraze, BUBBLEGRAZE_MAX, BUBBLEGRAZE_INCREMENT);
+		return false;
+	}
+
+	was_in_pain = P_PlayerInPain(player);
+	pre_mx = work_mo->momx;
+	pre_my = work_mo->momy;
+	pre_mz = work_mo->momz;
+	pre_instashield = player->instashield;
+	pre_flamestore = player->flamestore;
+	pre_equipped = player->equippeditem;
+
+	cl_pred.shadow_hazard_mo = &shadow_hmo;
+	cl_pred.real_hazard_mo = real_hmo;
+	g_tm.thing = work_mo;
+	g_tm.hitthing = NULL;
+
+	switch (shadow_hmo.type)
+	{
+		case MT_ORBINAUT:
+		case MT_JAWZ:
+		case MT_JAWZ_DUD:
+			K_OrbinautJawzCollide(&shadow_hmo, work_mo);
+			break;
+
+		case MT_BANANA:
+		case MT_BALLHOG:
+			K_BananaBallhogCollide(&shadow_hmo, work_mo);
+			break;
+
+		case MT_EGGMINE:
+			K_EggMineCollide(&shadow_hmo, work_mo);
+			break;
+
+		case MT_LANDMINE:
+			K_LandMineCollide(&shadow_hmo, work_mo);
+			if (shadow_hmo.health <= 0)
+			{
+				S_StartSound(work_mo, sfx_s3k4e);
+				P_SpawnMobj(hx, hy, hz + (shadow_hmo.height >> 1), MT_EXPLODE);
+				is_mine_sound = true;
+			}
+			break;
+
+		case MT_SSMINE:
+		{
+			dboolean armed = ((shadow_hmo.state >= &states[S_SSMINE1] && shadow_hmo.state <= &states[S_SSMINE4])
+				|| (shadow_hmo.state >= &states[S_SSMINE_DEPLOY8] && shadow_hmo.state <= &states[S_SSMINE_DEPLOY13]));
+			if (armed && !(shadow_hmo.flags2 & MF2_DEBRIS))
+			{
+				// Mirror PIT_SSMineSearch -> A_MineExplode -> MT_MINEEXPLOSION (DMG_EXPLODE)
+				dboolean skip_search = ((shadow_hmo.target == work_mo && shadow_hmo.threshold != 0)
+					|| player->hyudorotimer > 0
+					|| ((gametypes[gametype]->rules & GTR_BUMPERS) && player->bumper <= 0 && player->karmadelay > 0));
+				if (!skip_search)
+				{
+					if (player->bubbleboost == 0)
+						P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, DMG_EXPLODE);
+					shadow_hmo.health = 0;
+					S_StartSound(work_mo, sfx_s3k4e);
+					P_SpawnMobj(hx, hy, hz + (shadow_hmo.height >> 1), MT_EXPLODE);
+					is_mine_sound = true;
+				}
+			}
+			else
+			{
+				K_MineCollide(&shadow_hmo, work_mo);
+			}
+			break;
+		}
+
+		case MT_MINEEXPLOSION:
+			K_MineExplosionCollide(&shadow_hmo, work_mo);
+			break;
+
+		case MT_SPB:
+			// Mirror p_inter.c:512-545 (targeted SPB strips buffs and explodes; non-target SPB spins out and keeps flying)
+			if (!(shadow_hmo.target == work_mo && shadow_hmo.threshold > 0) && !player->spectator)
+			{
+				if (shadow_hmo.tracer == work_mo)
+				{
+					if (player->bubbleblowup > 0)
+					{
+						K_PopPlayerShield(player);
+					}
+					else
+					{
+						mobj_t spb_exp = shadow_hmo;
+						spb_exp.type = MT_SPBEXPLOSION;
+						spb_exp.extravalue1 = 1;
+						player->invincibilitytimer = 0;
+						player->smonitortimer = 0;
+						player->growshrinktimer = 0;
+						player->hyudorotimer = 0;
+						P_DamageMobj(work_mo, &spb_exp, shadow_hmo.target, 1, DMG_EXPLODE);
+						shadow_hmo.health = 0;
+						S_StartSound(work_mo, sfx_s3k4e);
+						P_SpawnMobj(hx, hy, hz + (shadow_hmo.height >> 1), MT_EXPLODE);
+						is_mine_sound = true;
+					}
+				}
+				else
+				{
+					P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, DMG_NORMAL);
+				}
+			}
+			break;
+
+		case MT_SINK:
+			if (!(shadow_hmo.target == work_mo && shadow_hmo.threshold > 0) && player->flashing == 0)
+			{
+				P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, DMG_WIPEOUT);
+				shadow_hmo.health = 0;
+			}
+			break;
+
+		default:
+			// Custom Lua MT_FIRSTFREESLOT hazards: route through real P_DamageMobj for standard immunity/spinout rules
+			if (!(shadow_hmo.target == work_mo && shadow_hmo.threshold > 0))
+			{
+				if (P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, DMG_NORMAL))
+					shadow_hmo.health = 0;
+			}
+			break;
+	}
+
+	// Mirror p_map.c:2588-2612: run REAL K_KartBouncing + post-bounce K_ItemDamage when hitthing was set!
+	if (g_tm.hitthing == &shadow_hmo)
+	{
+		K_KartBouncing(work_mo, &shadow_hmo, false, false);
+		if ((shadow_hmo.type == MT_ORBINAUT || shadow_hmo.type == MT_JAWZ || shadow_hmo.type == MT_JAWZ_DUD)
+			&& !K_AltShrinkArrowBulletCondition(player))
+		{
+			K_ItemDamage(&shadow_hmo, work_mo, false);
+		}
+	}
+	g_tm.hitthing = NULL;
+	cl_pred.shadow_hazard_mo = NULL;
+	cl_pred.real_hazard_mo = NULL;
+
+	if (work_mo->momx != pre_mx || work_mo->momy != pre_my || work_mo->momz != pre_mz)
+	{
+		// Safety guardrail on moving projectiles: cap upward Z launch on a newly-predicted moving hit
+		// so a false moving-item graze never catapults the kart into the sky before server confirmation.
+		if (is_moving && !was_in_pain && P_PlayerInPain(player))
+		{
+			fixed_t flip = P_MobjFlip(work_mo);
+			fixed_t max_up = FixedMul(8 * FRACUNIT, (work_mo->scale > 0) ? work_mo->scale : mapobjectscale);
+			if (flip * (work_mo->momz - pre_mz) > max_up)
+				work_mo->momz = pre_mz + flip * max_up;
+		}
+		player->rmomx = work_mo->momx - player->cmomx;
+		player->rmomy = work_mo->momy - player->cmomy;
+		player->speed = R_PointToDist2(0, 0, player->rmomx, player->rmomy);
+	}
+
+	interacted = (shadow_hmo.health <= 0
+		|| (P_PlayerInPain(player) != was_in_pain)
+		|| work_mo->momx != pre_mx || work_mo->momy != pre_my || work_mo->momz != pre_mz
+		|| player->instashield != pre_instashield
+		|| player->flamestore != pre_flamestore
+		|| player->equippeditem != pre_equipped);
+
+	if (shadow_hmo.health <= 0)
+		CL_PredPushPendingHide(real_hmo, step_seq, is_mine_sound);
+
+	return interacted;
+}
+
+// Netcode: Check if our shadow kart touched an item box, hazard, or projectile, running BlanKart's
+// REAL collision/damage/bounce functions on air-gapped stack copies so we react identically at 0ms.
+static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx, uint32_t step_seq,
+	const mobj_t **ignored_mos, uint32_t *ignored_count, uint32_t ignored_cap,
+	mobj_t **out_hit_box)
 {
 	const mobj_t *pmo;
 	mobj_t *smo;
 	uint32_t i;
-	uint8_t hit = CLPRED_HIT_NONE;
-	const mobj_t *hit_mo = NULL;
-	const mobj_t *hit_shield = NULL;
-	dboolean hit_hide = true;
-	fixed_t hit_ox = 0, hit_oy = 0, hit_oz = 0, hit_omx = 0, hit_omy = 0;
 
-	if (out_hit)
-		memset(out_hit, 0, sizeof(*out_hit));
 	if (!player || !player->mo)
 		return;
 
-	pmo = playeringame[consoleplayer] ? players[consoleplayer].mo : NULL;
+	pmo = cl_pred.real_console_mo;
 	smo = player->mo;
 
 	// Check nearby intact MT_RANDOMITEM boxes & MT_EGGMANITEM pickups (zero momentum penalty!)
@@ -8696,9 +8635,7 @@ static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
 		const mobj_t *imo = cl_pred.extrap_items[i].mo;
 		const mobj_t *sh;
 		uint32_t s;
-		fixed_t ix, iy, iz;
-		dboolean hide = true;
-		uint8_t cand;
+		fixed_t ix, iy, iz, imx, imy, imz;
 
 		if (!imo || P_MobjWasRemoved(imo) || imo->health <= 0)
 			continue;
@@ -8708,141 +8645,106 @@ static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx,
 			continue;
 		if (cl_pred.extrap_items[i].step_count == 0)
 			continue;
-		if (CL_PredIsInIgnoredList(imo, ignored_mos, ignored_count))
+		if (CL_PredIsInIgnoredList(imo, ignored_mos, *ignored_count))
 			continue;
 
 		s = (step_idx < cl_pred.extrap_items[i].step_count) ? step_idx : (cl_pred.extrap_items[i].step_count - 1);
 		ix = cl_pred.extrap_items[i].step_x[s];
 		iy = cl_pred.extrap_items[i].step_y[s];
 		iz = cl_pred.extrap_items[i].step_z[s];
+		imx = (s > 0) ? (ix - cl_pred.extrap_items[i].step_x[s - 1]) : imo->momx;
+		imy = (s > 0) ? (iy - cl_pred.extrap_items[i].step_y[s - 1]) : imo->momy;
+		imz = (s > 0) ? (iz - cl_pred.extrap_items[i].step_z[s - 1]) : imo->momz;
 
-		// Check physical circling/trailed hnext item interception FIRST (only intercepts if physically overlapped!)
+		// Check physical circling/trailed hnext item interception FIRST (gaps between circling items still hit kart!)
 		if (!player->hyudorotimer && !player->smonitortimer)
 		{
-			sh = CL_PredFindCirclingShieldClash(pmo, smo, imo, ix, iy, iz, ignored_mos, ignored_count);
+			sh = CL_PredFindCirclingShieldClash(pmo, smo, imo, ix, iy, iz, ignored_mos, *ignored_count);
 			if (sh != NULL)
 			{
-				hit = CLPRED_HIT_SHIELD_CLASH;
-				hit_mo = imo;
-				hit_shield = sh;
-				hit_hide = true;
-				hit_ox = ix;
-				hit_oy = iy;
-				hit_oz = iz + (imo->height >> 1);
-				break;
+				sfxenum_t dsfx = (imo->info && imo->info->deathsound) ? imo->info->deathsound : sfx_s3k7b;
+				P_SpawnMobj(ix, iy, iz + (imo->height >> 1), MT_ITEMCLASH);
+				cl_pred.shadow_hazard_mo = imo;
+				cl_pred.real_hazard_mo = imo;
+				S_StartSound(imo, dsfx);
+				if (sh->info && sh->info->deathsound)
+				{
+					cl_pred.shadow_hazard_mo = sh;
+					cl_pred.real_hazard_mo = sh;
+					S_StartSound(sh, sh->info->deathsound);
+				}
+				cl_pred.shadow_hazard_mo = NULL;
+				cl_pred.real_hazard_mo = NULL;
+				CL_PredPushPendingHide(imo, step_seq, false);
+				CL_PredPushPendingHide(sh, step_seq, false);
+				if (*ignored_count < ignored_cap) ignored_mos[(*ignored_count)++] = imo;
+				if (*ignored_count < ignored_cap) ignored_mos[(*ignored_count)++] = sh;
+				continue;
 			}
 		}
 
 		if (!CL_PredCheckHazardOverlap(smo, imo, ix, iy, iz, true))
 			continue;
 
-		cand = CL_PredClassifyHazardHit(player, pmo, imo, &hide);
-		if (cand == CLPRED_HIT_NONE)
-			continue;
-
-		hit = cand;
-		hit_mo = imo;
-		hit_hide = hide;
-		hit_ox = ix;
-		hit_oy = iy;
-		hit_oz = iz + (imo->height >> 1);
-		hit_omx = imo->momx;
-		hit_omy = imo->momy;
-		break;
+		if (CL_PredRunRealHazardCollision(player, pmo, smo, imo, ix, iy, iz, imx, imy, imz, true, step_seq))
+		{
+			if (*ignored_count < ignored_cap)
+				ignored_mos[(*ignored_count)++] = imo;
+			if (P_PlayerInPain(player))
+				return;
+		}
 	}
 
 	// 2. Check nearby static / freshly-dropped hazards (Banana, Mines, EggMine, Sink, stationary Orbinaut/Jawz Dud, custom Lua)
-	if (hit == CLPRED_HIT_NONE)
+	for (i = 0; i < cl_pred.near_hazard_count; i++)
 	{
-		for (i = 0; i < cl_pred.near_hazard_count; i++)
+		const mobj_t *hmo = cl_pred.near_hazards[i];
+		const mobj_t *sh;
+
+		if (!hmo || P_MobjWasRemoved(hmo) || hmo->health <= 0)
+			continue;
+		if (hmo->target == pmo && hmo->threshold > 0)
+			continue;
+		if (CL_PredIsInIgnoredList(hmo, ignored_mos, *ignored_count))
+			continue;
+
+		if (!player->hyudorotimer && !player->smonitortimer)
 		{
-			const mobj_t *hmo = cl_pred.near_hazards[i];
-			const mobj_t *sh;
-			dboolean hide = true;
-			uint8_t cand;
-
-			if (!hmo || P_MobjWasRemoved(hmo) || hmo->health <= 0)
-				continue;
-			if (hmo->target == pmo && hmo->threshold > 0)
-				continue;
-			if (CL_PredIsInIgnoredList(hmo, ignored_mos, ignored_count))
-				continue;
-
-			if (!player->hyudorotimer && !player->smonitortimer)
+			sh = CL_PredFindCirclingShieldClash(pmo, smo, hmo, hmo->x, hmo->y, hmo->z, ignored_mos, *ignored_count);
+			if (sh != NULL)
 			{
-				sh = CL_PredFindCirclingShieldClash(pmo, smo, hmo, hmo->x, hmo->y, hmo->z, ignored_mos, ignored_count);
-				if (sh != NULL)
+				sfxenum_t dsfx = (hmo->info && hmo->info->deathsound) ? hmo->info->deathsound : sfx_s3k7b;
+				P_SpawnMobj(hmo->x, hmo->y, hmo->z + (hmo->height >> 1), MT_ITEMCLASH);
+				cl_pred.shadow_hazard_mo = hmo;
+				cl_pred.real_hazard_mo = hmo;
+				S_StartSound(hmo, dsfx);
+				if (sh->info && sh->info->deathsound)
 				{
-					hit = CLPRED_HIT_SHIELD_CLASH;
-					hit_mo = hmo;
-					hit_shield = sh;
-					hit_hide = true;
-					hit_ox = hmo->x;
-					hit_oy = hmo->y;
-					hit_oz = hmo->z + (hmo->height >> 1);
-					break;
+					cl_pred.shadow_hazard_mo = sh;
+					cl_pred.real_hazard_mo = sh;
+					S_StartSound(sh, sh->info->deathsound);
 				}
-			}
-
-			if (!CL_PredCheckHazardOverlap(smo, hmo, hmo->x, hmo->y, hmo->z, false))
+				cl_pred.shadow_hazard_mo = NULL;
+				cl_pred.real_hazard_mo = NULL;
+				CL_PredPushPendingHide(hmo, step_seq, false);
+				CL_PredPushPendingHide(sh, step_seq, false);
+				if (*ignored_count < ignored_cap) ignored_mos[(*ignored_count)++] = hmo;
+				if (*ignored_count < ignored_cap) ignored_mos[(*ignored_count)++] = sh;
 				continue;
-
-			cand = CL_PredClassifyHazardHit(player, pmo, hmo, &hide);
-			if (cand == CLPRED_HIT_NONE)
-				continue;
-
-			hit = cand;
-			hit_mo = hmo;
-			hit_hide = hide;
-			hit_ox = hmo->x;
-			hit_oy = hmo->y;
-			hit_oz = hmo->z + (hmo->height >> 1);
-			hit_omx = hmo->momx;
-			hit_omy = hmo->momy;
-			break;
-		}
-	}
-
-	if (hit == CLPRED_HIT_GROWN_ORBI)
-	{
-		// Mirror K_KartBouncing equal-mass momentum transfer (Grown/Invincible/Flashing vs Orbinaut/Jawz)
-		fixed_t dx = smo->x - hit_ox;
-		fixed_t dy = smo->y - hit_oy;
-		fixed_t dist = R_PointToDist2(0, 0, dx, dy);
-		if (dist > 0)
-		{
-			fixed_t nx = FixedDiv(dx, dist);
-			fixed_t ny = FixedDiv(dy, dist);
-			fixed_t rel_vx = smo->momx - hit_omx;
-			fixed_t rel_vy = smo->momy - hit_omy;
-			fixed_t dot = FixedMul(rel_vx, nx) + FixedMul(rel_vy, ny);
-			if (dot < 0)
-			{
-				smo->momx -= FixedMul(dot, nx);
-				smo->momy -= FixedMul(dot, ny);
 			}
 		}
-		else
-		{
-			smo->momx = hit_omx;
-			smo->momy = hit_omy;
-		}
-		player->rmomx = smo->momx - player->cmomx;
-		player->rmomy = smo->momy - player->cmomy;
-		player->speed = R_PointToDist2(0, 0, player->rmomx, player->rmomy);
-	}
 
-	if (hit != CLPRED_HIT_NONE && out_hit)
-	{
-		out_hit->kind = hit;
-		out_hit->mo = hit_mo;
-		out_hit->shield = hit_shield;
-		out_hit->hide_hazard = hit_hide;
-		out_hit->omx = hit_omx;
-		out_hit->omy = hit_omy;
-		out_hit->x = (hit == CLPRED_HIT_SHIELD_CLASH) ? hit_ox : ((smo->x >> 1) + (hit_ox >> 1));
-		out_hit->y = (hit == CLPRED_HIT_SHIELD_CLASH) ? hit_oy : ((smo->y >> 1) + (hit_oy >> 1));
-		out_hit->z = hit_oz;
+		if (!CL_PredCheckHazardOverlap(smo, hmo, hmo->x, hmo->y, hmo->z, false))
+			continue;
+
+		if (CL_PredRunRealHazardCollision(player, pmo, smo, hmo, hmo->x, hmo->y, hmo->z,
+			hmo->momx, hmo->momy, hmo->momz, false, step_seq))
+		{
+			if (*ignored_count < ignored_cap)
+				ignored_mos[(*ignored_count)++] = hmo;
+			if (P_PlayerInPain(player))
+				return;
+		}
 	}
 }
 
@@ -9305,11 +9207,11 @@ static void Command_CLMovementStatus_f(void)
 			cl_pred.queue_len, cl_pred.max_in_flight,
 			cl_pred.exact_ack_ticks, cl_pred.missing_ack_ticks,
 			cl_pred.ack_packets_recv, cl_pred.queue_overflows, cl_pred.server_underrun_flags);
-		CONS_Printf("[CL_PRED] shadow: valid=%d pred_tics=%u dxy=%d dz=%d dang=%u replays=%u rng_viol=%u att=%u exi=%u exp=%u\n",
+		CONS_Printf("[CL_PRED] shadow: valid=%d pred_tics=%u dxy=%d dz=%d dang=%u replays=%u rng_viol=%u state_viol=%u att=%u exi=%u exp=%u\n",
 			cl_pred.shadow_valid ? 1 : 0, cl_pred.predicted_tics,
 			cl_pred.last_delta_xy >> FRACBITS, cl_pred.last_delta_z >> FRACBITS,
 			(uint32_t)(((uint64_t)cl_pred.last_delta_angle * 360ULL) >> 32),
-			cl_pred.shadow_replays, cl_pred.rng_violations, cl_pred.attached_count, cl_pred.extrap_count, cl_pred.extrap_player_count);
+			cl_pred.shadow_replays, cl_pred.rng_violations, cl_pred.state_violations, cl_pred.attached_count, cl_pred.extrap_count, cl_pred.extrap_player_count);
 		CONS_Printf("[CL_PRED] smooth: on=%d rate=%d rec=%u snap=%u errxy=%d maxrec=%d\n",
 			cv_cl_movement_smooth.value, cv_cl_movement_smoothrate.value,
 			cl_pred.smooth_reconciles, cl_pred.smooth_snaps,
