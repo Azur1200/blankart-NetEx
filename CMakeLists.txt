@@ -69,7 +69,7 @@ option(SRB2_CONFIG_UBSAN "Compile with UndefinedBehaviorSanitizer (libubsan)." O
 option(SRB2_CONFIG_LSAN "Compile with LeakSanitizer (liblsan)." OFF)
 option(SRB2_CONFIG_TSAN "Compile with ThreadSanitizer (libtsan)." OFF)
 option(SRB2_CONFIG_MSAN "Compile with MemorySanitizer (libmsan)." OFF)
-option(SRB2_CONFIG_NOVERIFYIWADS "Compile with IWAD verification turned off." OFF)
+option(SRB2_CONFIG_NOVERIFYIWADS "Compile with IWAD verification turned off." ON)
 set(SRB2_CONFIG_ASSET_DIRECTORY "" CACHE PATH "Path to directory that contains all asset files for the installer. If set, assets will be part of installation and cpack.")
 option(SRB2_CONFIG_LIBBACKTRACE "Enable using libbacktrace for crashlogs." ON)
 option(SRB2_CONFIG_LTO "Enable link time optimizations, improves performance at the cost of longer link times." ON)

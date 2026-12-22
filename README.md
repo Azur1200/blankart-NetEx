@@ -1,4 +1,4 @@
-# BlanKart — Network Experiment, what the hell is this?
+# BlanKart-NetEx, what the hell is this?
 
 An experimental fork of **BlanKart** focused on making online racing feel instant and responsive even at higher pings, heavily inspired by [darkplaces](https://github.com/darkplacesengine/darkplaces) netcode to make it work
 
