@@ -1074,6 +1074,7 @@ static void K_SetPlayerBumped(player_t *player, mobj_t *comparemobj)
 			S_StartSound(player->mo, sfx_s3k6e);
 		}
 
+		// [Netcode] Never modify another player's attraction-dash state during local prediction
 		if (!P_IsPredicting() && comparemobj->player != NULL && comparemobj->player->attractionattack)
 		{
 			comparemobj->player->attractionattack = 0;
@@ -2411,6 +2412,7 @@ void K_KartPainEnergyFling(player_t *player)
 	fixed_t z;
 
 	// Better safe than sorry.
+	// [Netcode] Skip spawning flung pain energy pickups during local prediction
 	if (!player || P_IsPredicting())
 		return;
 
@@ -3416,6 +3418,7 @@ void K_PlayHitEmSound(mobj_t *source, mobj_t *other)
 
 void K_TryHurtSoundExchange(mobj_t *victim, mobj_t *attacker)
 {
+	// [Netcode] Do not touch the attacker's HUD/follower timers during local prediction
 	if (P_IsPredicting())
 		return;
 
@@ -4894,6 +4897,7 @@ void K_BattleAwardHit(player_t *player, player_t *victim, mobj_t *inflictor, uin
 	uint8_t points = 1;
 	dboolean trapItem = false;
 
+	// [Netcode] Skip awarding Battle Mode points during local prediction
 	if (player == NULL || victim == NULL || P_IsPredicting())
 	{
 		// Invalid player or victim
@@ -5535,6 +5539,7 @@ void K_DestroyBumpers(player_t *player, uint8_t amount)
 {
 	uint8_t oldBumpers = player->bumper;
 
+	// [Netcode] Wait for the server to confirm Battle Mode bumper loss
 	if (P_IsPredicting() || !(gametypes[gametype]->rules & GTR_BUMPERS))
 	{
 		return;
@@ -5558,6 +5563,7 @@ void K_TakeBumpersFromPlayer(player_t *player, player_t *victim, uint8_t amount)
 
 	uint8_t tookBumpers = 0;
 
+	// [Netcode] Wait for the server to confirm Battle Mode bumper steals
 	if (P_IsPredicting() || !(gametypes[gametype]->rules & GTR_BUMPERS))
 	{
 		return;
@@ -6672,6 +6678,7 @@ void K_PuntMine(mobj_t *origMine, mobj_t *punter)
 	fixed_t spd;
 	mobj_t *mine;
 
+	// [Netcode] Skip launching real mine objects during local prediction
 	if (!origMine || P_MobjWasRemoved(origMine) || P_IsPredicting())
 		return;
 
@@ -7110,6 +7117,7 @@ void K_DropHnextList(player_t *player)
 	dboolean dropall = true;
 	dboolean ponground = true;
 
+	// [Netcode] Skip dropping real orbiting/trailed items onto the track during local prediction
 	if (work == NULL || P_MobjWasRemoved(work) || P_IsPredicting())
 	{
 		return;
@@ -7357,6 +7365,7 @@ void K_PopPlayerShield(player_t *player)
 			break;
 	}
 
+	// [Netcode] Do not remove the real world shield object while running on our temporary predicted copy
 	if (!P_IsPredicting() && !P_MobjWasRemoved(player->shieldtracer))
 		P_RemoveMobj(player->shieldtracer);
 	K_UnsetItemOut(player);
@@ -7536,6 +7545,7 @@ mobj_t *K_CreatePaperItem(fixed_t x, fixed_t y, fixed_t z, angle_t angle, int8_t
 // For getting EXTRA hit!
 void K_DropItems(player_t *player)
 {
+	// [Netcode] Wait for the server to drop real held items on the track
 	if (P_IsPredicting())
 		return;
 	K_DropHnextList(player);
@@ -14004,6 +14014,7 @@ void K_GetPlayerNumber(void)
 //
 void K_StripItems(player_t *player)
 {
+	// [Netcode] Wait for the server to strip real held items
 	if (P_IsPredicting() || LUA_HookKartStripItems(player, player->itemtype))
 		return;
 
@@ -14282,6 +14293,8 @@ dboolean K_SlopeResistance(const player_t *player)
 
 int32_t K_GetShieldFromPlayer(const player_t *player)
 {
+	// [Netcode] During local prediction the shield object pointer is cleared for safety,
+	// so look up the active shield type directly from the player's equipped item slot.
 	if (P_IsPredicting())
 	{
 		switch (player->equippeditem)

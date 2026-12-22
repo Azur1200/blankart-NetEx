@@ -5,22 +5,23 @@
 // See the 'LICENSE' file for more details.
 //-----------------------------------------------------------------------------
 /// \file  cl_predict.h
-/// \brief Local-kart client-side movement prediction (DarkPlaces-style)
-///        and native input ACK / redundant repeat protocol.
+/// \brief Client-side kart prediction, input numbering, and packet-loss recovery.
 //
 // Netcode overview — how prediction works:
 //   In regular BlanKart, your kart waits for the server to confirm your button
-//   presses before moving, so high ping feels sluggish ("input delay").
+//   presses before moving, so high ping feels sluggish (input delay).
 //   This header exposes the prediction system to the rest of the engine:
-//     1. Your client sends each input with a sequence number (plus recent
-//        backup copies so dropped packets don't stall your kart).
-//     2. While waiting for the server, your game runs a read-only "shadow
-//        kart" locally using your own buttons so steering, drifting, boosting,
-//        camera, HUD, and sounds feel instant (0-ping feel).
-//     3. When the server confirms an older tic, we compare it to our shadow
-//        and smoothly blend away any small mismatch instead of teleporting.
-//     4. Nearby moving items and other racers are also gently pushed forward
-//        visually so hits and passes line up with your predicted kart.
+//     1. Your client numbers every button input and attaches recent backup copies
+//        so dropped packets do not stall your kart.
+//     2. While waiting for the server, your game runs a safe local copy of your
+//        kart ("shadow kart") using BlanKart's real movement, collision, damage,
+//        and bounce rules so steering, drifting, boosting, item hits, camera,
+//        HUD, and sounds react immediately (zero-ping feel).
+//     3. When the server confirms an older game tick, we compare it to our local
+//        copy and smoothly blend away any small difference instead of snapping.
+//     4. Nearby moving items and rival racers are pushed forward visually using
+//        a steady pacing clock, with instant previews for forward throws, smooth
+//        rear easing for backward shots, and hit-stop checks on rival karts.
 
 #ifndef __CL_PREDICT__
 #define __CL_PREDICT__
@@ -79,8 +80,8 @@ void CL_PredUpgradeLegacyConfig(void);
 uint8_t *CL_EncodeTiccmdDelta(const ticcmd_t *cmd, const ticcmd_t *base, uint8_t *out, const uint8_t *end);
 dboolean CL_DecodeTiccmdDelta(ticcmd_t *out_cmd, const ticcmd_t *base, const uint8_t **in, const uint8_t *end);
 
-// Netcode: Server-side input queue & confirmation (ACK) helpers
-// Stores incoming numbered inputs per player, handles packet loss, and tells each client which input ran
+// Netcode: Server-side input queue and confirmation helpers
+// Stores incoming numbered inputs per player, recovers dropped packets, and tells each client which input ran
 void SV_PredResetAll(void);
 void SV_PredResetNode(int32_t node);
 void SV_PredFlushAllQueues(void);
@@ -194,26 +195,26 @@ struct sector_t *CL_PredGetExtrapItemRenderSector(const mobj_t *mobj);
 uint32_t CL_PredGetExtrapItemCount(void);
 mobj_t *CL_PredGetExtrapItemMobj(uint32_t idx, struct sector_t **out_sec);
 
-// Netcode: Central dynamic visual-effect ghost pool:
-// Any cosmetic P_SpawnMobj called during live shadow prediction goes into a client-only 3D pool
-// (never touching real thinker lists, sector links, Lua, or authoritative RNG) and auto-hides the late duplicate.
+// Netcode: Client-only 3D visual-effect pool:
+// Any cosmetic spark, flash, or smoke spawned during local prediction is placed in a separate
+// client-only pool (never touching real world objects, Lua, or random seeds) and hides the late server copy.
 mobj_t *CL_PredAllocScratchMobj(mobjtype_t type);
 void CL_PredDiscardScratchMobj(mobj_t *mobj);
 uint32_t CL_PredGetGhostVfxCount(void);
 mobj_t *CL_PredGetGhostVfxMobj(uint32_t idx);
 dboolean CL_PredIsGhostVfxMobj(const mobj_t *mobj);
 
-// Netcode: Central dynamic sound filter:
-// Automatically intercepts S_StartSound / S_StopSoundByID / S_SoundPlaying during shadow prediction,
-// plays each predicted sound once immediately, and mutes the late authoritative duplicate on confirmation.
+// Netcode: Central sound filter:
+// Catches sounds started or stopped during local prediction, plays each sound once right away,
+// and mutes the late duplicate when the server confirms the same moment.
 void CL_PredOnShadowSound(const void *origin_p, sfxenum_t sfx_id, int32_t volume);
 void CL_PredOnShadowStopSound(void *origin_p, sfxenum_t sfx_id);
 dboolean CL_PredShouldSuppressSound(const void *origin_p, sfxenum_t sfx_id);
 dboolean CL_PredShouldSuppressStopSound(const void *origin_p, sfxenum_t sfx_id);
 const void *CL_PredMapSoundOrigin(const void *origin_p, sfxenum_t sfx_id, dboolean *out_pending);
 
-// Netcode: Hide confirmed duplicates of ghost VFX and predicted broken item boxes;
-// suppress duplicate sounds for extrapolated map/item interactions (lap line, item box, item hit, mine).
+// Netcode: Hide delayed server duplicates of predicted effects, broken item boxes, and hit hazards,
+// and mute duplicate sounds when the server confirms a lap line, item box, item hit, or mine blast.
 dboolean CL_PredShouldHideMobj(const mobj_t *mobj);
 dboolean CL_PredConsumeSuppressedLapSound(const player_t *player, uint8_t new_laps);
 dboolean CL_PredConsumeSuppressedItemHitSound(const mobj_t *mo);

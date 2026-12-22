@@ -280,9 +280,18 @@ static char *HWR_PreprocessShader(char *original)
 
 #define VERSION_PART "#version "
 
-	if (new_len != original_len)
+	// Default shaders without an explicit #version directive to GLSL 120 (OpenGL 2.1,
+	// already required by the floor/wall/fog/water shaders) so strict drivers like Mesa
+	// allow standard int-to-float arithmetic such as "800 / 2.0" in sh_VHS.glsl.
+	const dboolean add_default_version = (version_pos == -1);
+	if (add_default_version)
+		memcpy(shader_glsl_version, "120", 3);
+
+	const dboolean has_preamble = (new_len != original_len || add_default_version);
+
+	if (has_preamble)
 	{
-		if (version_pos != -1)
+		if (version_pos != -1 || add_default_version)
 			new_len += sizeof(VERSION_PART) - 1 + 3 + line_ending_len;
 		new_len += sizeof("#line 0") - 1 + line_ending_len;
 	}
@@ -293,7 +302,7 @@ static char *HWR_PreprocessShader(char *original)
 	read_pos = original;
 	write_pos = new_shader;
 
-	if (new_len != original_len && version_pos != -1)
+	if (has_preamble && (version_pos != -1 || add_default_version))
 	{
 		strcpy(write_pos, VERSION_PART);
 		write_pos += sizeof(VERSION_PART) - 1;
@@ -328,7 +337,7 @@ static char *HWR_PreprocessShader(char *original)
 
 	// Write a #line directive, so compiler errors will report line numbers from the
 	// original shader without our preamble lines.
-	if (new_len != original_len)
+	if (has_preamble)
 	{
 		// line numbering in the #line directive is different for versions 110-150
 		if (version_pos == -1 || shader_glsl_version[0] == '1')
@@ -344,7 +353,7 @@ static char *HWR_PreprocessShader(char *original)
 	memcpy(write_pos, read_pos, original_len);
 
 	// Erase the original #version directive, if it exists and was copied.
-	if (new_len != original_len && version_pos != -1)
+	if (has_preamble && version_pos != -1)
 		memset(write_pos + version_pos, ' ', version_len);
 
 	// Terminate the new string.

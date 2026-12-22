@@ -1407,8 +1407,8 @@ void P_KillMobj(mobj_t *target, mobj_t *inflictor, mobj_t *source, uint8_t damag
 {
 	mobj_t *mo;
 
-	// [Netcode] During shadow prediction, simply mark the detached shadow copy dead without
-	// touching real world lists, Lua hooks, score/stats, or death shrapnel.
+	// [Netcode] During local prediction, simply mark the temporary copy dead without
+	// touching real world lists, Lua hooks, stats, or spawned debris.
 	if (P_IsPredicting())
 	{
 		if (target)
@@ -2809,6 +2809,7 @@ void P_PlayerRingBurst(player_t *player, int32_t num_rings)
 		return;
 
 	// Better safe than sorry.
+	// [Netcode] Wait for the server to spill real collectible rings onto the track
 	if (!player || P_IsPredicting())
 		return;
 

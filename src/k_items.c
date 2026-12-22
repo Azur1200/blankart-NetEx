@@ -2097,6 +2097,7 @@ void K_DoThunderShield(player_t *player)
 	fixed_t sy;
 	angle_t an;
 
+	// [Netcode] Skip Thunder Shield area attack and world effects during local prediction
 	if (P_IsPredicting())
 		return;
 
@@ -2149,6 +2150,7 @@ void K_DoAttractionShield(player_t *player, fixed_t power)
 	fixed_t sy;
 	angle_t an;
 
+	// [Netcode] Skip Attraction Shield blast and world effects during local prediction
 	if (P_IsPredicting())
 		return;
 
@@ -2200,6 +2202,7 @@ void K_DoAttractionShield(player_t *player, fixed_t power)
 #define SHARDROT (360 * FRACUNIT / 40)
 void K_BreakBubbleShield(player_t* player)
 {
+	// [Netcode] Skip Bubble Shield shatter debris during local prediction (shield object is detached)
 	if (P_IsPredicting() || K_GetShieldFromPlayer(player) != KSHIELD_BUBBLE)
 		return;
 
@@ -2432,6 +2435,7 @@ void K_SpawnEggMineBumpEffect(mobj_t *mo)
 void K_DoEggMineStrip(mobj_t *tmo, mobj_t *inflictor, mobj_t *source)
 {
 	(void)source;
+	// [Netcode] Wait for the server to confirm EggMine item stripping
 	if (P_IsPredicting())
 		return;
 	if (inflictor && (inflictor->type == MT_LANDMINE || inflictor->type == MT_EGGMINE))

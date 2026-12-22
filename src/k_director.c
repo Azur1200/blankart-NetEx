@@ -280,6 +280,7 @@ static void K_DirectorSwitchRandom(void)
 
 void K_DirectorFollowAttack(player_t *player, mobj_t *inflictor, mobj_t *source)
 {
+	// [Netcode] Do not let local prediction change the spectator camera director
 	if (P_IsPredicting() || !K_DirectorIsEnabled())
 	{
 		return;

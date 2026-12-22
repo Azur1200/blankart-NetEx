@@ -127,6 +127,7 @@ static std::vector<messagestate_t> messagestates{MAXSPLITSCREENPLAYERS};
 
 void K_AddMessage(const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
+	// [Netcode] Skip adding HUD banner messages during local prediction
 	if (P_IsPredicting())
 		return;
 	for (auto &state : messagestates)
@@ -153,6 +154,7 @@ void K_ClearPersistentMessages()
 // Return value can be used for "paired" splitscreen messages, true = was displayed
 void K_AddMessageForPlayer(player_t *player, const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
+	// [Netcode] Skip per-player HUD banner messages during local prediction
 	if (!player || P_IsPredicting())
 		return;
 

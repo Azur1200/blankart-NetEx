@@ -338,7 +338,7 @@ static dboolean init_hook_type
 ){
 	hook->status = status;
 
-	// [Netcode] Central Lua sandbox wall: never invoke Lua hooks during read-only shadow prediction
+	// [Netcode] Block all Lua hooks during local prediction so scripts never alter real game state or go out of sync
 	if (P_IsPredicting())
 		return false;
 

@@ -722,6 +722,7 @@ static dboolean isDisplayPlayerAttacker(player_t* p)
 }
 
 static dboolean canUseHudfeed(void) {
+	// [Netcode] Skip adding killfeed entries during local prediction
 	if (dedicated || rendermode == render_none || P_IsPredicting()) return false;
 	return cv_hudfeed_enabled.value;
 }

@@ -12634,7 +12634,7 @@ size_t iquehead = 0, iquetail = 0;
 #endif
 void P_RemoveMobj(mobj_t *mobj)
 {
-	// [Netcode] During shadow prediction, mark detached copy dead & discard scratch ghost spawns without touching real world state
+	// [Netcode] During local prediction, mark the temporary copy dead and discard scratch effects without touching real world state
 	if (P_IsPredicting())
 	{
 		if (mobj)

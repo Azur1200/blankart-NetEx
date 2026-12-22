@@ -10706,6 +10706,7 @@ static void P_SpawnPushers(void)
 // epicenter and radius are not yet used.
 void P_StartQuake(fixed_t intensity, tic_t time)
 {
+	// [Netcode] Do not overwrite global screen-shake timers during local prediction
 	if (P_IsPredicting())
 		return;
 	quake.intensity = FixedMul(intensity, mapobjectscale);

@@ -51,6 +51,7 @@ void K_StatTicker(void)
 
 void K_StatPlayerHit(player_t *victim, player_t *source)
 {
+	// [Netcode] Do not count predicted hits in permanent player stats
 	if (demo.playback || P_IsPredicting())
 		return;
 
@@ -65,6 +66,7 @@ void K_StatPlayerHit(player_t *victim, player_t *source)
 
 void K_StatPlayerSink(player_t *victim, player_t *source)
 {
+	// [Netcode] Do not count predicted kitchen sink hits in permanent player stats
 	if (demo.playback || P_IsPredicting())
 		return;
 

@@ -5,22 +5,25 @@
 // See the 'LICENSE' file for more details.
 //-----------------------------------------------------------------------------
 /// \file  cl_predict.c
-/// \brief Local-kart client-side movement prediction (DarkPlaces-style)
-///        and native input ACK / redundant repeat protocol.
+/// \brief Client-side kart prediction, input numbering, and packet-loss recovery.
 //
 // Netcode file overview:
 //   Main implementation of client-side prediction and input confirmation:
-//     1. Settings (CVars) for prediction, smoothing, collision, and debug HUD.
-//     2. Input delta compression so backup inputs add minimal bandwidth.
-//     3. Server input queue: stores numbered inputs, recovers packet loss,
-//        and stamps each server tic with the input sequence it ran.
-//     4. Client shadow kart: replays unconfirmed local inputs using real kart
-//        physics without altering the authoritative world, then blends away
-//        any mismatch when the server confirms older tics.
-//     5. Dynamic sound filter and 3D ghost VFX pool: plays predicted feedback
-//        right away and hides/mutes late authoritative duplicates.
-//     6. Visual alignment: keeps your kart, camera, attached sparks/items,
-//        nearby thrown hazards, and nearby rival karts synced on screen.
+//     1. Console settings (CVars) for prediction, smoothing, soft kart bumping,
+//        and the debug overlay.
+//     2. Input delta compression so backup inputs add almost no bandwidth.
+//     3. Server input queue: keeps numbered inputs in order, recovers dropped
+//        packets, adjusts a small per-player jitter cushion, and stamps each
+//        server tick with the exact input number it ran.
+//     4. Local shadow kart: replays unconfirmed local inputs on an isolated copy
+//        of your kart using BlanKart's real movement, collision, damage, and
+//        bounce rules without touching other players, Lua, or random seeds,
+//        then smoothly blends away any small mismatch when the server confirms.
+//     5. Sound filter and client-only 3D effect pool: plays predicted audio and
+//        sparks/flashes right away and mutes/hides late server duplicates.
+//     6. Visual alignment: keeps your kart, camera, attached effects, held
+//        items, forward throw previews, backward rear-easing drops, nearby
+//        moving items, and nearby rival karts synced smoothly on screen.
 
 #include "cl_predict.h"
 #include "doomstat.h"
@@ -314,7 +317,7 @@ dboolean SV_PredNodeUsesPredCmd(int32_t node)
 
 void SV_PredOnVanillaCmd(int8_t node)
 {
-	// Used when a client falls back to PT_CLIENT2CMD..PT_CLIENT4CMD for splitscreen
+	// Used when a client falls back to classic splitscreen input packets
 	if (node <= 0 || node >= MAXNETNODES || !sv_pred[node].enabled)
 		return;
 
@@ -749,7 +752,7 @@ typedef struct cl_pred_state_s
 	uint32_t rng_violations;
 	uint32_t state_violations;
 
-	// Visual pose, sub-tic lerp endpoints, smooth reconciliation
+	// Visual pose, frame-to-frame blending endpoints, and smooth error correction
 	cl_pred_pose_t pose_old;
 	cl_pred_pose_t pose_new;
 	uint32_t last_head_seq;
@@ -1005,7 +1008,7 @@ typedef struct cl_pred_state_s
 	int16_t vis_owner_hash[CLPRED_VIS_OWNER_HASH_SIZE];
 	const mobj_t *vis_spawn_scope_owner;
 
-	// 1B: Recently thrown/dropped local player items shifted smoothly from predicted kart rear to world spot
+	// Recently thrown or dropped backward local items eased smoothly from behind our predicted kart to the world spot
 	struct
 	{
 		mobj_t *mo;
@@ -1047,11 +1050,11 @@ typedef struct cl_pred_state_s
 	mobj_t *near_hazards[CLPRED_MAX_EXTRAP_ITEMS];
 	uint32_t near_hazard_count;
 
-	// Nearby intact MT_RANDOMITEM boxes for 7B instant client pickup feedback
+	// Nearby unbroken item boxes for instant client-side pickup sound and hide feedback
 	mobj_t *near_itemboxes[CLPRED_MAX_NEAR_BOXES];
 	uint32_t near_itembox_count;
 
-	// 4C: Nearby rival karts extrapolated visually & physically (cl_movement_extrapplayers)
+	// Nearby rival karts projected forward visually and for bump/hit-stop checks (cl_movement_extrapplayers)
 	struct
 	{
 		dboolean active;
@@ -1100,7 +1103,7 @@ typedef struct cl_pred_state_s
 		tic_t last_seen_tic;
 	} unlinked_followers[CLPRED_MAX_UNLINKED_FOLLOWERS];
 	uint32_t unlinked_follower_count;
-	// Netcode: Visual extrapolation PLL sub-tick clocks, jitter-coast state & late-packet stall flag
+	// Netcode: Steady visual pacing clocks for rivals and items, jitter coast buffer, and late-packet stall flag
 	tic_t last_vis_server_tic;
 	uint32_t vis_coast_tics;
 	uint32_t vis_coast_clean_tics;
@@ -1238,9 +1241,9 @@ static inline void CL_PredDecayVec3(fixed_t *x, fixed_t *y, fixed_t *z, double f
 	if (abs(*z) < (FRACUNIT >> 3)) *z = 0;
 }
 
-// Netcode: Analytical critically-damped velocity-continuous spring (zeta = 1.0 -> zero overshoot,
-// C1 smooth direction transition, framerate-independent across 35/60/144/240 FPS).
-// Velocity error is stored in fixed-point units per tic (1/35s).
+// Netcode: Smooth spring decay that blends both position and speed errors back to zero without
+// bouncing past the target or creating sharp direction kinks, working identically at any FPS.
+// Speed error is stored in map units per game tick (1/35s).
 static inline void CL_PredDecayCritDampedAxis(fixed_t *err, fixed_t *vel_per_tic, double omega, double dt_sec)
 {
 	double e0 = (double)(*err);
@@ -1268,7 +1271,7 @@ static inline void CL_PredDecayCritDampedVec3(
 	CL_PredDecayCritDampedAxis(ez, vz, omega, dt_sec);
 }
 
-// Netcode: Sample a predicted step_x/y/z[0..count-1] path at a continuous fractional tick horizon `t`
+// Netcode: Read a smooth position partway along a predicted multi-tick path (supports fractional ticks)
 static void CL_PredSampleStepPath(
 	fixed_t base_x, fixed_t base_y, fixed_t base_z,
 	const fixed_t *sx, const fixed_t *sy, const fixed_t *sz, uint32_t count,
@@ -1313,8 +1316,8 @@ static void CL_PredSampleStepPath(
 	*out_z = CL_PredLerpFixed(az, bz, f);
 }
 
-// Netcode: Drift-free sub-tick PLL clock update: glides at exact 1.0x speed across 1-tic stalls/bursts
-// and gently slews (±2-3%/tic) toward target horizon to absorb jitter while catching up cleanly on real ping jumps.
+// Netcode: Steady visual pacing clock: glides smoothly at normal speed through brief packet stalls
+// or bursts, gently nudging toward the target lookahead without jumping on 1-tick upload hiccups.
 static double CL_PredAdvanceVisClock(double prev_clock, dboolean init, uint32_t sv_adv, double target, double max_cap)
 {
 	double natural, err, pull, next;
@@ -1352,8 +1355,8 @@ static inline void CL_PredSaveRng(uint32_t saved_rng[PRNUMCLASS])
 		saved_rng[c] = P_GetRandSeed((pr_class_t)c);
 }
 
-// Restores all PRNG seeds after read-only shadow replay.
-// Decorative classes are allowed to advance only during live visual local replay.
+// Restores all random number seeds after local shadow replay so online sync stays identical.
+// Purely cosmetic random classes (particles, voices, lights) may advance during live visual replay.
 static void CL_PredRestoreRng(const uint32_t saved_rng[PRNUMCLASS], dboolean allow_cosmetic, dboolean alert_on_viol)
 {
 	int32_t c;
@@ -2366,8 +2369,8 @@ static dboolean CL_PredIsCosmeticRngClass(pr_class_t c)
 	}
 }
 
-// Netcode: Read-only RAM sync watchdog (debug/PARANOIA only): hashes all OTHER players' structs
-// and shared match globals before & after shadow replay to prove mathematically that zero bytes leak!
+// Netcode: Debug-only sync check (cl_movement_debug 2): hashes every OTHER active player's
+// state and shared match counters before and after local prediction to confirm nothing leaked.
 static uint64_t CL_PredHashOtherPlayersState(void)
 {
 	uint64_t h = 14695981039346656037ULL;
@@ -2390,9 +2393,9 @@ static uint64_t CL_PredHashOtherPlayersState(void)
 	return h;
 }
 
-// Netcode: Core shadow simulator: temporarily steps our kart forward for N unconfirmed inputs,
-// running BlanKart's REAL collision, damage, and bounce functions on air-gapped stack copies,
-// then restores the real server-confirmed player, RNG, and map globals bit-for-bit.
+// Netcode: Core shadow simulator: temporarily steps an isolated copy of our kart forward through
+// our unconfirmed local button presses using BlanKart's real movement, collision, damage, and bounce
+// rules, then restores the real server-confirmed player, random seeds, and map state untouched.
 static void CL_PredReplayOnConsolePlayer(
 	const player_t *base_player,
 	const mobj_t *base_mo,
@@ -2440,8 +2443,8 @@ static void CL_PredReplayOnConsolePlayer(
 	else
 		P_PredInitTouchingSectorsFromMobj(base_mo);
 
-	// Run directly on players[consoleplayer] with ALL external pointers air-gapped so real world
-	// objects (shieldtracer, arrowbullet, hnext, other players) can never be reached or mutated.
+	// Run on a temporary copy of our local player with all external object links cleared so
+	// shields, orbiting items, and other players in the real world can never be reached or changed.
 	players[consoleplayer] = *base_player;
 	players[consoleplayer].shieldtracer = NULL;
 	players[consoleplayer].arrowbullet = NULL;
@@ -2547,7 +2550,7 @@ static void CL_PredReplayOnConsolePlayer(
 	players[consoleplayer] = saved_player;
 	leveltime = saved_leveltime;
 
-	// Restore all PRNG seeds; decorative classes may advance only during live visual replay
+	// Restore all random number seeds; cosmetic classes may advance only during live visual replay
 	CL_PredRestoreRng(saved_rng, cl_pred.recording_kart_bump, true);
 
 	if (check_watchdog)
@@ -2728,7 +2731,7 @@ static void CL_PredApplyReconcilePose(const player_t *p, const cl_pred_pose_t *r
 			}
 			else
 			{
-				// Compute exact clamped deltas so endpoint shift and smooth_err stay strictly C0-continuous
+				// Clamp the correction offset cleanly so both endpoints stay lined up with zero jump
 				fixed_t new_ex = CLAMP(cl_pred.smooth_err_x + dx, -snap_limit, snap_limit);
 				fixed_t new_ey = CLAMP(cl_pred.smooth_err_y + dy, -snap_limit, snap_limit);
 				fixed_t new_ez = CLAMP(cl_pred.smooth_err_z + dz, -snap_limit, snap_limit);
@@ -3811,9 +3814,9 @@ dboolean CL_PredShouldHideMobj(const mobj_t *mobj)
 		return false;
 	}
 
-	// Temporarily hide intact hazards / clashed shield items on predicted contact until server confirms
-	// (plus any MT_GHOST / trail children still emitted by a hidden moving projectile before confirmation)
-	// Guardrail: ONLY hide while health > 0 so server-confirmed dying/shattering corpses stay aligned via extrap_dead[]
+	// Temporarily hide unbroken hazards and clashed shield items on predicted contact until the server confirms
+	// (plus any fading afterimage or dust trails still coming off a hidden projectile before confirmation).
+	// Only hide while alive (health > 0) so dying/shattering item pieces confirmed by the server stay visible.
 	if (CL_PredIsHazardHidden(mobj))
 		return true;
 	if ((mobj->type == MT_GHOST || mobj->type == MT_DRIFTDUST || mobj->type == MT_OVERLAY)
@@ -4261,8 +4264,8 @@ void CL_PredOnLocalTic(tic_t realtics)
 		if (vis_n > CLPRED_EXTRAP_STEPS)
 			vis_n = CLPRED_EXTRAP_STEPS;
 
-		// Continuous sub-tick PLL visual clocks for rivals and deterministic moving projectiles:
-		// Glide at 1.0x speed across 1-tic stalls/bursts & upload hiccups while catching up cleanly on real ping jumps.
+		// Steady visual pacing clocks for rival karts and moving projectiles:
+		// Glide smoothly through 1-tick packet stalls, bursts, and upload hiccups while catching up on real ping shifts.
 		{
 			uint32_t item_vis_n = min(n, CLPRED_ITEM_VIS_EXTRAP_MAX + cl_pred.vis_coast_tics);
 			double rival_cap, item_cap, prev_rc, prev_ic;
@@ -4285,7 +4288,7 @@ void CL_PredOnLocalTic(tic_t realtics)
 			// 1. Update extrapolated rival karts FIRST so moving projectiles can check same-tic rival hit-stop!
 			CL_PredUpdateExtrapPlayers(cl_pred.vis_clock_rival, sv_adv, hold_steady);
 
-			// 2. Update nearby projectiles, static hazards, and item boxes (using PLL sub-tick clock & fresh rival steps)
+			// 2. Update nearby projectiles, static hazards, and item boxes using the steady visual clock and fresh rival positions
 			CL_PredUpdateExtrapItems(max(n, item_vis_n), cl_pred.vis_clock_item, item_hold_steady);
 
 			cl_pred.last_vis_extrap_n = vis_n;
@@ -6655,8 +6658,8 @@ static dboolean CL_PredConsumeMatchingGhostProj(const mobj_t *mo, fixed_t *out_g
 	return true;
 }
 
-// Netcode: Automatic rival hit-stop check for extrapolated moving harmful projectiles (built-in & custom Lua).
-// Uses a tight 80% body radius + physical hnext shield overlap + shared immunity guard (Guardrail #5).
+// Netcode: Automatic rival hit-stop check for projected moving hazards (both built-in and custom Lua).
+// Uses a slightly tighter 80% body width, checks orbiting/trailed shield items first, and skips immune rivals.
 static dboolean CL_PredCheckExtrapItemRivalHit(
 	const mobj_t *mo, const mobj_t *tmp, uint32_t step_idx,
 	dboolean *out_hide, mobjtype_t *out_vfx, const mobj_t **out_clash_shield)
@@ -6694,7 +6697,7 @@ static dboolean CL_PredCheckExtrapItemRivalHit(
 		r_stub.z = cl_pred.extrap_players[r].step_z[rs];
 		r_stub.angle = cl_pred.extrap_players[r].step_angle[rs];
 
-		// 1. Check rival's physical circling/trailed hnext shield items first
+		// 1. Check the rival's physical circling or trailed shield items first
 		if (!rp->hyudorotimer && !rp->smonitortimer)
 		{
 			sh = CL_PredFindCirclingShieldClash(rmo, &r_stub, mo, tmp->x, tmp->y, tmp->z, NULL, 0);
@@ -6737,9 +6740,9 @@ static dboolean CL_PredCheckExtrapItemRivalHit(
 	return false;
 }
 
-// Netcode: Step nearby moving hazards/projectiles forward using their live physics flags,
-// sampling visuals along the continuous PLL sub-tick clock `item_clock` with velocity-continuous blending
-// (strictly cleared on wall bounces!) and automatic rival hit-stop.
+// Netcode: Project nearby moving hazards and projectiles forward using their live movement flags,
+// reading their visual spot along the steady pacing clock with smooth speed blending (cleared on
+// wall bounces so rebounds stay crisp) and automatic rival hit-stop.
 static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolean hold_steady)
 {
 	typedef struct prev_ex_s
@@ -6813,7 +6816,7 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolea
 	cl_pred.near_hazard_count = 0;
 	cl_pred.near_itembox_count = 0;
 
-	// Decay existing 1B rear/dropped launch offsets each local tic
+	// Slowly fade out the rear-launch visual offset on recently dropped or backward-fired local items
 	{
 		uint32_t write_i = 0;
 		for (i = 0; i < cl_pred.launch_count; i++)
@@ -7071,7 +7074,7 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolea
 					vis_ss = tmp.subsector;
 			}
 
-			// Sample continuous sub-tick PLL visual horizon `item_clock` and `max(0, item_clock - 1.0)`
+			// Read the projectile's visual position along the steady pacing clock (now and 1 tick earlier)
 			CL_PredSampleStepPath(mo->x, mo->y, mo->z,
 				cl_pred.extrap_items[idx].step_x, cl_pred.extrap_items[idx].step_y, cl_pred.extrap_items[idx].step_z,
 				pn, item_clock, &vis_x, &vis_y, &vis_z);
@@ -7123,7 +7126,7 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolea
 							cl_pred.extrap_items[idx].smooth_err_y = ey;
 							cl_pred.extrap_items[idx].smooth_err_z = ez;
 
-							// Guardrail #4: ONLY apply velocity blending on smooth flight (never across wall bounces!)
+							// Only blend speed changes during smooth flight, never across a wall bounce or shatter
 							if (!any_bounced && !shattered && !hold_steady)
 							{
 								fixed_t nvx = vis_x - base_old_x;
@@ -7547,7 +7550,7 @@ static void CL_PredHideOneEquippedShield(const mobj_t *pmo, uint32_t seq)
 	if (!pmo || P_MobjWasRemoved(pmo))
 		return;
 
-	// Match K_UpdateHnextList: server removes the node with the highest movedir (tail of orbiting/trailed chain)
+	// Match the server's held-item removal order: remove the orbiting or trailed item at the tail of the chain
 	for (sh = pmo->hnext; sh && !P_MobjWasRemoved(sh) && guard < 16; sh = sh->hnext, guard++)
 	{
 		if (sh->health > 0 && P_IsKartEquippedItem(sh->type) && !CL_PredIsHazardHidden(sh))
@@ -7731,8 +7734,8 @@ static angle_t CL_PredSampleStepAngle(angle_t base_ang, const angle_t *s_ang, ui
 	return CL_PredLerpAngle(a, b, f);
 }
 
-// Netcode: Simulate one rival kart forward in read-only shadow mode without touching the real world.
-// Records per-step poses so fractional PLL clock sampling & velocity-continuous blending stay smooth.
+// Netcode: Simulate one rival kart forward in read-only mode without touching the real world.
+// Saves each tick along the path so the steady visual clock and smooth speed blending glide cleanly.
 static void CL_PredReplayRivalPlayer(
 	int32_t pidx,
 	uint32_t steps,
@@ -7830,7 +7833,7 @@ static void CL_PredReplayRivalPlayer(
 	CL_PredCapturePose(&players[pidx], &work_mo, out_pose);
 	CL_PredApplyLuaVisualOverrides(pidx, &saved_player, &players[pidx], &work_mo, steps, out_pose);
 
-	// Sample exact fractional PLL horizon `sample_t` and `max(0, sample_t - 1.0)` along the simulated path
+	// Read the rival's exact visual pose along the steady pacing clock (now and 1 tick earlier)
 	if (out_sx && out_sy && out_sz && out_sang && out_sdang)
 	{
 		fixed_t bx = saved_player.mo->x, by = saved_player.mo->y, bz = saved_player.mo->z;
@@ -7866,8 +7869,8 @@ static void CL_PredReplayRivalPlayer(
 	CL_PredRestoreRng(saved_rng, false, false);
 }
 
-// Netcode: Pick the highest-priority rival racers (prioritizing targets ahead in our aim cone),
-// simulate them forward along our continuous PLL clock, and apply velocity-continuous blending.
+// Netcode: Pick the closest and most relevant rival racers (prioritizing racers ahead in front of us),
+// project them forward along the steady visual clock, and blend away any server corrections smoothly.
 static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboolean hold_steady)
 {
 	typedef struct cand_rival_s
@@ -8047,7 +8050,7 @@ static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboo
 
 		keep_slot[slot] = true;
 
-		// Capture where this rival was just drawn AND its rendered velocity (for C1 velocity blending!)
+		// Remember where this rival was just drawn and how fast they were moving so updates bend smoothly
 		if (existed && cl_pred.extrap_players[slot].pose_new.valid)
 		{
 			const cl_pred_pose_t *po = cl_pred.extrap_players[slot].pose_old.valid
@@ -8075,8 +8078,7 @@ static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboo
 
 		if (use_n == 0)
 		{
-			// Ineligible rival (spinning out in pain or gliding out past range):
-			// Interpolate across their real 1-tic confirmed step [old -> cur] with pure C0 glide (no velocity overshoot!)
+			// Rival is spinning out or leaving range: glide straight toward their confirmed spot without speed overshoot
 			prev_pose = next_pose;
 			if (sv_adv > 0 && !rp->mo->resetinterp)
 			{
@@ -8102,7 +8104,7 @@ static void CL_PredUpdateExtrapPlayers(double rival_clock, uint32_t sv_adv, dboo
 
 		if (had_drawn && !rp->mo->resetinterp)
 		{
-			// Start the new 1-tic glide from exact drawn_origin + C1 velocity match (Guardrail #4: skip velocity blend on pain/stop!)
+			// Start the next tick smoothly from where the rival was just drawn (skip speed blending if spinning out or stopped)
 			fixed_t ex = drawn_x - prev_pose.x;
 			fixed_t ey = drawn_y - prev_pose.y;
 			fixed_t ez = drawn_z - prev_pose.z;
@@ -8231,8 +8233,8 @@ static dboolean CL_PredCanHazardClashShield(const mobj_t *hmo)
 	return (hmo->type >= MT_FIRSTFREESLOT && (hmo->flags & MF_MISSILE) != 0);
 }
 
-// Netcode: Check if one of the player's physical circling/trailed hnext items intercepts the incoming
-// hazard before it reaches the kart body (gaps between circling items still let hazards hit the kart!)
+// Netcode: Check if one of the player's orbiting or trailed shield items physically blocks
+// an incoming hazard before it reaches the kart (gaps between orbiting items still let hits through).
 static const mobj_t *CL_PredFindCirclingShieldClash(
 	const mobj_t *pmo, const mobj_t *smo, const mobj_t *hmo,
 	fixed_t hx, fixed_t hy, fixed_t hz,
@@ -8311,7 +8313,7 @@ static dboolean CL_PredCheckHazardOverlap(
 	}
 }
 
-// Netcode: Queue a hazard or shield to hide temporarily until the server confirms step_seq
+// Netcode: Queue a hit hazard or clashed shield item to stay hidden until the server confirms this input
 static void CL_PredPushPendingHide(const mobj_t *mo, uint32_t seq, dboolean is_mine_sound)
 {
 	uint32_t i;
@@ -8335,9 +8337,9 @@ static void CL_PredPushPendingHide(const mobj_t *mo, uint32_t seq, dboolean is_m
 	cl_pred.pending_hides[i].is_mine_sound = is_mine_sound;
 }
 
-// Netcode: Build a structurally air-gapped stack copy of a hazard mobj and a playerless dummy attacker
-// so BlanKart's real collision/damage/bounce functions can run on our shadow kart with zero chance of
-// reaching or mutating any other player_t, real mobj_t, or world list.
+// Netcode: Make a safe temporary copy of a hazard and a blank placeholder attacker so BlanKart's
+// real collision, damage, and bounce code can run on our shadow kart without ever touching another
+// player, any real map object, or world lists.
 static void CL_PredBuildAirgappedHazard(
 	const mobj_t *real_hmo, const mobj_t *real_pmo, mobj_t *work_mo,
 	fixed_t hx, fixed_t hy, fixed_t hz, fixed_t hmx, fixed_t hmy, fixed_t hmz,
@@ -8355,8 +8357,8 @@ static void CL_PredBuildAirgappedHazard(
 	if (!out_hmo->subsector)
 		out_hmo->subsector = work_mo->subsector;
 
-	// Air-gapped dummy attacker preserves source != NULL (for Bubble Shield idle check) while
-	// keeping player == NULL so NO other players[i] struct can ever be reached or mutated.
+	// Placeholder attacker keeps source non-null (needed for idle Bubble Shield defense) while
+	// leaving its player pointer NULL so no other player's state can ever be reached or changed.
 	memset(out_dummy_src, 0, sizeof(*out_dummy_src));
 	out_dummy_src->type = MT_PLAYER;
 	out_dummy_src->health = 1;
@@ -8375,10 +8377,10 @@ static void CL_PredBuildAirgappedHazard(
 		out_hmo->bubbleplow = (real_hmo->bubbleplow == real_pmo) ? work_mo : NULL;
 }
 
-// Netcode: Execute BlanKart's REAL collision, damage, and bounce functions on air-gapped stack copies!
-// Automatically matches Grow weight/bounce, Flashing mow-through (no bounce!), Flame Shield melt,
-// Bubble Shield pop/defend, S-Monitor plow, Hyudoro ghost, Alt-Shrink Arrow Bullet, Battle bumpers,
-// and exact spinout/wipeout/crash/flipover/explosion physics without hand-written fake tables.
+// Netcode: Run BlanKart's real collision, damage, and bounce rules on temporary local copies.
+// Automatically matches Grow knockback, Flashing mow-through (no bounce), Flame Shield melt,
+// Bubble Shield defense, S-Monitor plow, Hyudoro ghosting, Arrow Bullet tanking, Battle bumpers,
+// and exact spinout, wipeout, tumble, flipover, and explosion physics without custom fake tables.
 static dboolean CL_PredRunRealHazardCollision(
 	player_t *player, const mobj_t *real_pmo, mobj_t *work_mo, const mobj_t *real_hmo,
 	fixed_t hx, fixed_t hy, fixed_t hz, fixed_t hmx, fixed_t hmy, fixed_t hmz,
@@ -8542,8 +8544,8 @@ static dboolean CL_PredRunRealHazardCollision(
 
 	if (work_mo->momx != pre_mx || work_mo->momy != pre_my || work_mo->momz != pre_mz)
 	{
-		// Safety guardrail on moving projectiles: cap upward Z launch on a newly-predicted moving hit
-		// so a false moving-item graze never catapults the kart into the sky before server confirmation.
+		// Safety cap on moving projectiles: limit sudden upward launch on a predicted moving hit
+		// so a close graze never flings the kart high into the air before the server confirms it.
 		if (is_moving && !was_in_pain && P_PlayerInPain(player))
 		{
 			fixed_t flip = P_MobjFlip(work_mo);
@@ -8569,8 +8571,8 @@ static dboolean CL_PredRunRealHazardCollision(
 	return interacted;
 }
 
-// Netcode: Check if our shadow kart touched an item box, hazard, or projectile, running BlanKart's
-// REAL collision/damage/bounce functions on air-gapped stack copies so we react identically at 0ms.
+// Netcode: Check if our shadow kart touched an item box, static hazard, or moving projectile,
+// running BlanKart's real collision, damage, and bounce rules on safe temporary copies for instant feedback.
 static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx, uint32_t step_seq,
 	const mobj_t **ignored_mos, uint32_t *ignored_count, uint32_t ignored_cap,
 	mobj_t **out_hit_box)
@@ -8656,7 +8658,7 @@ static void CL_PredCheckShadowItemImpact(player_t *player, uint32_t step_idx, ui
 		imy = (s > 0) ? (iy - cl_pred.extrap_items[i].step_y[s - 1]) : imo->momy;
 		imz = (s > 0) ? (iz - cl_pred.extrap_items[i].step_z[s - 1]) : imo->momz;
 
-		// Check physical circling/trailed hnext item interception FIRST (gaps between circling items still hit kart!)
+		// Check orbiting or trailed shield items first (gaps between circling items still hit the kart)
 		if (!player->hyudorotimer && !player->smonitortimer)
 		{
 			sh = CL_PredFindCirclingShieldClash(pmo, smo, imo, ix, iy, iz, ignored_mos, *ignored_count);

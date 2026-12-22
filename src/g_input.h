@@ -101,9 +101,9 @@ typedef enum
 	gc_flickstick_right, // ASTROS BULLSHIT OH YEAH
 	gc_flickstick_forward, // ASTROS BULLSHIT OH YEAH
 	gc_flickstick_back, // ASTROS BULLSHIT OH YEAH
-	gc_automap,
-	gc_amzoomin,
-	gc_amzoomout,
+	gc_automap,      // Wireframe map toggle
+	gc_amzoomin,     // Wireframe map zoom in
+	gc_amzoomout,    // Wireframe map zoom out
 	num_gamecontrols
 } gamecontrols_e;
 

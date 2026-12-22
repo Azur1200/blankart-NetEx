@@ -1666,6 +1666,7 @@ dboolean HWR_DrawModel(gl_vissprite_t *spr)
 			p.z = FIXED_TO_FLOAT(interp.z);
 
 		{
+			// [Netcode] Use the predicted kart's current animation frame for 3D models instead of the delayed server frame
 			spritenum_t use_sprite = spr->mobj->sprite;
 			uint8_t use_sprite2 = spr->mobj->sprite2;
 			uint32_t use_frame = spr->mobj->frame;
