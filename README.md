@@ -15,11 +15,16 @@ An experimental fork of **BlanKart** focused on making online racing feel instan
 - [Server Commands](#new-commands-and-other-serverclient-commands)
 - [Dependencies](#dependencies)
 - [Compiling](#compiling)
-  - [Linux](#linux-1)
-  - [Windows MSYS2](#windows-msys2-1)
-- [Compiling (Debug Enabled)](#compilingdebug-enabled)
-  - [Linux (Debug Enabled)](#linux-debug-enabled)
-  - [Windows MSYS2 (Debug Enabled)](#windows-msys2-debug-enabled)
+  - [Installing Linux Packages](#installing-linux-packages)
+    - [Ubuntu / Linux Mint](#ubuntu--linux-mint)
+    - [Fedora](#fedora)
+    - [Arch Linux](#arch-linux)
+    - [openSUSE](#opensuse)
+  - [Building on Linux](#building-on-linux)
+  - [Building on Windows (MSYS2)](#building-on-windows-msys2)
+- [Compiling (Debug Enabled)](#compiling-debug-enabled)
+  - [Building on Linux (Debug Enabled)](#building-on-linux-debug-enabled)
+  - [Building on Windows MSYS2 (Debug Enabled)](#building-on-windows-msys2-debug-enabled)
 - [Installing & Running](#installing--running)
 - [Disclaimer](#disclaimer)
 
@@ -59,9 +64,9 @@ All of the new commands and existing commands prior the experiment are in [serve
 
 ### Linux
 
-On Linux, CMake uses your system's installed development libraries by default:
+On Linux, CMake uses your system's installed development libraries by default (`-DSRB2_CONFIG_SYSTEM_LIBRARIES=ON`):
 
-- **Build tools:** `git`, `cmake`, `gcc`/`g++` (or `clang`), and `make` (or `ninja`)
+- **Build tools:** `git`, `cmake`, `gcc`/`g++` (or `clang`), `pkg-config`, and `make` (or `ninja`)
 - **Required core libraries:**
   - `curl` (libcurl)
   - `zlib`
@@ -69,13 +74,13 @@ On Linux, CMake uses your system's installed development libraries by default:
   - `libminiupnpc` (for UPnP port forwarding; can be skipped with `-DSRB2_CONFIG_UPNP=OFF`)
 - **Required client libraries (not needed for dedicated server builds):**
   - `SDL3`
+  - `OpenGL` headers (for hardware rendering; can be skipped with `-DSRB2_CONFIG_HWRENDER=OFF`)
   - `libsndfile`
   - `OpenAL-Soft`
   - `libopenmpt`
   - `libgme` (can be skipped with `-DSRB2_CONFIG_USE_GME=OFF`)
 - **WebM video recording libraries (client only, enabled by default; skip with `-DSRB2_CONFIG_ENABLE_WEBM_MOVIES=OFF`):**
-  - `make` (required even when using another build system if building `libvpx` from source)
-  - `nasm` or `yasm` (required when building `libvpx` from source)
+  - `make` and `nasm` (or `yasm`) when building `libvpx` from source
   - `libogg`
   - `libvorbis` (with `libvorbisenc`)
   - `libvpx`
@@ -89,53 +94,104 @@ On Linux, CMake uses your system's installed development libraries by default:
 
 On Windows, CMake automatically downloads and builds most third-party libraries (`SDL3`, `zlib-ng`, `libpng`, `curl`, `OpenMPT`, `libgme`, `OpenAL-Soft`, `miniupnpc`, plus `libogg`, `libvorbis`, `libvpx`, and `libyuv` when WebM recording is enabled) internally (`libwebm` is bundled). You only need an **MSYS2 MinGW64 (or UCRT64)** environment with:
 
-- `git`
-- `cmake`
-- `make` (MSYS Makefiles)
+- `git`, `cmake`, `make`, `patch`
 - MinGW-w64 `gcc` / `g++` (or `clang`)
 - `nasm` or `yasm` (client only, when building with WebM recording enabled; skip with `-DSRB2_CONFIG_ENABLE_WEBM_MOVIES=OFF`)
 - `libsndfile` (e.g., `mingw-w64-x86_64-libsndfile` or `mingw-w64-ucrt-x86_64-libsndfile`)
-- `patch` (MSYS2 `patch` package, used while preparing internal libraries)
 
 ---
 
 ## Compiling
 
-Use this build for **normal online play and best performance**. It compiles with full optimization (`-O3`), Link-Time Optimization (`LTO`), and **all debug checks, extra logging, and debug-only testing commands turned off** (`_DEBUG`, `ZDEBUG`, `PARANOIA`, `RANGECHECK`, `PACKETDROP`, `MOBJCONSISTANCY`, and `DEVELOP` are all disabled).
+Use this build for **normal online play and best performance**. Passing `-DCMAKE_BUILD_TYPE=Release` compiles with full optimization (`-O3`), Link-Time Optimization (`LTO`), and **all debug checks, extra logging, and debug-only testing commands turned off** (`_DEBUG`, `ZDEBUG`, `PARANOIA`, `RANGECHECK`, `PACKETDROP`, `MOBJCONSISTANCY`, and `DEVELOP` are all disabled).
 
-### Linux
+### Installing Linux Packages
+
+Install the build tools and development libraries for your distribution before compiling:
+
+#### Ubuntu / Linux Mint
 
 ```bash
-git clone --recursive -b rollback-nettest https://github.com/Azur1200/blankart-network-experiment.git
-cd blankart-network-experiment
-mkdir build
-cd build
-cmake ..
-make -j$(nproc)
+sudo apt update
+sudo apt install -y \
+    git cmake ninja-build build-essential pkg-config nasm \
+    libcurl4-openssl-dev zlib1g-dev libpng-dev libminiupnpc-dev \
+    libsdl3-dev libsndfile1-dev libopenal-dev libopenmpt-dev libgme-dev \
+    libogg-dev libvorbis-dev libvpx-dev libyuv-dev libgl-dev
 ```
 
-The compiled executable will be placed in `build/bin/`.
+> **Note for Ubuntu 24.04 LTS / Linux Mint 22.x and older:** `libsdl3-dev` was added in Ubuntu 25.04 / 26.04 LTS. On older Ubuntu/Mint releases, remove `libsdl3-dev` from the command above and either build SDL3 from source into `/usr/local`, or pass `-DSRB2_CONFIG_SYSTEM_LIBRARIES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5` to CMake so it downloads and builds third-party libraries internally.
 
-### Windows MSYS2
-
-Open an **MSYS2 MinGW64** (or **UCRT64**) terminal and run:
+#### Fedora
 
 ```bash
-git clone --recursive -b rollback-nettest https://github.com/Azur1200/blankart-network-experiment.git
-cd blankart-network-experiment
-mkdir build
-cd build
-cmake -G "MSYS Makefiles" .. -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-make -j$(nproc)
+sudo dnf install -y \
+    git cmake ninja-build gcc gcc-c++ make pkgconf-pkg-config nasm \
+    libcurl-devel zlib-ng-compat-devel libpng-devel miniupnpc-devel \
+    SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel game-music-emu-devel \
+    libogg-devel libvorbis-devel libvpx-devel libyuv-devel mesa-libGL-devel
+```
+
+#### Arch Linux
+
+```bash
+sudo pacman -S --needed \
+    git cmake ninja base-devel pkgconf nasm \
+    curl zlib libpng miniupnpc \
+    sdl3 libsndfile openal libopenmpt libgme \
+    libogg libvorbis libvpx libyuv libglvnd
+```
+
+#### openSUSE
+
+For **openSUSE Tumbleweed**:
+
+```bash
+sudo zypper install \
+    git cmake ninja gcc gcc-c++ make pkg-config nasm \
+    libcurl-devel zlib-devel libpng16-devel miniupnpc-devel \
+    SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel libgme-devel \
+    libogg-devel libvorbis-devel libvpx-devel libyuv-devel Mesa-libGL-devel
+```
+
+> **Note for openSUSE Leap / older repos:** If `SDL3-devel`, `openal-soft-devel`, or `libopenmpt-devel` is missing from your enabled repositories, either enable the OBS `games` / `multimedia:libs` repositories or omit the missing packages and pass `-DSRB2_CONFIG_SYSTEM_LIBRARIES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5` to CMake.
+
+### Building on Linux
+
+```bash
+git clone --recursive https://github.com/Azur1200/blankart-NetEx.git
+cd blankart-NetEx
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
+```
+
+*(If you prefer `make` over `ninja`, omit `-G Ninja`.)*
+
+The compiled executable (`blankart_main_release`) will be placed in `build/bin/`.
+
+### Building on Windows (MSYS2)
+
+Open an **MSYS2 MinGW64** (or **UCRT64**) terminal, install the required MSYS2 packages, and build:
+
+```bash
+# MinGW64 (replace x86_64 with ucrt-x86_64 if using UCRT64)
+pacman -S --needed git make patch \
+    mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake \
+    mingw-w64-x86_64-nasm mingw-w64-x86_64-libsndfile
+
+git clone --recursive https://github.com/Azur1200/blankart-NetEx.git
+cd blankart-NetEx
+cmake -B build -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build -j$(nproc)
 ```
 
 The compiled `.exe` will be placed in `build/bin/`.
 
-> **Note:** If `main.pk3` or other packed asset `.pk3` files give you hash mismatch errors (for example, when packed locally with a different `zlib` implementation), add `-DSRB2_CONFIG_NOVERIFYIWADS=ON` to the `cmake` command above. Make sure both the server and connecting clients still use the same `.pk3` files.
+> **Note:** Startup IWAD/PK3 hash verification is disabled by default (`-DSRB2_CONFIG_NOVERIFYIWADS=ON`) so locally packed `.pk3` assets do not trigger false hash mismatch errors. Make sure both the server and connecting clients use the same `.pk3` files. Pass `-DSRB2_CONFIG_NOVERIFYIWADS=OFF` if you want strict startup hash checks.
 
 ---
 
-## Compiling(Debug Enabled)
+## Compiling (Debug Enabled)
 
 Use this build for **testing, crash reporting, and network debugging**. Turning on `SRB2_CONFIG_DEBUGMODE=ON` enables `_DEBUG`, `ZDEBUG` (memory checks), `PARANOIA` & `RANGECHECK` (extra safety assertions), and `PACKETDROP` (unlocking packet-loss simulation commands like `drop` and `droprate`, plus `causecfail` and other debug tools).
 
@@ -144,32 +200,28 @@ Use this build for **testing, crash reporting, and network debugging**. Turning 
 - Optional extra flags you can add if specifically hunting bugs:
   - `-DSRB2_CONFIG_DEV_BUILD=ON` — enables developer build features (`DEVELOP`).
   - `-DSRB2_CONFIG_MOBJCONSISTANCY=ON` — enables heavy per-object network sync checks (`MOBJCONSISTANCY`); only turn this on when diagnosing desyncs, as it adds network/CPU overhead in busy lobbies.
-  - `-DSRB2_CONFIG_NOVERIFYIWADS=ON` — disables startup base-asset hash checks (useful if `main.pk3` or other locally packed asset `.pk3` files keep triggering hash mismatch warnings/errors; server and clients should still use the same `.pk3` files).
+  - `-DSRB2_CONFIG_NOVERIFYIWADS=OFF` — re-enables strict startup base-asset hash checks (`ON` by default).
 
-### Linux (Debug Enabled)
+### Building on Linux (Debug Enabled)
 
 ```bash
-git clone --recursive -b rollback-nettest https://github.com/Azur1200/blankart-network-experiment.git
-cd blankart-network-experiment
-mkdir build-debug
-cd build-debug
-cmake .. -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRB2_CONFIG_DEBUGMODE=ON
-make -j$(nproc)
+git clone --recursive https://github.com/Azur1200/blankart-NetEx.git
+cd blankart-NetEx
+cmake -B build-debug -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRB2_CONFIG_DEBUGMODE=ON
+cmake --build build-debug -j$(nproc)
 ```
 
-The compiled executable will be placed in `build-debug/bin/`.
+The compiled executable (`blankart_main_relwithdebinfo`) will be placed in `build-debug/bin/`.
 
-### Windows MSYS2 (Debug Enabled)
+### Building on Windows MSYS2 (Debug Enabled)
 
 Open an **MSYS2 MinGW64** (or **UCRT64**) terminal and run:
 
 ```bash
-git clone --recursive -b rollback-nettest https://github.com/Azur1200/blankart-network-experiment.git
-cd blankart-network-experiment
-mkdir build-debug
-cd build-debug
-cmake -G "MSYS Makefiles" .. -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRB2_CONFIG_DEBUGMODE=ON
-make -j$(nproc)
+git clone --recursive https://github.com/Azur1200/blankart-NetEx.git
+cd blankart-NetEx
+cmake -B build-debug -G "MSYS Makefiles" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRB2_CONFIG_DEBUGMODE=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build build-debug -j$(nproc)
 ```
 
 The compiled `.exe` will be placed in `build-debug/bin/`.
@@ -180,9 +232,9 @@ The compiled `.exe` will be placed in `build-debug/bin/`.
 
 ## Installing & Running
 
-1. Obtain or compile a client executable using the steps above.
-2. Grab the BlanKart `.pk3` assets from a BlanKart release or build them from the [blankart-assets repository](https://codeberg.org/NepDisk/blankart-assets).
-3. Copy your compiled executable and the BlanKart `.pk3` files into a folder containing the [SRB2Kart 1.6 base assets](https://github.com/STJr/Kart-Public/releases/download/v1.6/AssetsLinuxOnly.zip) (such as an existing SRB2Kart install).
+1. Download a prebuilt release from the [Releases page](https://github.com/Azur1200/blankart-NetEx/releases), or compile a client executable using the steps above.
+2. If compiling from source, grab `assets.zip` from the [Releases page](https://github.com/Azur1200/blankart-NetEx/releases) or build the BlanKart `.pk3` assets from the [blankart-assets repository](https://codeberg.org/NepDisk/blankart-assets).
+3. Copy your executable and the BlanKart `.pk3` files into a folder containing the [SRB2Kart 1.6 base assets](https://github.com/STJr/Kart-Public/releases/download/v1.6/AssetsLinuxOnly.zip) (such as an existing SRB2Kart install).
 4. See [servercommands.md](servercommands.md) for all netcode, BlanKart, and SRB2Kart server/console commands.
 
 ---
