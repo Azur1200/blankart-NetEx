@@ -496,7 +496,7 @@ dboolean P_DoSpring(mobj_t *spring, mobj_t *object)
 			object->angle = spring->angle;
 			object->player->angleturn = spring->angle;
 
-			if (!demo.playback)
+			if (!demo.playback && !P_IsPredicting())
 			{
 				for (int8_t j = 0; j <= r_splitscreen; j++)
 				{
@@ -2200,6 +2200,471 @@ static BlockItReturn_t PIT_PredCheckSneakerPanel(mobj_t *thing)
 	return BMIT_CONTINUE;
 }
 
+// [Netcode] Sandboxed real-engine map-object collision during local shadow kart prediction.
+// Runs BlanKart's real collision, damage, spring, fan, and solid-bounce handlers against a detached
+// stack copy of each map object so obstacles, hazards, springs, and mines react immediately without
+// mutating any real map object, world list, or RNG seed.
+static int32_t pred_map_thing_depth = 0;
+static mobj_t pred_hit_copy;
+static mobj_t *pred_hit_real = NULL;
+
+static dboolean P_PredIsKartItemOrShield(mobjtype_t type)
+{
+	switch (type)
+	{
+		case MT_ORBINAUT:
+		case MT_ORBINAUT_SHIELD:
+		case MT_JAWZ:
+		case MT_JAWZ_SHIELD:
+		case MT_JAWZ_DUD:
+		case MT_BANANA:
+		case MT_BANANA_SHIELD:
+		case MT_BALLHOG:
+		case MT_EGGMANITEM:
+		case MT_EGGMANITEM_SHIELD:
+		case MT_EGGMINE:
+		case MT_EGGMINE_SHIELD:
+		case MT_SSMINE:
+		case MT_SSMINE_SHIELD:
+		case MT_MINEEXPLOSION:
+		case MT_LANDMINE:
+		case MT_SINK:
+		case MT_SPB:
+		case MT_RANDOMITEM:
+		case MT_BUBBLESHIELD:
+		case MT_FLAMESHIELD:
+		case MT_THUNDERSHIELD:
+		case MT_KARMAHITBOX:
+		case MT_KARMAWHEEL:
+		case MT_BATTLEBUMPER:
+			return true;
+		default:
+			return false;
+	}
+}
+
+static BlockItReturn_t PIT_PredCheckMapThing(mobj_t *thing)
+{
+	fixed_t blockdist;
+	dboolean shrinkleeway = false;
+	dboolean movingbubble = false;
+	mobj_t shadow_t;
+
+	if (!g_tm.thing || P_MobjWasRemoved(g_tm.thing) || !g_tm.thing->player || g_tm.thing->player->spectator)
+		return BMIT_STOP;
+	if (!thing || P_MobjWasRemoved(thing) || thing == g_tm.thing)
+		return BMIT_CONTINUE;
+	if (thing->player != NULL || P_PredIsKartItemOrShield(thing->type))
+		return BMIT_CONTINUE;
+	if (CL_PredIsMapHazardIgnored(thing) || CL_PredIsTrackedExtrapItem(thing))
+		return BMIT_CONTINUE;
+
+	if ((thing->flags & MF_NOCLIPTHING)
+		|| !(thing->flags & (MF_SOLID | MF_SPECIAL | MF_PAIN | MF_SHOOTABLE)))
+	{
+		return BMIT_CONTINUE;
+	}
+
+	if (K_IsBubbleDefending(g_tm.thing->player))
+		movingbubble = true;
+
+	blockdist = thing->radius + g_tm.thing->radius;
+	if ((thing->flags & MF_SPRING) && g_tm.thing->scale < mapobjectscale)
+	{
+		const fixed_t radiusrescale = FixedDiv(mapobjectscale, g_tm.thing->scale);
+		blockdist = thing->radius + FixedMul(g_tm.thing->radius, radiusrescale);
+		shrinkleeway = true;
+	}
+
+	if (abs(thing->x - g_tm.x) >= blockdist || abs(thing->y - g_tm.y) >= blockdist)
+		return BMIT_CONTINUE;
+
+	if (thing->flags & MF_PAPERCOLLISION)
+	{
+		fixed_t cosradius = FixedMul(thing->radius, FINECOSINE(thing->angle >> ANGLETOFINESHIFT));
+		fixed_t sinradius = FixedMul(thing->radius, FINESINE(thing->angle >> ANGLETOFINESHIFT));
+		vertex_t v1, v2;
+		line_t junk;
+
+		if (abs(thing->x - g_tm.x) >= (g_tm.thing->radius + abs(cosradius))
+			|| abs(thing->y - g_tm.y) >= (g_tm.thing->radius + abs(sinradius)))
+			return BMIT_CONTINUE;
+
+		v1.x = thing->x - cosradius;
+		v1.y = thing->y - sinradius;
+		v2.x = thing->x + cosradius;
+		v2.y = thing->y + sinradius;
+		junk.v1 = &v1;
+		junk.v2 = &v2;
+		junk.dx = 2 * cosradius;
+		junk.dy = 2 * sinradius;
+
+		if ((P_PointOnLineSide(g_tm.x - g_tm.thing->radius, g_tm.y - g_tm.thing->radius, &junk)
+			== P_PointOnLineSide(g_tm.x + g_tm.thing->radius, g_tm.y + g_tm.thing->radius, &junk))
+			&& (P_PointOnLineSide(g_tm.x + g_tm.thing->radius, g_tm.y - g_tm.thing->radius, &junk)
+			== P_PointOnLineSide(g_tm.x - g_tm.thing->radius, g_tm.y + g_tm.thing->radius, &junk)))
+			return BMIT_CONTINUE;
+	}
+
+	// Custom BLua/SOC types with type-specific Lua collision or damage hooks defer to the server
+	if (thing->type >= MT_FIRSTFREESLOT && LUA_HasMobjTypeCollisionHooks(thing->type))
+		return BMIT_CONTINUE;
+
+	if (thing->type == MT_SNEAKERPANEL)
+	{
+		Obj_SneakerPanelCollide(thing, g_tm.thing);
+		return BMIT_CONTINUE;
+	}
+
+	// Bubble Shield reflection leeway (mirrors PIT_CheckThing)
+	if (movingbubble)
+	{
+		if (g_tm.thing->z <= thing->z + thing->height && g_tm.thing->z + g_tm.thing->height >= thing->z
+			&& K_BubbleShieldCanReflect(thing))
+		{
+			g_tm.thing->player->bubblegraze = ApproachOneWayUINT32(
+				g_tm.thing->player->bubblegraze, BUBBLEGRAZE_MAX, BUBBLEGRAZE_INCREMENT);
+			return BMIT_CONTINUE;
+		}
+	}
+
+	// Build a detached stack copy of `thing` so no real map object is ever mutated
+	shadow_t = *thing;
+	shadow_t.sprev = NULL;
+	shadow_t.snext = NULL;
+	shadow_t.blocknode = NULL;
+	shadow_t.touching_sectorlist = NULL;
+	shadow_t.thinker.prev = NULL;
+	shadow_t.thinker.next = NULL;
+	shadow_t.thinker.references = 0;
+	shadow_t.hprev = NULL;
+	shadow_t.hnext = NULL;
+	shadow_t.itnext = NULL;
+	shadow_t.player = NULL;
+	shadow_t.target = (thing->target == g_tm.thing) ? g_tm.thing : NULL;
+	shadow_t.tracer = NULL;
+	shadow_t.bubbleplow = NULL;
+
+	// 1. MF_PAIN hazards (mirrors PIT_CheckThing)
+	if (shadow_t.flags & MF_PAIN)
+	{
+		if (shadow_t.z > g_tm.thing->z + g_tm.thing->height || shadow_t.z + shadow_t.height < g_tm.thing->z)
+			return BMIT_CONTINUE;
+		if ((g_tm.thing->flags & MF_SHOOTABLE) && shadow_t.health > 0)
+		{
+			uint32_t damagetype = (shadow_t.info->mass & DMG_TYPEMASK);
+			if (shadow_t.info->compatmode || !damagetype)
+				damagetype = DMG_NORMAL;
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, damagetype);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+		}
+		return BMIT_CONTINUE;
+	}
+
+	// 2. Built-in special map obstacles handled before MF_SPECIAL in PIT_CheckThing
+	if (shadow_t.type == MT_SMK_ICEBLOCK)
+	{
+		dboolean cont;
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		g_tm.hitthing = NULL;
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		cont = K_SMKIceBlockCollide(&shadow_t, g_tm.thing);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+		if (shadow_t.health <= 0)
+			CL_PredOnMapThingRemoved(thing, false);
+		if (g_tm.hitthing == &shadow_t)
+		{
+			pred_hit_copy = shadow_t;
+			pred_hit_real = thing;
+			g_tm.hitthing = NULL;
+		}
+		return cont ? BMIT_CONTINUE : BMIT_ABORT;
+	}
+
+	if (shadow_t.type == MT_FALLINGROCK)
+	{
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		g_tm.hitthing = NULL;
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		K_FallingRockCollide(&shadow_t, g_tm.thing);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+		if (g_tm.hitthing == &shadow_t)
+		{
+			pred_hit_copy = shadow_t;
+			pred_hit_real = thing;
+			g_tm.hitthing = NULL;
+		}
+		return BMIT_CONTINUE;
+	}
+
+	if (shadow_t.type == MT_GREENGROVEBULLET)
+	{
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		OBJ_GreenGroveBulletCollide(&shadow_t, g_tm.thing);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+		if (shadow_t.health <= 0)
+			CL_PredOnMapThingRemoved(thing, false);
+		return BMIT_CONTINUE;
+	}
+
+	if ((shadow_t.type == MT_SPRINGSHELL || shadow_t.type == MT_YELLOWSHELL)
+		&& shadow_t.health > 0 && g_tm.thing->health > 0)
+	{
+		fixed_t tmz = ((shadow_t.eflags & MFE_VERTICALFLIP) ? -(g_tm.thing->z + g_tm.thing->height) : g_tm.thing->z);
+		fixed_t tmznext = ((shadow_t.eflags & MFE_VERTICALFLIP) ? -g_tm.thing->momz : g_tm.thing->momz) + tmz;
+		fixed_t thzh = ((shadow_t.eflags & MFE_VERTICALFLIP) ? -shadow_t.z : shadow_t.z + shadow_t.height);
+		if (tmznext <= thzh)
+		{
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			if (P_DoSpring(&shadow_t, g_tm.thing) && shadow_t.info->painsound)
+				S_StartSound(&shadow_t, shadow_t.info->painsound);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+		}
+		return BMIT_CONTINUE;
+	}
+
+	// 3. MF_SPECIAL map triggers (always returns BMIT_CONTINUE, matching PIT_CheckThing so MF_SPECIAL
+	// pickups and custom gems/coins never fall through to the MF_SOLID bounce below)
+	if (shadow_t.flags & MF_SPECIAL)
+	{
+		if (g_tm.thing->health > 0 && shadow_t.health > 0)
+		{
+			fixed_t toucher_bottom = g_tm.thing->z;
+			fixed_t special_bottom = shadow_t.z;
+			dboolean in_z = true;
+
+			if (g_tm.thing->flags & MF_PICKUPFROMBELOW)
+				toucher_bottom -= g_tm.thing->height;
+			if (shadow_t.flags & MF_PICKUPFROMBELOW)
+				special_bottom -= shadow_t.height;
+
+			if (g_tm.thing->momz < 0)
+			{
+				if (toucher_bottom + g_tm.thing->momz > shadow_t.z + shadow_t.height)
+					in_z = false;
+			}
+			else if (toucher_bottom > shadow_t.z + shadow_t.height)
+				in_z = false;
+
+			if (in_z)
+			{
+				if (g_tm.thing->momz > 0)
+				{
+					if (g_tm.thing->z + g_tm.thing->height + g_tm.thing->momz < special_bottom)
+						in_z = false;
+				}
+				else if (g_tm.thing->z + g_tm.thing->height < special_bottom)
+					in_z = false;
+			}
+
+			if (in_z)
+			{
+				switch (shadow_t.type)
+				{
+					case MT_BALLOON:
+						P_SetObjectMomZ(g_tm.thing, 20 << FRACBITS, false);
+						if (shadow_t.info->deathsound)
+							S_StartSound(g_tm.thing, shadow_t.info->deathsound);
+						CL_PredOnMapThingRemoved(thing, false);
+						break;
+
+					case MT_BIGMINE:
+					case MT_BIGAIRMINE:
+						CL_PredSetShadowHazardMap(&shadow_t, thing);
+						if (shadow_t.info->mass > 0 && shadow_t.info->mass < NUMMOBJTYPES)
+							P_SpawnMobj(shadow_t.x, shadow_t.y, shadow_t.z, (mobjtype_t)shadow_t.info->mass);
+						P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_NORMAL);
+						if (shadow_t.info->deathsound)
+							S_StartSound(&shadow_t, shadow_t.info->deathsound);
+						CL_PredSetShadowHazardMap(NULL, NULL);
+						CL_PredOnMapThingRemoved(thing, true);
+						break;
+
+					case MT_DASHRING:
+					case MT_RAINBOWDASHRING:
+						Obj_DashRingTouch(thing, g_tm.thing->player);
+						break;
+
+					default:
+						break;
+				}
+			}
+		}
+		return BMIT_CONTINUE;
+	}
+
+	// 4. Spikes & wall spikes (fall through to MF_SOLID below, matching PIT_CheckThing)
+	if (shadow_t.type == MT_SPIKE && (shadow_t.flags & MF_SOLID))
+	{
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		if (shadow_t.eflags & MFE_VERTICALFLIP)
+		{
+			if (g_tm.thing->z + g_tm.thing->height <= shadow_t.z - FixedMul(FRACUNIT, shadow_t.scale)
+				&& g_tm.thing->z + g_tm.thing->height + g_tm.thing->momz >= shadow_t.z - FixedMul(FRACUNIT, shadow_t.scale))
+				P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_NORMAL);
+		}
+		else if (g_tm.thing->z >= shadow_t.z + shadow_t.height + FixedMul(FRACUNIT, shadow_t.scale)
+			&& g_tm.thing->z + g_tm.thing->momz <= shadow_t.z + shadow_t.height + FixedMul(FRACUNIT, shadow_t.scale))
+			P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_NORMAL);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+	}
+	else if (shadow_t.type == MT_WALLSPIKE && (shadow_t.flags & MF_SOLID)
+		&& thing->tracer && !P_MobjWasRemoved(thing->tracer))
+	{
+		fixed_t bottomz = shadow_t.z;
+		fixed_t topz = shadow_t.z + shadow_t.height;
+		angle_t touchangle = R_PointToAngle2(thing->tracer->x, thing->tracer->y, g_tm.thing->x, g_tm.thing->y);
+
+		if (P_PlayerInPain(g_tm.thing->player) && (g_tm.thing->momx || g_tm.thing->momy))
+		{
+			angle_t playerangle = R_PointToAngle2(0, 0, g_tm.thing->momx, g_tm.thing->momy) - touchangle;
+			if (playerangle > ANGLE_180)
+				playerangle = InvAngle(playerangle);
+			if (playerangle < ANGLE_90)
+				return BMIT_CONTINUE;
+		}
+
+		if (shadow_t.eflags & MFE_VERTICALFLIP)
+			bottomz -= FixedMul(FRACUNIT, shadow_t.scale);
+		else
+			topz += FixedMul(FRACUNIT, shadow_t.scale);
+
+		if (g_tm.thing->z + g_tm.thing->height > bottomz && g_tm.thing->z < topz)
+		{
+			touchangle = shadow_t.angle - touchangle;
+			if (touchangle > ANGLE_180)
+				touchangle = InvAngle(touchangle);
+			if (touchangle <= ANGLE_22h)
+			{
+				CL_PredSetShadowHazardMap(&shadow_t, thing);
+				P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_NORMAL);
+				CL_PredSetShadowHazardMap(NULL, NULL);
+			}
+		}
+	}
+
+	if (!g_tm.thing->health)
+		return BMIT_CONTINUE;
+
+	// 5. Fans, gas jets, springs, and solid map obstacles (mirrors PIT_CheckThing player block)
+	if (shadow_t.type == MT_FAN || shadow_t.type == MT_STEAM)
+	{
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		P_DoFanAndGasJet(&shadow_t, g_tm.thing);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+		return BMIT_CONTINUE;
+	}
+	else if (shadow_t.flags & MF_SPRING)
+	{
+		fixed_t tm_thing_height = shrinkleeway
+			? FixedMul(g_tm.thing->height, FixedDiv(mapobjectscale, g_tm.thing->scale))
+			: g_tm.thing->height;
+
+		if (shadow_t.z <= g_tm.thing->z + tm_thing_height
+			&& g_tm.thing->z <= shadow_t.z + shadow_t.height)
+		{
+			dboolean sprung;
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			sprung = P_DoSpring(&shadow_t, g_tm.thing);
+			if (sprung && shadow_t.info->painsound)
+				S_StartSound(&shadow_t, shadow_t.info->painsound);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+			if (sprung)
+				return BMIT_ABORT;
+		}
+		return BMIT_CONTINUE;
+	}
+	else if (shadow_t.type == MT_BLUEROBRA_HEAD || shadow_t.type == MT_BLUEROBRA_JOINT)
+	{
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		if (!shadow_t.health)
+			return BMIT_CONTINUE;
+		if (K_PlayerCanPunt(g_tm.thing->player))
+		{
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			P_KillMobj(&shadow_t, g_tm.thing, g_tm.thing, DMG_NORMAL);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+			CL_PredOnMapThingRemoved(thing, false);
+			return BMIT_CONTINUE;
+		}
+		pred_hit_copy = shadow_t;
+		pred_hit_real = thing;
+		return BMIT_ABORT;
+	}
+	else if (shadow_t.type == MT_SMK_PIPE)
+	{
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		if (!shadow_t.health)
+			return BMIT_CONTINUE;
+		if (K_PlayerCanPunt(g_tm.thing->player))
+		{
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			P_KillMobj(&shadow_t, g_tm.thing, g_tm.thing, DMG_NORMAL);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+			CL_PredOnMapThingRemoved(thing, false);
+			return BMIT_CONTINUE;
+		}
+		pred_hit_copy = shadow_t;
+		pred_hit_real = thing;
+		return BMIT_ABORT;
+	}
+	else if (shadow_t.type == MT_SMK_THWOMP)
+	{
+		if (!shadow_t.health || !thwompsactive)
+			return BMIT_CONTINUE;
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		if (K_PlayerCanPunt(g_tm.thing->player))
+		{
+			CL_PredSetShadowHazardMap(&shadow_t, thing);
+			P_KillMobj(&shadow_t, g_tm.thing, g_tm.thing, DMG_NORMAL);
+			CL_PredSetShadowHazardMap(NULL, NULL);
+			CL_PredOnMapThingRemoved(thing, false);
+			return BMIT_CONTINUE;
+		}
+		if (g_tm.thing->player->flashing > 0 || g_tm.thing->player->hyudorotimer > 0 || K_IsPlayerDamaged(g_tm.thing->player))
+			return BMIT_CONTINUE;
+
+		CL_PredSetShadowHazardMap(&shadow_t, thing);
+		if (g_tm.thing->z < shadow_t.z && shadow_t.momz < 0)
+			P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_SQUISH);
+		else
+		{
+			if (shadow_t.flags2 & MF2_AMBUSH)
+				P_DamageMobj(g_tm.thing, &shadow_t, &shadow_t, 1, DMG_WIPEOUT);
+			pred_hit_copy = shadow_t;
+			pred_hit_real = thing;
+		}
+		CL_PredSetShadowHazardMap(NULL, NULL);
+		return BMIT_ABORT;
+	}
+	else if (shadow_t.type == MT_KART_LEFTOVER)
+	{
+		if (movingbubble)
+			return BMIT_CONTINUE;
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		pred_hit_copy = shadow_t;
+		pred_hit_real = thing;
+		return BMIT_CONTINUE;
+	}
+	else if (shadow_t.flags & MF_SOLID)
+	{
+		if (g_tm.thing->z > shadow_t.z + shadow_t.height || g_tm.thing->z + g_tm.thing->height < shadow_t.z)
+			return BMIT_CONTINUE;
+		pred_hit_copy = shadow_t;
+		pred_hit_real = thing;
+		return BMIT_ABORT;
+	}
+
+	return BMIT_CONTINUE;
+}
+
 void P_PredCheckSneakerPanelsAtPos(mobj_t *thing)
 {
 	int32_t xl, xh, yl, yh, bx, by;
@@ -2529,11 +2994,46 @@ dboolean P_CheckPosition(mobj_t *thing, fixed_t x, fixed_t y, TryMoveResult_t *r
 	}
 	else if (P_IsPredicting() && !(thing->flags & MF_NOCLIPTHING))
 	{
-		for (bx = xl; bx <= xh; bx++)
+		if (CL_PredIsLocalShadowMobj(thing) && pred_map_thing_depth == 0)
 		{
-			for (by = yl; by <= yh; by++)
+			dboolean was_sprung = ((thing->eflags & MFE_SPRUNG) != 0);
+			dboolean hit_spring = false;
+
+			pred_hit_real = NULL;
+			pred_map_thing_depth++;
+			for (bx = xl; bx <= xh && !hit_spring; bx++)
 			{
-				P_BlockThingsIterator(bx, by, PIT_PredCheckSneakerPanel);
+				for (by = yl; by <= yh; by++)
+				{
+					if (!P_BlockThingsIterator(bx, by, PIT_PredCheckMapThing))
+					{
+						blockval = false;
+						if (!was_sprung && (thing->eflags & MFE_SPRUNG))
+						{
+							g_tm.thing = thing;
+							hit_spring = true;
+							break;
+						}
+					}
+
+					if (P_MobjWasRemoved(g_tm.thing))
+					{
+						pred_map_thing_depth--;
+						pred_hit_real = NULL;
+						return false;
+					}
+				}
+			}
+			pred_map_thing_depth--;
+		}
+		else if (pred_map_thing_depth == 0)
+		{
+			for (bx = xl; bx <= xh; bx++)
+			{
+				for (by = yl; by <= yh; by++)
+				{
+					P_BlockThingsIterator(bx, by, PIT_PredCheckSneakerPanel);
+				}
 			}
 		}
 	}
@@ -2545,7 +3045,41 @@ dboolean P_CheckPosition(mobj_t *thing, fixed_t x, fixed_t y, TryMoveResult_t *r
 	// even for checkposition/teleportmove calls), while still letting us pass K_KartBouncing's
 	// result back via P_TryMove, so you slide off of solid mobjs, rather than clipping inside or
 	// getting stuck or bouncing multiple times... you get the idea.
-	if (!P_IsPredicting() && !P_MobjWasRemoved(g_tm.hitthing))
+	if (P_IsPredicting() && pred_map_thing_depth == 0 && pred_hit_real != NULL)
+	{
+		dboolean stomp = false;
+		dboolean bounced;
+
+		switch (pred_hit_copy.type)
+		{
+		case MT_BLUEROBRA_HEAD:
+		case MT_BLUEROBRA_JOINT:
+		case MT_SMK_PIPE:
+		case MT_SMK_THWOMP:
+		case MT_SMK_ICEBLOCK:
+		case MT_FALLINGROCK:
+			break;
+
+		default:
+		case MT_KART_LEFTOVER:
+			stomp = P_IsObjectOnGround(&pred_hit_copy) && thing->momz < 0;
+			break;
+		}
+
+		CL_PredSetShadowHazardMap(&pred_hit_copy, pred_hit_real);
+		bounced = K_KartBouncing(thing, &pred_hit_copy, stomp, !blockval);
+		CL_PredSetShadowHazardMap(NULL, NULL);
+
+		if (result != NULL && result->mo == NULL)
+		{
+			result->mo = pred_hit_real;
+			if (!blockval && !bounced)
+				result->slideout = true;
+		}
+
+		pred_hit_real = NULL;
+	}
+	else if (!P_IsPredicting() && !P_MobjWasRemoved(g_tm.hitthing))
 	{
 		mobj_t *mo1 = thing, *mo2 = g_tm.hitthing;
 		dboolean stomp = false;

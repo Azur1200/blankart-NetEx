@@ -794,6 +794,9 @@ typedef struct cl_pred_state_s
 	const mobj_t *real_console_mo;
 	const mobj_t *shadow_hazard_mo;
 	const mobj_t *real_hazard_mo;
+	const mobj_t **replay_ignored_mos;
+	uint32_t *replay_ignored_count;
+	uint32_t replay_ignored_cap;
 	uint32_t shadow_kart_overlap_cur;
 	uint32_t prev_shadow_kart_overlap;
 
@@ -1640,6 +1643,9 @@ static void CL_PredResetVisualState(void)
 	cl_pred.real_console_mo = NULL;
 	cl_pred.shadow_hazard_mo = NULL;
 	cl_pred.real_hazard_mo = NULL;
+	cl_pred.replay_ignored_mos = NULL;
+	cl_pred.replay_ignored_count = NULL;
+	cl_pred.replay_ignored_cap = 0;
 	cl_pred.shadow_kart_overlap_cur = 0;
 	cl_pred.prev_shadow_kart_overlap = 0;
 	cl_pred.shadow_sound_event_count = 0;
@@ -2418,7 +2424,7 @@ static void CL_PredReplayOnConsolePlayer(
 	tic_t saved_leveltime;
 	uint32_t saved_rng[PRNUMCLASS];
 	uint32_t k;
-	const mobj_t *ignored_mos[12];
+	const mobj_t *ignored_mos[24];
 	uint32_t ignored_count = 0;
 	mobj_t *hit_box = NULL;
 	uint32_t box_seq = 0;
@@ -2453,6 +2459,9 @@ static void CL_PredReplayOnConsolePlayer(
 	players[consoleplayer].mo = &work_mo;
 	cl_pred.shadow_work_mo = &work_mo;
 	cl_pred.real_console_mo = base_mo;
+	cl_pred.replay_ignored_mos = ignored_mos;
+	cl_pred.replay_ignored_count = &ignored_count;
+	cl_pred.replay_ignored_cap = 24;
 
 	const cl_pred_lua_vis_t *lvis = (allow_dynamic_extrap
 		&& cl_pred.lua_vis[consoleplayer].valid
@@ -2502,7 +2511,7 @@ static void CL_PredReplayOnConsolePlayer(
 			mobj_t *sbox = NULL;
 			K_PredApplyNewKartCollision(&players[consoleplayer], k);
 			CL_PredCheckShadowItemImpact(&players[consoleplayer], k, step_seq,
-				ignored_mos, &ignored_count, 12, &sbox);
+				ignored_mos, &ignored_count, 24, &sbox);
 			if (sbox && !hit_box)
 			{
 				hit_box = sbox;
@@ -2532,6 +2541,9 @@ static void CL_PredReplayOnConsolePlayer(
 	cl_pred.recording_step_attack_edge = false;
 	cl_pred.shadow_work_mo = NULL;
 	cl_pred.real_console_mo = NULL;
+	cl_pred.replay_ignored_mos = NULL;
+	cl_pred.replay_ignored_count = NULL;
+	cl_pred.replay_ignored_cap = 0;
 	cl_pred.scratch_spawn_count = 0;
 
 	*out_player = players[consoleplayer];
@@ -4925,12 +4937,39 @@ static dboolean CL_PredIsKartBoundThokState(const mobj_t *mobj)
 		|| (st >= S_SPLISH1 && st <= S_SPLISH9));
 }
 
-static dboolean CL_PredIsExtrapChildType(mobjtype_t type)
+static dboolean CL_PredIsDynamicMovingItem(const mobj_t *mo, fixed_t scale);
+
+// Netcode: Returns true if mo is currently tracked as an extrapolated/launched moving projectile
+// or qualifies as a dynamic moving item (built-in or custom BLua) whose child VFX should follow it.
+static dboolean CL_PredIsTrackedMovingItem(const mobj_t *mo)
 {
-	return (type == MT_GHOST || type == MT_DRIFTDUST || type == MT_OVERLAY);
+	uint32_t i;
+	fixed_t scale;
+
+	if (!mo || mo->type == MT_PLAYER || P_MobjWasRemoved(mo))
+		return false;
+
+	for (i = 0; i < cl_pred.extrap_count; i++)
+	{
+		if (cl_pred.extrap_items[i].mo == mo)
+			return true;
+	}
+	for (i = 0; i < cl_pred.launch_count; i++)
+	{
+		if (cl_pred.launch_items[i].mo == mo)
+			return true;
+	}
+	for (i = 0; i < CLPRED_MAX_EXTRAP_DEAD; i++)
+	{
+		if (cl_pred.extrap_dead[i].mo == mo && leveltime <= cl_pred.extrap_dead[i].expire_tic)
+			return true;
+	}
+
+	scale = (mapobjectscale > 0) ? mapobjectscale : FRACUNIT;
+	return CL_PredIsDynamicMovingItem(mo, scale);
 }
 
-static dboolean CL_PredFindExtrapParentOffset(const mobj_t *parent, fixed_t frac,
+static dboolean CL_PredFindExtrapParentOffset(const mobj_t *parent, const mobj_t *child, fixed_t frac,
 	fixed_t *out_dx, fixed_t *out_dy, fixed_t *out_dz)
 {
 	uint32_t i;
@@ -4944,12 +4983,18 @@ static dboolean CL_PredFindExtrapParentOffset(const mobj_t *parent, fixed_t frac
 		{
 			fixed_t ex, ey, ez, ax, ay, az;
 			fixed_t wf = CL_PredIsServerTicStalled() ? FRACUNIT : frac;
+			// Anchor to parent's end-of-tic pose when a freshly spawned child (e.g. MT_WATERTRAIL)
+			// has old == current while its parent moved, preventing 35 Hz sawtooth jitter.
+			dboolean child_uninterp = (child != NULL
+				&& child->old_x == child->x && child->old_y == child->y && child->old_z == child->z
+				&& (parent->old_x != parent->x || parent->old_y != parent->y || parent->old_z != parent->z));
+			fixed_t parent_wf = child_uninterp ? FRACUNIT : wf;
 			CL_PredEvalVec3(cl_pred.extrap_items[i].old_x, cl_pred.extrap_items[i].old_y, cl_pred.extrap_items[i].old_z,
 				cl_pred.extrap_items[i].new_x, cl_pred.extrap_items[i].new_y, cl_pred.extrap_items[i].new_z,
 				cl_pred.extrap_items[i].smooth_err_x, cl_pred.extrap_items[i].smooth_err_y, cl_pred.extrap_items[i].smooth_err_z,
 				frac, &ex, &ey, &ez);
 			CL_PredEvalVec3(parent->old_x, parent->old_y, parent->old_z,
-				parent->x, parent->y, parent->z, 0, 0, 0, wf, &ax, &ay, &az);
+				parent->x, parent->y, parent->z, 0, 0, 0, parent_wf, &ax, &ay, &az);
 			if (out_dx) *out_dx = ex - ax;
 			if (out_dy) *out_dy = ey - ay;
 			if (out_dz) *out_dz = ez - az;
@@ -5073,8 +5118,9 @@ static void CL_PredPruneVisOwners(void)
 	}
 }
 
-// Netcode: Record a purely client-side visual owner for a built-in player effect (such as sliptide dust,
-// water wakes, underwater bubbles, bubble shatter shards, or kart-centered blasts) without touching mobj->target
+// Netcode: Record a purely client-side visual owner for a built-in or mod effect (water wakes,
+// splashes, sliptide dust, underwater bubbles, blasts, etc.) owned by either a kart OR a moving
+// projectile/item (Orbinaut, Jawz, Ballhog, SPB, EggMine, custom BLua projectile) without touching mobj->target.
 void CL_PredNoteVisualOwner(mobj_t *vfx_mo, const mobj_t *owner_mo, dboolean spawn_lock)
 {
 	int32_t slot;
@@ -5083,23 +5129,24 @@ void CL_PredNoteVisualOwner(mobj_t *vfx_mo, const mobj_t *owner_mo, dboolean spa
 	if (!vfx_mo || !owner_mo || vfx_mo == owner_mo || !CL_PredIsEnabledInLevel() || P_IsPredicting())
 		return;
 
-	// Resolve 1 hop through parent visual effects (e.g. SPB/F-Zero/Karma spawner -> child smoke/sparks)
+	// Keep moving projectiles as their own visual owner (never climb owner_mo->target back to the
+	// thrower's kart, which would detach projectile water wakes and splashes onto the player!).
 	resolved_owner = owner_mo;
-	if (resolved_owner->type != MT_PLAYER)
+	if (resolved_owner->type != MT_PLAYER && !CL_PredIsTrackedMovingItem(resolved_owner))
 	{
 		int32_t pslot = CL_PredFindVisOwner(resolved_owner);
 		if (pslot >= 0)
 			resolved_owner = cl_pred.vis_owners[pslot].owner_mo;
 		else if (resolved_owner->target && !P_MobjWasRemoved(resolved_owner->target)
-			&& resolved_owner->target->type == MT_PLAYER)
+			&& (resolved_owner->target->type == MT_PLAYER || CL_PredIsTrackedMovingItem(resolved_owner->target)))
 			resolved_owner = resolved_owner->target;
 		else if (resolved_owner->tracer && !P_MobjWasRemoved(resolved_owner->tracer)
-			&& resolved_owner->tracer->type == MT_PLAYER)
+			&& (resolved_owner->tracer->type == MT_PLAYER || CL_PredIsTrackedMovingItem(resolved_owner->tracer)))
 			resolved_owner = resolved_owner->tracer;
 		else
 			return;
 	}
-	if (!resolved_owner || resolved_owner->type != MT_PLAYER || P_MobjWasRemoved(resolved_owner))
+	if (!resolved_owner || P_MobjWasRemoved(resolved_owner))
 		return;
 
 	slot = CL_PredFindVisOwner(vfx_mo);
@@ -5170,7 +5217,7 @@ void CL_PredNoteExtrapChildBurst(mobj_t *vfx_mo, const mobj_t *extrap_parent)
 	if (!vfx_mo || !extrap_parent || !cv_cl_movement_extrapitems.value || !CL_PredIsEnabledInLevel() || P_IsPredicting())
 		return;
 
-	if (CL_PredFindExtrapParentOffset(extrap_parent, FRACUNIT, &dx, &dy, &dz))
+	if (CL_PredFindExtrapParentOffset(extrap_parent, NULL, FRACUNIT, &dx, &dy, &dz))
 		CL_PredRegisterLockedTrail(vfx_mo, dx, dy, dz);
 }
 
@@ -5209,7 +5256,7 @@ void CL_PredOnMobjRemoved(const mobj_t *mo)
 				cl_pred.vis_owners[slot] = cl_pred.vis_owners[last];
 			rebuilt = true;
 		}
-		if (mo->type == MT_PLAYER && cl_pred.vis_owner_count > 0)
+		if (cl_pred.vis_owner_count > 0)
 		{
 			uint32_t write_i = 0;
 			for (i = 0; i < cl_pred.vis_owner_count; i++)
@@ -5602,10 +5649,12 @@ static void CL_PredTransformKartAttached(
 	if (!kmo || P_MobjWasRemoved(kmo))
 		return;
 
-	// [Netcode] Newly spawned attached effects start with old == current (end-of-tic relative to kmo->x/y/z).
-	// Anchor them to kmo's end-of-tic position too so they don't pop 1 full kart-step ahead on frame 1!
-	mobj_uninterp = (mobj->resetinterp
-		|| (mobj->mobjlifetime <= 1 && mobj->old_x == mobj->x && mobj->old_y == mobj->y && mobj->old_z == mobj->z));
+	// [Netcode] Anchor to kmo's end-of-tic pose ONLY when the attached object itself did not
+	// interpolate across the tick while its kart moved (e.g. freshly spawned sparks with old == current).
+	// Objects like MT_PLAYERRETICULE set old_x/y/z = targ->mo->old_x/y/z on spawn even with
+	// resetinterp=true, and R_InterpolateMobjState still interpolates their position, so they must use wf.
+	mobj_uninterp = (mobj->old_x == mobj->x && mobj->old_y == mobj->y && mobj->old_z == mobj->z
+		&& (kmo->old_x != kmo->x || kmo->old_y != kmo->y || kmo->old_z != kmo->z));
 	conf_wf = mobj_uninterp ? FRACUNIT : wf;
 
 	CL_PredEvalVec3(kmo->old_x, kmo->old_y, kmo->old_z, kmo->x, kmo->y, kmo->z, 0, 0, 0, conf_wf, &conf_x, &conf_y, &conf_z);
@@ -5987,6 +6036,12 @@ void CL_PredPrepareAttachedFrame(void)
 					CL_PredGetRivalPredPose(rslot, &rpx, &rpy, &rpz, &rpang);
 					CL_PredLockMobjToKart(mo, owner, rpx, rpy, rpz, rpang, rot);
 				}
+				else if (have_extrap && owner->type != MT_PLAYER)
+				{
+					fixed_t dx, dy, dz;
+					if (CL_PredFindExtrapParentOffset(owner, NULL, FRACUNIT, &dx, &dy, &dz))
+						CL_PredRegisterLockedTrail(mo, dx, dy, dz);
+				}
 			}
 			continue;
 		}
@@ -6100,19 +6155,35 @@ void CL_PredPrepareAttachedFrame(void)
 			continue;
 		}
 
-		// Shift MT_DRIFTDUST / MT_OVERLAY trails spawned by extrapolated moving projectiles
-		if (have_extrap && cl_pred.extrap_child_count < CLPRED_MAX_EXTRAP_CHILDREN
-			&& CL_PredIsExtrapChildType(mo->type) && mo->target != NULL)
+		// Shift visual child effects (water wakes, overlays, dust, custom BLua children) owned by
+		// any extrapolated moving projectile via vis_owners or mobj->target
+		if (have_extrap && cl_pred.extrap_child_count < CLPRED_MAX_EXTRAP_CHILDREN)
 		{
-			fixed_t dx, dy, dz;
-			if (CL_PredFindExtrapParentOffset(mo->target, frac, &dx, &dy, &dz))
+			const mobj_t *ex_parent = NULL;
+			if (vslot >= 0 && !cl_pred.vis_owners[vslot].spawn_lock
+				&& cl_pred.vis_owners[vslot].owner_mo
+				&& cl_pred.vis_owners[vslot].owner_mo->type != MT_PLAYER)
 			{
-				fixed_t bx = (frac >= FRACUNIT) ? mo->x : CL_PredLerpFixed(mo->old_x, mo->x, frac);
-				fixed_t by = (frac >= FRACUNIT) ? mo->y : CL_PredLerpFixed(mo->old_y, mo->y, frac);
-				cl_pred.extrap_children[cl_pred.extrap_child_count].mo = mo;
-				cl_pred.extrap_children[cl_pred.extrap_child_count].parent = mo->target;
-				cl_pred.extrap_children[cl_pred.extrap_child_count].vis_sec = CL_PredSectorAt(bx + dx, by + dy, NULL);
-				cl_pred.extrap_child_count++;
+				ex_parent = cl_pred.vis_owners[vslot].owner_mo;
+			}
+			else if (mo->target != NULL && mo->target->type != MT_PLAYER
+				&& (mo->type == MT_OVERLAY || CL_PredIsGenericVisualModMobj(mo)))
+			{
+				ex_parent = mo->target;
+			}
+
+			if (ex_parent != NULL)
+			{
+				fixed_t dx, dy, dz;
+				if (CL_PredFindExtrapParentOffset(ex_parent, mo, frac, &dx, &dy, &dz))
+				{
+					fixed_t bx = (frac >= FRACUNIT) ? mo->x : CL_PredLerpFixed(mo->old_x, mo->x, frac);
+					fixed_t by = (frac >= FRACUNIT) ? mo->y : CL_PredLerpFixed(mo->old_y, mo->y, frac);
+					cl_pred.extrap_children[cl_pred.extrap_child_count].mo = mo;
+					cl_pred.extrap_children[cl_pred.extrap_child_count].parent = ex_parent;
+					cl_pred.extrap_children[cl_pred.extrap_child_count].vis_sec = CL_PredSectorAt(bx + dx, by + dy, NULL);
+					cl_pred.extrap_child_count++;
+				}
 			}
 		}
 	}
@@ -6207,7 +6278,19 @@ static dboolean CL_PredIsHarmfulExtrapItem(const mobj_t *mo)
 	{
 		return true;
 	}
-	return (mo->type >= MT_FIRSTFREESLOT && (mo->flags & (MF_MISSILE | MF_PAIN | MF_ENEMY)) != 0);
+	// Custom BLua/SOC types: obey real p_map.c contact-damage flags only (MF_PAIN, or non-special
+	// MF_MISSILE) and defer to server confirmation if the type registers Lua collision/damage hooks.
+	// Never guess contact damage from MF_ENEMY (which p_map.c never uses for kart contact damage).
+	if (mo->type >= MT_FIRSTFREESLOT)
+	{
+		if (LUA_HasMobjTypeCollisionHooks(mo->type))
+			return false;
+		if (mo->flags & MF_PAIN)
+			return true;
+		if ((mo->flags & MF_MISSILE) && !(mo->flags & MF_SPECIAL))
+			return true;
+	}
+	return false;
 }
 
 static void CL_PredRecordDeadExtrapParent(mobj_t *mo, fixed_t dx, fixed_t dy, fixed_t dz)
@@ -6717,10 +6800,28 @@ static dboolean CL_PredCheckExtrapItemRivalHit(
 		if (r_stub.z > tmp->z + tmp->height || r_stub.z + r_stub.height < tmp->z)
 			continue;
 
-		// Skip immune rivals (hyudoro, smonitor, invincibility, grow, flashing, squished, alt-shrink arrow)
-		if (rp->hyudorotimer || rp->smonitortimer || rp->invincibilitytimer
-			|| rp->growshrinktimer > 0 || rp->flashing > 0 || rp->squishedtimer > 0
-			|| K_AltShrinkArrowBulletCondition(rp))
+		// Skip immune rivals using BlanKart's real immunity rules
+		if (rp->hyudorotimer || rp->smonitortimer)
+			continue;
+		if (K_IsBubbleDefending(rp))
+		{
+			mobj_t h_stub = *mo;
+			if (K_BubbleShieldCanReflect(&h_stub))
+				continue;
+		}
+		if ((gametypes[gametype]->rules & GTR_BUMPERS)
+			&& ((rp->bumper <= 0 && rp->karmadelay > 0) || rp->karmamode == KARMAMODE_ITEM))
+		{
+			continue;
+		}
+		if (mo->type == MT_SSMINE)
+		{
+			// Armed MT_SSMINE bypasses flashing; only bubble boost shields through its blast
+			if (rp->bubbleboost > 0)
+				continue;
+		}
+		else if (rp->invincibilitytimer || rp->growshrinktimer > 0 || rp->flashing > 0
+			|| rp->squishedtimer > 0 || K_AltShrinkArrowBulletCondition(rp))
 		{
 			continue;
 		}
@@ -6918,11 +7019,12 @@ static void CL_PredUpdateExtrapItems(uint32_t phys_n, double item_clock, dboolea
 			}
 		}
 
-		// Cache stationary hazards (Bananas, Mines, Eggmines, Sinks, & stationary custom Lua hazards)
-		// and launch newly dropped local ones
+		// Cache stationary kart hazards (Bananas, Mines, Eggmines, Sinks, & stationary custom
+		// non-MF_PAIN missile hazards; stationary MF_PAIN map hazards run in PIT_PredCheckMapThing)
 		if ((CL_PredIsStaticHazardType(mo->type)
 				|| (mo->type >= MT_FIRSTFREESLOT
-					&& (mo->flags & (MF_MISSILE | MF_PAIN | MF_ENEMY))
+					&& CL_PredIsHarmfulExtrapItem(mo)
+					&& !(mo->flags & MF_PAIN)
 					&& !(mo->flags & (MF_NOTHINK | MF_SCENERY | MF_SPRING | MF_MONITOR | MF_AMBIENT | MF_BOXICON | MF_BOSS))
 					&& !CL_PredIsKartAttachableType(mo)))
 			&& stationary)
@@ -8230,7 +8332,9 @@ static dboolean CL_PredCanHazardClashShield(const mobj_t *hmo)
 		return false;
 	if (CLPRED_TYPE_IN(hmo->type, MT_ORBINAUT, MT_JAWZ, MT_JAWZ_DUD, MT_BANANA, MT_BALLHOG, MT_LANDMINE, MT_EGGMINE))
 		return true;
-	return (hmo->type >= MT_FIRSTFREESLOT && (hmo->flags & MF_MISSILE) != 0);
+	return (hmo->type >= MT_FIRSTFREESLOT
+		&& (hmo->flags & MF_SHOOTABLE) != 0
+		&& !LUA_HasMobjTypeCollisionHooks(hmo->type));
 }
 
 // Netcode: Check if one of the player's orbiting or trailed shield items physically blocks
@@ -8335,6 +8439,50 @@ static void CL_PredPushPendingHide(const mobj_t *mo, uint32_t seq, dboolean is_m
 	cl_pred.pending_hides[i].mo = mo;
 	cl_pred.pending_hides[i].seq = seq;
 	cl_pred.pending_hides[i].is_mine_sound = is_mine_sound;
+}
+
+dboolean CL_PredIsLocalShadowMobj(const mobj_t *mo)
+{
+	return (mo != NULL && mo == cl_pred.shadow_work_mo);
+}
+
+dboolean CL_PredIsMapHazardIgnored(const mobj_t *mo)
+{
+	if (!mo || !cl_pred.replay_ignored_mos || !cl_pred.replay_ignored_count)
+		return false;
+	return CL_PredIsInIgnoredList(mo, cl_pred.replay_ignored_mos, *cl_pred.replay_ignored_count);
+}
+
+dboolean CL_PredIsTrackedExtrapItem(const mobj_t *mo)
+{
+	uint32_t i;
+	if (!mo || !cv_cl_movement_extrapitems.value)
+		return false;
+	for (i = 0; i < cl_pred.extrap_count; i++)
+	{
+		if (cl_pred.extrap_items[i].mo == mo)
+			return true;
+	}
+	return false;
+}
+
+void CL_PredOnMapThingRemoved(const mobj_t *real_thing, dboolean is_mine_sound)
+{
+	if (!real_thing)
+		return;
+	if (cl_pred.replay_ignored_mos && cl_pred.replay_ignored_count
+		&& *cl_pred.replay_ignored_count < cl_pred.replay_ignored_cap
+		&& !CL_PredIsInIgnoredList(real_thing, cl_pred.replay_ignored_mos, *cl_pred.replay_ignored_count))
+	{
+		cl_pred.replay_ignored_mos[(*cl_pred.replay_ignored_count)++] = real_thing;
+	}
+	CL_PredPushPendingHide(real_thing, cl_pred.recording_step_seq, is_mine_sound);
+}
+
+void CL_PredSetShadowHazardMap(const mobj_t *shadow_mo, const mobj_t *real_mo)
+{
+	cl_pred.shadow_hazard_mo = shadow_mo;
+	cl_pred.real_hazard_mo = real_mo;
 }
 
 // Netcode: Make a safe temporary copy of a hazard and a blank placeholder attacker so BlanKart's
@@ -8519,11 +8667,25 @@ static dboolean CL_PredRunRealHazardCollision(
 			break;
 
 		default:
-			// Custom Lua MT_FIRSTFREESLOT hazards: route through real P_DamageMobj for standard immunity/spinout rules
-			if (!(shadow_hmo.target == work_mo && shadow_hmo.threshold > 0))
+			// Custom BLua/SOC MT_FIRSTFREESLOT hazards: obey real p_map.c MF_PAIN and MF_MISSILE
+			// rules rather than unconditionally applying DMG_NORMAL to unknown object types.
+			if (!LUA_HasMobjTypeCollisionHooks(shadow_hmo.type)
+				&& !(shadow_hmo.target == work_mo && shadow_hmo.threshold > 0))
 			{
-				if (P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, DMG_NORMAL))
-					shadow_hmo.health = 0;
+				if (shadow_hmo.flags & MF_PAIN)
+				{
+					uint32_t damagetype = (shadow_hmo.info && !shadow_hmo.info->compatmode
+						&& (shadow_hmo.info->mass & DMG_TYPEMASK))
+						? (shadow_hmo.info->mass & DMG_TYPEMASK) : DMG_NORMAL;
+					if (work_mo->flags & MF_SHOOTABLE)
+						P_DamageMobj(work_mo, &shadow_hmo, &shadow_hmo, 1, damagetype);
+				}
+				else if ((shadow_hmo.flags & MF_MISSILE) && !(shadow_hmo.flags & MF_SPECIAL))
+				{
+					uint8_t damagetype = shadow_hmo.info ? (uint8_t)shadow_hmo.info->mass : DMG_NORMAL;
+					if (P_DamageMobj(work_mo, &shadow_hmo, shadow_hmo.target, 1, damagetype))
+						shadow_hmo.health = 0;
+				}
 			}
 			break;
 	}
@@ -8820,7 +8982,7 @@ dboolean CL_PredApplyExtrapItemState(const mobj_t *mobj, fixed_t frac, interpmob
 		if (slot >= 0)
 		{
 			fixed_t dx, dy, dz;
-			if (!CL_PredFindExtrapParentOffset(cl_pred.extrap_children[slot].parent, frac, &dx, &dy, &dz))
+			if (!CL_PredFindExtrapParentOffset(cl_pred.extrap_children[slot].parent, mobj, frac, &dx, &dy, &dz))
 				return false;
 			out->x += dx;
 			out->y += dy;

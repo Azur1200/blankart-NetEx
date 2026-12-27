@@ -1235,6 +1235,22 @@ dboolean LUA_HasCameraThinkerHooks(void)
 	return (hookIds[HOOK(CameraThinker)].numHooks > 0);
 }
 
+// [Netcode] Returns true if a specific mobj type registers type-specific collision or damage hooks
+// (deliberately ignores global MT_NULL hooks so generic mods do not disable native prediction).
+dboolean LUA_HasMobjTypeCollisionHooks(mobjtype_t mobj_type)
+{
+	if (mobj_type <= MT_NULL || mobj_type >= NUMMOBJTYPES)
+		return false;
+
+	return (mobjHookIds[mobj_type][MOBJ_HOOK(MobjCollide)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(MobjMoveCollide)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(TouchSpecial)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(ShouldDamage)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(ShouldSpin)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(ShouldExplode)].numHooks > 0
+		|| mobjHookIds[mobj_type][MOBJ_HOOK(ShouldSquish)].numHooks > 0);
+}
+
 int LUA_HookCameraThinker(player_t *player, camera_t *thiscam)
 {
 	Hook_State hook;

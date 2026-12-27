@@ -188,6 +188,8 @@ int  LUA_HookFollowMobj(player_t *, mobj_t *);
 int  LUA_HookCameraThinker(player_t *, camera_t *);
 // [Netcode] Lets client prediction check whether any Lua mod overrides the chase camera
 dboolean LUA_HasCameraThinkerHooks(void);
+// [Netcode] Returns true if a specific mobj type registers type-specific Lua collision or damage hooks
+dboolean LUA_HasMobjTypeCollisionHooks(mobjtype_t mobj_type);
 int  LUA_HookPlayerCanDamage(player_t *, mobj_t *);
 void LUA_HookPlayerQuit(player_t *, kickreason_t);
 int  LUA_HookNameChange(player_t *plr, const char *name);

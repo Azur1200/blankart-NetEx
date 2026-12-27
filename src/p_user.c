@@ -5325,6 +5325,10 @@ void P_ForceLocalAngle(player_t *player, angle_t angle, dboolean interp)
 {
 	uint8_t i;
 
+	// [Netcode] Never overwrite live localangle[] or reset camera interpolation during shadow replay
+	if (P_IsPredicting())
+		return;
+
 	angle = angle & ~UINT16_MAX;
 
 	for (i = 0; i <= r_splitscreen; i++)

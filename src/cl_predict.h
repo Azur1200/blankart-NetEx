@@ -132,6 +132,13 @@ void P_PredClearCrossedFinishLines(void);
 void P_PredRecordCrossedFinishLine(const struct line_t *ld);
 void P_PredCheckFinishLine(player_t *player, fixed_t prev_x, fixed_t prev_y);
 
+// Netcode: Sandboxed map-object collision bridge used by P_CheckPosition during shadow kart replay
+dboolean CL_PredIsLocalShadowMobj(const mobj_t *mo);
+dboolean CL_PredIsMapHazardIgnored(const mobj_t *mo);
+dboolean CL_PredIsTrackedExtrapItem(const mobj_t *mo);
+void CL_PredOnMapThingRemoved(const mobj_t *real_thing, dboolean is_mine_sound);
+void CL_PredSetShadowHazardMap(const mobj_t *shadow_mo, const mobj_t *real_mo);
+
 // Netcode: Soft kart-to-kart push collision (cl_newcollision)
 // Replaces harsh online bump-teleports with a gentler side-by-side push that works smoothly with prediction
 void K_ResetNewKartCollisionLuaBlock(void);

@@ -3707,8 +3707,7 @@ void P_MobjCheckWater(mobj_t *mobj)
 
 					splish->destscale = mobj->scale;
 					P_SetScale(splish, mobj->scale);
-					if (mobj->player)
-						CL_PredNoteVisualOwner(splish, mobj, true); // [Netcode] Pin water/lava entry splash onto predicted kart spot
+					CL_PredNoteVisualOwner(splish, mobj, true); // [Netcode] Pin water/lava entry splash onto predicted kart or projectile spot
 				}
 
 				// skipping stone!
@@ -3755,8 +3754,7 @@ void P_MobjCheckWater(mobj_t *mobj)
 
 				splish->destscale = mobj->scale;
 				P_SetScale(splish, mobj->scale);
-				if (mobj->player)
-					CL_PredNoteVisualOwner(splish, mobj, true); // [Netcode] Pin water/lava exit splash onto predicted kart spot
+				CL_PredNoteVisualOwner(splish, mobj, true); // [Netcode] Pin water/lava exit splash onto predicted kart or projectile spot
 			}
 		}
 	}
