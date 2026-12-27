@@ -353,18 +353,9 @@ static void RB_SaveClusters(rb_world_snapshot_t *ws)
 static void RB_RestoreClusters(const rb_world_snapshot_t *ws)
 {
 	int32_t n = ws->num_player_clusters_snap;
-	if (n > 0 && ws->player_clusters_buf)
+	if (n > 0 && ws->player_clusters_buf && player_clusters != NULL)
 	{
-		if (player_clusters)
-			player_clusters = (clusterdata_t *)Z_Realloc(player_clusters, (size_t)n * sizeof(clusterdata_t), PU_STATIC, NULL);
-		else
-			player_clusters = (clusterdata_t *)Z_Malloc((size_t)n * sizeof(clusterdata_t), PU_STATIC, NULL);
 		memcpy(player_clusters, ws->player_clusters_buf, (size_t)n * sizeof(clusterdata_t));
-	}
-	else if (player_clusters)
-	{
-		Z_Free(player_clusters);
-		player_clusters = NULL;
 	}
 	num_player_clusters = n;
 }

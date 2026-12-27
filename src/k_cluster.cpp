@@ -475,7 +475,7 @@ static void GetNodesInRange(std::vector<clusternode_t>* dest,
 
 // ACTUAL DBSCAN clustering! Used to compile a dynamic array of data structures containing summaries
 // of all present clusters.
-static void K_DBSCAN(std::vector<clusternode_t> DB,
+static void K_DBSCAN(std::vector<clusternode_t>& DB,
                      nodefunc_f* neighbor_func,
                      fixed_t eps,
                      int32_t minPts)
@@ -486,11 +486,18 @@ static void K_DBSCAN(std::vector<clusternode_t> DB,
     int32_t j = 0;
     int32_t k = 0;
 
-    std::vector<clusternode_t> cluster;
-    std::vector<clusternode_t> neighbors;
-    std::vector<clusternode_t> neighbors2;
-
-    std::vector<clusterdata_t> pending_globals;
+    static std::vector<clusternode_t> cluster;
+    static std::vector<clusternode_t> neighbors;
+    static std::vector<clusternode_t> neighbors2;
+    static std::vector<clusterdata_t> pending_globals;
+    cluster.clear();
+    neighbors.clear();
+    neighbors2.clear();
+    pending_globals.clear();
+    if (cluster.capacity() < MAXPLAYERS) cluster.reserve(MAXPLAYERS);
+    if (neighbors.capacity() < MAXPLAYERS) neighbors.reserve(MAXPLAYERS);
+    if (neighbors2.capacity() < MAXPLAYERS) neighbors2.reserve(MAXPLAYERS);
+    if (pending_globals.capacity() < MAXPLAYERS) pending_globals.reserve(MAXPLAYERS);
     clusterdata_t new_data = {};
     vector3_64_t average_point = {0};
 
@@ -710,32 +717,31 @@ static void K_DBSCAN(std::vector<clusternode_t> DB,
     // If we've cached a player cluster array, allocate, then sort them
 
     int32_t numglobals = pending_globals.size();
+    static int32_t player_clusters_cap = 0;
 
     if (numglobals > 0)
     {
-        if (player_clusters)
+        if (!player_clusters || numglobals > player_clusters_cap)
         {
-            player_clusters = static_cast<clusterdata_t*>(
-                Z_Realloc(player_clusters, sizeof(clusterdata_t) * numglobals, PU_STATIC, NULL));
+            int32_t newcap = (numglobals < MAXPLAYERS) ? MAXPLAYERS : numglobals;
+            if (player_clusters)
+            {
+                player_clusters = static_cast<clusterdata_t*>(
+                    Z_Realloc(player_clusters, sizeof(clusterdata_t) * newcap, PU_STATIC, NULL));
+            }
+            else
+            {
+                player_clusters = static_cast<clusterdata_t*>(
+                    Z_Malloc(sizeof(clusterdata_t) * newcap, PU_STATIC, NULL));
+            }
+            player_clusters_cap = newcap;
         }
-        else
-        {
-            player_clusters = static_cast<clusterdata_t*>(
-                Z_Malloc(sizeof(clusterdata_t) * numglobals, PU_STATIC, NULL));
-        }
-
-        memset(player_clusters, 0, sizeof(clusterdata_t) * numglobals);
 
         // Now: add ALL our datapoints to the table
         for (i = 0; i < numglobals; i++)
         {
-            player_clusters[i] = pending_globals.at(i);
+            player_clusters[i] = pending_globals[i];
         }
-    }
-    else if (player_clusters)
-    {
-        Z_Free(player_clusters);
-        player_clusters = NULL;
     }
 
     num_player_clusters = numglobals;
@@ -749,9 +755,11 @@ void K_UpdateGlobalClusters(fixed_t eps,
                             playerfilter_f* cluster_filter,
                             uint32_t filterval)
 {
-    std::vector<clusternode_t> playernodes;
+    static std::vector<clusternode_t> playernodes;
 
     playernodes.clear();
+    if (playernodes.capacity() < MAXPLAYERS)
+        playernodes.reserve(MAXPLAYERS);
 
     clusternode_t temp_node = {0};
 

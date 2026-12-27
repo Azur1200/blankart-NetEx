@@ -194,16 +194,17 @@ void R_InterpolateView(fixed_t frac)
 	viewy = R_LerpFixed(prevview->y, newview->y, frac);
 	viewz = R_LerpFixed(prevview->z, newview->z, frac);
 
-	// [Netcode] Add the smoothly decaying prediction error offset to Player 1's camera so corrections never snap
+	// [Netcode] Add the smoothly decaying prediction/rollback error offset to Player 1's camera so corrections never snap
 	if (viewcontext == VIEWCONTEXT_PLAYER1)
 	{
-		fixed_t ox, oy, oz;
-		int32_t oang;
+		fixed_t ox = 0, oy = 0, oz = 0, rx = 0, ry = 0, rz = 0;
+		int32_t oang = 0, rang = 0;
 		CL_PredGetSmoothViewOffset(i, &ox, &oy, &oz, &oang);
-		viewx += ox;
-		viewy += oy;
-		viewz += oz;
-		viewangle = R_LerpAngle(prevview->angle, newview->angle, frac) + (angle_t)oang;
+		RB_OnlineGetSmoothViewOffset(i, &rx, &ry, &rz, &rang);
+		viewx += ox + rx;
+		viewy += oy + ry;
+		viewz += oz + rz;
+		viewangle = R_LerpAngle(prevview->angle, newview->angle, frac) + (angle_t)(oang + rang);
 	}
 	else
 	{

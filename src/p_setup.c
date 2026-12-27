@@ -22,6 +22,7 @@
 #include "info.h"
 #include "p_local.h"
 #include "p_setup.h"
+#include "rb_rollback.h"
 #include "p_spec.h"
 #include "p_saveg.h"
 
@@ -4414,7 +4415,7 @@ static void P_LoadExtendedNodes(uint8_t **data, nodetype_t nodetype)
 	dboolean xgl3 = (nodetype == NT_XGL3);
 
 	numnodes = READINT32((*data));
-	nodes = Z_Calloc(numnodes*sizeof(*nodes), PU_LEVEL, NULL);
+	nodes = Z_Calloc(numnodes*sizeof(*nodes), PU_LEVEL_RENDER, NULL);
 
 	for (i = 0, mn = nodes; i < numnodes; i++, mn++)
 	{
@@ -4461,7 +4462,7 @@ static void P_LoadMapBSP(const virtres_t *virt)
 			I_Error("Level has no segs");
 
 		subsectors = Z_Calloc(numsubsectors * sizeof(*subsectors), PU_LEVEL, NULL);
-		nodes      = Z_Calloc(numnodes * sizeof(*nodes), PU_LEVEL, NULL);
+		nodes      = Z_Calloc(numnodes * sizeof(*nodes), PU_LEVEL_RENDER, NULL);
 		segs       = Z_Calloc(numsegs * sizeof(*segs), PU_LEVEL, NULL);
 
 		P_LoadSubsectors(virtssectors->data);
@@ -4852,7 +4853,7 @@ static void P_CreateBlockMap(void)
 					count += bmap[i].n + 2; // 1 header word + 1 trailer word + blocklist
 
 			// Allocate blockmap lump with computed count
-			blockmaplump = Z_Calloc(sizeof (*blockmaplump) * count, PU_LEVEL, NULL);
+			blockmaplump = Z_Calloc(sizeof (*blockmaplump) * count, PU_LEVEL_RENDER, NULL);
 		}
 
 		// Now compress the blockmap.
@@ -4890,7 +4891,7 @@ static void P_CreateBlockMap(void)
 		polyblocklinks = Z_Calloc(count, PU_LEVEL, NULL);
 
 		count = sizeof (*precipblocklinks)* bmapwidth*bmapheight;
-		precipblocklinks = Z_Calloc(count, PU_LEVEL, NULL);
+		precipblocklinks = Z_Calloc(count, PU_LEVEL_RENDER, NULL);
 	}
 }
 
@@ -4917,7 +4918,7 @@ static void P_LoadReject(uint8_t *data, size_t rejectsize)
 			return;
 		}
 
-		rejectmatrix = Z_Calloc(rejectsize, PU_LEVEL, NULL); // allocate memory for the reject matrix
+		rejectmatrix = Z_Calloc(rejectsize, PU_LEVEL_RENDER, NULL); // allocate memory for the reject matrix
 		memcpy(rejectmatrix, data, rejectsize); // copy the data into it
 	}
 }
@@ -9103,6 +9104,7 @@ void P_FreeLevelState(void)
 	}
 #endif
 
+	RB_OnlineReset();
 	G_FreeGhosts(); // ghosts are allocated with PU_LEVEL
 	Patch_FreeTag(PU_PATCH_LOWPRIORITY);
 	Patch_FreeTag(PU_PATCH_ROTATED);

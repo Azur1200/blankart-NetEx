@@ -73,7 +73,7 @@ static void P_DeepCopyArray(Type **target_array, Type **source_array, size_t sou
 {
 	const size_t source_total = source_len * sizeof(Type);
 
-	*target_array = static_cast<Type *>(Z_Calloc(source_total, PU_LEVEL, nullptr));
+	*target_array = static_cast<Type *>(Z_Calloc(source_total, PU_LEVEL_RENDER, nullptr));
 	memcpy(*target_array, *source_array, source_total);
 
 	if (callback != nullptr)
@@ -112,7 +112,7 @@ static void copy_taglist_tags(taglist_t *target, taglist_t *source)
 			memcpy(
 				Z_Malloc(
 					source->count * sizeof(mtag_t),
-					PU_LEVEL,
+					PU_LEVEL_RENDER,
 					nullptr
 				),
 				source->tags,
@@ -154,7 +154,7 @@ static void copy_stringarg(char **target, const char *source)
 			memcpy(
 				Z_Malloc(
 					len + 1,
-			 PU_LEVEL,
+			 PU_LEVEL_RENDER,
 			 nullptr
 				),
 		  source,

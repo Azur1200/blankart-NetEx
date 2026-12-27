@@ -1101,7 +1101,9 @@ void D_SRB2Loop(void)
 		// exact C0 continuity on Frame 0 instead of snapping 25-50% away before first display.
 		if (!dedicated && !frameskip && (interp || realtics > 0 || singletics))
 		{
-			CL_PredUpdateVisualSmoothing(interp ? FLOAT_TO_FIXED(deltatics) : (realtics * FRACUNIT));
+			const fixed_t smooth_dt = interp ? FLOAT_TO_FIXED(deltatics) : (realtics * FRACUNIT);
+			RB_OnlineUpdateVisualSmoothing(smooth_dt);
+			CL_PredUpdateVisualSmoothing(smooth_dt);
 		}
 
 		if (realtics > 0 || singletics)
@@ -1119,10 +1121,13 @@ void D_SRB2Loop(void)
 				TryRunTics(realtics);
 			}
 
+			// [Rollback] Step full-world BLua/C++ rollback (CPU-governed) before optional cl_predict.c high-ping tail
+			RB_OnlineAfterLocalTic(realtics);
+
 			// [Netcode] Run client-side prediction once per game tick and allow rendering when prediction drives the camera
 			CL_PredOnLocalTic(realtics);
 
-			if (lastdraw || singletics || gametic > rendergametic || CL_PredIsDrivingCamera0())
+			if (lastdraw || singletics || gametic > rendergametic || CL_PredIsDrivingCamera0() || RB_OnlineIsSpeculating())
 			{
 				rendergametic = gametic;
 				rendertimeout = entertic + TICRATE/17;
@@ -1158,7 +1163,7 @@ void D_SRB2Loop(void)
 		{
 			renderdeltatics = FLOAT_TO_FIXED(deltatics);
 
-			const dboolean lagging = ((deltatics >= 1.0) || (hu_stopped && !CL_PredIsSmoothingActive()));
+			const dboolean lagging = ((deltatics >= 1.0) || (hu_stopped && !CL_PredIsSmoothingActive() && !RB_OnlineIsSpeculating()));
 
 			// [Netcode] Single monotonic clock read per frame (Odamex/ezQuake model):
 			// Avoid calling I_UpdateTime() a second time here so g_time.timefrac never wraps

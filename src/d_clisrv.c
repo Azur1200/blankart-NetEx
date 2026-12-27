@@ -7549,7 +7549,10 @@ dboolean TryRunTics(tic_t realtics)
 	{
 		COM_BufTicker();
 		if (mapchangepending)
+		{
+			RB_OnlineReset();
 			D_MapChange(-1, 0, encoremode, false, 2, false, forcespecialstage); // finish the map change
+		}
 
 		// fun fact: this used to be located in NetUpdate!
 		// as it turns out, reloading the level in rendering code is a very bad idea!
@@ -7557,7 +7560,10 @@ dboolean TryRunTics(tic_t realtics)
 		{
 			// If the client just finished redownloading the game state, load it
 			if (cl_redownloadinggamestate && fileneeded[0].status == FS_FOUND)
+			{
+				RB_OnlineReset();
 				CL_ReloadReceivedSavegame();
+			}
 
 			hu_redownloadinggamestate = cl_redownloadinggamestate;
 		}
@@ -7589,6 +7595,10 @@ dboolean TryRunTics(tic_t realtics)
 
 	if (neededtic > gametic)
 	{
+		// [Rollback] Restore pure server-confirmed state ONCE before processing any coalesced confirmed tics!
+		// On ticks where neededtic <= gametic (no new server packets), we skip restore and step +1 incrementally.
+		RB_OnlineRestoreToConfirmed();
+
 		if (realtics)
 			hu_stopped = false;
 
@@ -7630,6 +7640,7 @@ dboolean TryRunTics(tic_t realtics)
 				if (update_stats)
 					RB_OnTickBegin();
 				G_Ticker((gametic % NEWTICRATERATIO) == 0);
+				RB_OnlineOnConfirmedTic(gametic);
 				CL_PredOnConfirmedTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);
 				CL_PredSelfTestOnTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);
 			}

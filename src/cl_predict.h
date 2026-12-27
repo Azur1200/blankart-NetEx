@@ -105,6 +105,8 @@ uint8_t CL_PredGetTxHistory(uint32_t *out_head_seq, ticcmd_t *out_cmds, uint8_t 
 void CL_PredBeginConfirmedTic(tic_t executed_tic);
 void CL_PredOnConfirmedTic(tic_t executed_tic, const ticcmd_t *confirmed_cmd);
 void CL_PredOnLocalTic(tic_t realtics);
+uint32_t CL_PredCopyPendingCmds(cl_pred_cmd_t *out_cmds, uint32_t max_cmds);
+void CL_PredSetRollbackTail(uint32_t prefix_tics, dboolean rb_active);
 
 // Netcode: Read-only shadow kart physics replay
 // Simulates our kart ahead using unconfirmed local inputs without altering the real game world

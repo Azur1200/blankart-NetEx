@@ -13,6 +13,7 @@
 
 #include "doomdef.h"
 #include "command.h"
+#include "m_fixed.h"
 #include "rb_arena.h"
 
 #ifdef __cplusplus
@@ -64,6 +65,11 @@ typedef struct rb_world_snap_stats_s
 
 extern consvar_t cv_rb_selftest;
 extern consvar_t cv_rb_arena_mode;
+extern consvar_t cv_rb_online;
+extern consvar_t cv_rb_budget_ms;
+extern consvar_t cv_rb_max_depth;
+extern consvar_t cv_rb_smooth;
+extern consvar_t cv_rb_debug;
 
 void RB_RegisterVars(void);
 void RB_ResetStats(void);
@@ -71,6 +77,17 @@ void RB_OnTickBegin(void);
 void RB_OnTickComplete(void);
 dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame);
 uint32_t RB_GetAvgTicTimeUs(void);
+
+// Step 4: Online single-restore-point rollback loop & dynamic CPU governor
+void RB_OnlineRegisterVars(void);
+dboolean RB_OnlineIsEnabled(void);
+dboolean RB_OnlineIsSpeculating(void);
+void RB_OnlineRestoreToConfirmed(void);
+void RB_OnlineReset(void);
+void RB_OnlineOnConfirmedTic(tic_t executed_tic);
+void RB_OnlineAfterLocalTic(tic_t realtics);
+void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed);
+void RB_OnlineGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang);
 
 // Speculative replay & restore state flags (gates non-gameplay side effects)
 dboolean RB_IsSpeculative(void);

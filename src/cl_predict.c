@@ -26,6 +26,7 @@
 //        moving items, and nearby rival karts synced smoothly on screen.
 
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "doomstat.h"
 #include "d_net.h"
 #include "d_netcmd.h"
@@ -1116,6 +1117,10 @@ typedef struct cl_pred_state_s
 	double vis_clock_item;
 	dboolean vis_clock_init;
 	dboolean server_tic_stalled;
+
+	// [Rollback] Hybrid tail handoff from full-world rollback
+	uint32_t rb_prefix_tics;
+	dboolean rb_active;
 } cl_pred_state_t;
 
 static cl_pred_state_t cl_pred;
@@ -1713,6 +1718,7 @@ static void CL_PredResetVisualState(void)
 
 void CL_PredResetSession(void)
 {
+	RB_OnlineReset();
 	memset(&cl_pred, 0, sizeof(cl_pred));
 	memset(cl_pred.locked_trail_hash, 0xFF, sizeof(cl_pred.locked_trail_hash));
 	memset(cl_pred.vis_owner_hash, 0xFF, sizeof(cl_pred.vis_owner_hash));
@@ -1722,6 +1728,7 @@ void CL_PredResetSession(void)
 
 void CL_PredResetState(void)
 {
+	RB_OnlineReset();
 	cl_pred.queue_len = 0;
 	cl_pred.last_leveltime = 0;
 	CL_PredResetVisualState();
@@ -2642,35 +2649,43 @@ static void CL_PredRefreshShadowPhysics(dboolean capture_recon, uint32_t recon_s
 	if (n > CLPRED_QUEUE_CAP)
 		n = CLPRED_QUEUE_CAP;
 
-	if (recon_steps > n)
-		recon_steps = n;
-
-	if (n == 0)
 	{
-		cl_pred.shadow_player = *p;
-		cl_pred.shadow_mo = *p->mo;
-		CL_PredDetachShadowMobj(&cl_pred.shadow_mo, &cl_pred.shadow_player);
-		cl_pred.shadow_player.mo = &cl_pred.shadow_mo;
-		cl_pred.shadow_valid = true;
-		cl_pred.pending_hide_count = 0;
-		cl_pred.shadow_itembox_hit = NULL;
-		cl_pred.shadow_itembox_seq = 0;
-		cl_pred.shadow_kart_overlap_cur = 0;
-		cl_pred.shadow_sound_event_count = 0;
-		cl_pred.pending_vfx_count = 0;
-		cl_pred.predicted_tics = 0;
-		cl_pred.last_delta_xy = 0;
-		cl_pred.last_delta_z = 0;
-		cl_pred.last_delta_angle = 0;
-		if (capture_recon && out_recon_pose)
-			CL_PredCapturePose(&cl_pred.shadow_player, &cl_pred.shadow_mo, out_recon_pose);
-		return;
-	}
+		uint32_t prefix = cl_pred.rb_active ? cl_pred.rb_prefix_tics : 0;
+		if (prefix >= n)
+			n = 0;
+		else
+			n -= prefix;
 
-	for (i = 0; i < n; i++)
-	{
-		cmds[i] = cl_pred.queue[i].cmd;
-		cmd_seqs[i] = cl_pred.queue[i].seq;
+		if (recon_steps > n)
+			recon_steps = n;
+
+		if (n == 0)
+		{
+			cl_pred.shadow_player = *p;
+			cl_pred.shadow_mo = *p->mo;
+			CL_PredDetachShadowMobj(&cl_pred.shadow_mo, &cl_pred.shadow_player);
+			cl_pred.shadow_player.mo = &cl_pred.shadow_mo;
+			cl_pred.shadow_valid = true;
+			cl_pred.pending_hide_count = 0;
+			cl_pred.shadow_itembox_hit = NULL;
+			cl_pred.shadow_itembox_seq = 0;
+			cl_pred.shadow_kart_overlap_cur = 0;
+			cl_pred.shadow_sound_event_count = 0;
+			cl_pred.pending_vfx_count = 0;
+			cl_pred.predicted_tics = 0;
+			cl_pred.last_delta_xy = 0;
+			cl_pred.last_delta_z = 0;
+			cl_pred.last_delta_angle = 0;
+			if (capture_recon && out_recon_pose)
+				CL_PredCapturePose(&cl_pred.shadow_player, &cl_pred.shadow_mo, out_recon_pose);
+			return;
+		}
+
+		for (i = 0; i < n; i++)
+		{
+			cmds[i] = cl_pred.queue[prefix + i].cmd;
+			cmd_seqs[i] = cl_pred.queue[prefix + i].seq;
+		}
 	}
 
 	cl_pred.shadow_kart_overlap_cur = 0;
@@ -4185,6 +4200,23 @@ static void CL_PredMaybePrintDebugLog(void)
 		cl_pred.state_violations);
 }
 
+uint32_t CL_PredCopyPendingCmds(cl_pred_cmd_t *out_cmds, uint32_t max_cmds)
+{
+	uint32_t n;
+	if (!out_cmds || max_cmds == 0)
+		return 0;
+	n = min(cl_pred.queue_len, max_cmds);
+	if (n > 0)
+		memcpy(out_cmds, cl_pred.queue, n * sizeof(cl_pred_cmd_t));
+	return n;
+}
+
+void CL_PredSetRollbackTail(uint32_t prefix_tics, dboolean rb_active)
+{
+	cl_pred.rb_prefix_tics = prefix_tics;
+	cl_pred.rb_active = rb_active;
+}
+
 // Netcode: Main 35 Hz heartbeat called once per local game tic right after TryRunTics():
 // Updates nearby extrapolated items & rival karts, replays our shadow kart once, blends any server correction,
 // triggers instant audio/VFX cues, and steps the chase camera on our predicted kart.
@@ -4218,12 +4250,29 @@ void CL_PredOnLocalTic(tic_t realtics)
 		maxtics = CLPRED_QUEUE_CAP;
 
 	n = min(cl_pred.queue_len, maxtics);
+
+	// [Rollback] When true full-world rollback already covered all pending inputs (tail == 0),
+	// let the real BLua-simulated world render directly with zero shadow kart or fake extrapolation.
+	// When CPU budget capped full rollback below n, predict ONLY the remaining high-ping tail.
+	if (cl_pred.rb_active)
+	{
+		if (n <= cl_pred.rb_prefix_tics)
+		{
+			CL_PredResetVisualState();
+			cl_pred.confirmed_dirty = false;
+			CL_PredMaybePrintDebugLog();
+			return;
+		}
+		n -= cl_pred.rb_prefix_tics;
+	}
+
 	do_recon = (cl_pred.confirmed_dirty && cl_pred.pose_new.valid);
 	cl_pred.confirmed_dirty = false;
 
 	if (do_recon && cl_pred.last_head_seq != 0)
 	{
-		for (i = 0; i < cl_pred.queue_len && recon_n < maxtics; i++)
+		uint32_t prefix = cl_pred.rb_active ? cl_pred.rb_prefix_tics : 0;
+		for (i = prefix; i < cl_pred.queue_len && recon_n < n; i++)
 		{
 			if (SeqAfter(cl_pred.queue[i].seq, cl_pred.last_head_seq))
 				break;

@@ -1194,6 +1194,7 @@ static void Command_RBWorldTest_f(void)
 		CONS_Printf("rb_world_test: must be in an active level.\n");
 		return;
 	}
+	RB_OnlineRestoreToConfirmed();
 	if (rb_state.lua_prof.snapshot_armed)
 		RB_CancelLuaProfile();
 
@@ -1244,6 +1245,7 @@ static void Command_RBBurstBench_f(void)
 		CONS_Printf("rb_burst_bench: must be in an active level.\n");
 		return;
 	}
+	RB_OnlineRestoreToConfirmed();
 	if (rb_state.lua_prof.snapshot_armed)
 		RB_CancelLuaProfile();
 
@@ -1425,4 +1427,5 @@ void RB_RegisterVars(void)
 	COM_AddCommand("rb_lua_profile", Command_RBLuaProfile_f);
 	COM_AddCommand("rb_world_test", Command_RBWorldTest_f);
 	COM_AddCommand("rb_burst_bench", Command_RBBurstBench_f);
+	RB_OnlineRegisterVars();
 }
