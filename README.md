@@ -113,11 +113,7 @@ Install the build tools and development libraries for your distribution before c
 
 ```bash
 sudo apt update
-sudo apt install -y \
-    git cmake ninja-build build-essential pkg-config nasm \
-    libcurl4-openssl-dev zlib1g-dev libpng-dev libminiupnpc-dev \
-    libsdl3-dev libsndfile1-dev libopenal-dev libopenmpt-dev libgme-dev \
-    libogg-dev libvorbis-dev libvpx-dev libyuv-dev libgl-dev
+sudo apt install -y git cmake ninja-build build-essential pkg-config nasm libcurl4-openssl-dev zlib1g-dev libpng-dev libminiupnpc-dev libsdl3-dev libsndfile1-dev libopenal-dev libopenmpt-dev libgme-dev libogg-dev libvorbis-dev libvpx-dev libyuv-dev libgl-dev
 ```
 
 > **Note for Ubuntu 24.04 LTS / Linux Mint 22.x and older:** `libsdl3-dev` was added in Ubuntu 25.04 / 26.04 LTS. On older Ubuntu/Mint releases, remove `libsdl3-dev` from the command above and either build SDL3 from source into `/usr/local`, or pass `-DSRB2_CONFIG_SYSTEM_LIBRARIES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5` to CMake so it downloads and builds third-party libraries internally.
@@ -125,21 +121,13 @@ sudo apt install -y \
 #### Fedora
 
 ```bash
-sudo dnf install -y \
-    git cmake ninja-build gcc gcc-c++ make pkgconf-pkg-config nasm \
-    libcurl-devel zlib-ng-compat-devel libpng-devel miniupnpc-devel \
-    SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel game-music-emu-devel \
-    libogg-devel libvorbis-devel libvpx-devel libyuv-devel mesa-libGL-devel
+sudo dnf install -y git cmake ninja-build gcc gcc-c++ make pkgconf-pkg-config nasm libcurl-devel zlib-ng-compat-devel libpng-devel miniupnpc-devel SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel game-music-emu-devel libogg-devel libvorbis-devel libvpx-devel libyuv-devel mesa-libGL-devel
 ```
 
 #### Arch Linux
 
 ```bash
-sudo pacman -S --needed \
-    git cmake ninja base-devel pkgconf nasm \
-    curl zlib libpng miniupnpc \
-    sdl3 libsndfile openal libopenmpt libgme \
-    libogg libvorbis libvpx libyuv libglvnd
+sudo pacman -S --needed git cmake ninja base-devel pkgconf nasm curl zlib libpng miniupnpc sdl3 libsndfile openal libopenmpt libgme libogg libvorbis libvpx libyuv libglvnd
 ```
 
 #### openSUSE
@@ -147,11 +135,7 @@ sudo pacman -S --needed \
 For **openSUSE Tumbleweed**:
 
 ```bash
-sudo zypper install \
-    git cmake ninja gcc gcc-c++ make pkg-config nasm \
-    libcurl-devel zlib-devel libpng16-devel miniupnpc-devel \
-    SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel libgme-devel \
-    libogg-devel libvorbis-devel libvpx-devel libyuv-devel Mesa-libGL-devel
+sudo zypper install git cmake ninja gcc gcc-c++ make pkg-config nasm libcurl-devel zlib-devel libpng16-devel miniupnpc-devel SDL3-devel libsndfile-devel openal-soft-devel libopenmpt-devel libgme-devel libogg-devel libvorbis-devel libvpx-devel libyuv-devel Mesa-libGL-devel
 ```
 
 > **Note for openSUSE Leap / older repos:** If `SDL3-devel`, `openal-soft-devel`, or `libopenmpt-devel` is missing from your enabled repositories, either enable the OBS `games` / `multimedia:libs` repositories or omit the missing packages and pass `-DSRB2_CONFIG_SYSTEM_LIBRARIES=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5` to CMake.
@@ -175,9 +159,7 @@ Open an **MSYS2 MinGW64** (or **UCRT64**) terminal, install the required MSYS2 p
 
 ```bash
 # MinGW64 (replace x86_64 with ucrt-x86_64 if using UCRT64)
-pacman -S --needed git make patch \
-    mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake \
-    mingw-w64-x86_64-nasm mingw-w64-x86_64-libsndfile
+pacman -S --needed git make patch mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-nasm mingw-w64-x86_64-libsndfile
 
 git clone --recursive https://github.com/Azur1200/blankart-NetEx.git
 cd blankart-NetEx
