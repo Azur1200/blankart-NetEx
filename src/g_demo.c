@@ -4493,7 +4493,7 @@ void G_AddGhost(char *defdemoname)
 		return;
 	}
 	else // it's an internal demo
-		buffer = W_CacheLumpNum(l, PU_LEVEL);
+		buffer = W_CacheLumpNum(l, PU_LEVEL_RENDER);
 
 	CLEANUP(G_FreeDemoHeader) demoheader_t header;
 	switch (G_ReadDemoHeader(buffer, &header, false))

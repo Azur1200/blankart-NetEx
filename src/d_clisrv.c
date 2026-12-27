@@ -397,6 +397,9 @@ void RegisterNetXCmd(netxcmd_t id, void (*cmd_f)(uint8_t **p, int32_t playernum)
 
 void SendNetXCmdForPlayer(uint8_t playerid, netxcmd_t id, const void *param, size_t nparam)
 {
+	if (RB_IsSpeculative())
+		return;
+
 	if (((uint16_t*)localtextcmd[playerid])[0]+3+nparam > MAXTEXTCMD)
 	{
 		// for future reference: if (cht_debug) != debug disabled.

@@ -2939,14 +2939,14 @@ virtres_t* vres_GetMap(lumpnum_t lumpnum)
 		size_t *vsizecache;
 
 		// Remember that we're assuming that the WAD will have a specific set of lumps in a specific order.
-		uint8_t *wadData = (uint8_t *)W_CacheLumpNum(lumpnum, PU_LEVEL);
+		uint8_t *wadData = (uint8_t *)W_CacheLumpNum(lumpnum, PU_LEVEL_RENDER);
 		if (wadData == NULL)
 			I_Error("vres_GetMap: Invalid WadData!\n");
 
 		filelump_t *fileinfo = (filelump_t *)(wadData + ((wadinfo_t *)wadData)->infotableofs);
 
 		i = ((wadinfo_t *)wadData)->numlumps;
-		vsizecache = (size_t *)Z_Malloc(sizeof(size_t)*i, PU_LEVEL, NULL);
+		vsizecache = (size_t *)Z_Malloc(sizeof(size_t)*i, PU_LEVEL_RENDER, NULL);
 
 		for (realentry = 0; realentry < i; realentry++)
 		{
@@ -2958,7 +2958,7 @@ virtres_t* vres_GetMap(lumpnum_t lumpnum)
 			numlumps++;
 		}
 
-		vlumps = (virtlump_t *)Z_Malloc(sizeof(virtlump_t)*numlumps, PU_LEVEL, NULL);
+		vlumps = (virtlump_t *)Z_Malloc(sizeof(virtlump_t)*numlumps, PU_LEVEL_RENDER, NULL);
 
 		if (vlumps == NULL)
 			I_Error("vres_GetMap: Out of memory!\n");
@@ -2972,7 +2972,7 @@ virtres_t* vres_GetMap(lumpnum_t lumpnum)
 			// Play it safe with the name in this case.
 			memcpy(vlumps[i].name, (fileinfo + realentry)->name, 8);
 			vlumps[i].name[8] = '\0';
-			vlumps[i].data = (uint8_t *)Z_Malloc(vlumps[i].size, PU_LEVEL, NULL); // This is memory inefficient, sorry about that.
+			vlumps[i].data = (uint8_t *)Z_Malloc(vlumps[i].size, PU_LEVEL_RENDER, NULL); // This is memory inefficient, sorry about that.
 			memcpy(vlumps[i].data, wadData + (fileinfo + realentry)->filepos, vlumps[i].size);
 			i++;
 		}
@@ -3004,7 +3004,7 @@ virtres_t* vres_GetMap(lumpnum_t lumpnum)
 		}
 		numlumps++;
 
-		vlumps = (virtlump_t *)Z_Malloc(sizeof(virtlump_t)*numlumps, PU_LEVEL, NULL);
+		vlumps = (virtlump_t *)Z_Malloc(sizeof(virtlump_t)*numlumps, PU_LEVEL_RENDER, NULL);
 		if (vlumps == NULL)
 			I_Error("vres_GetMap: Out of memory!\n");
 
@@ -3013,10 +3013,10 @@ virtres_t* vres_GetMap(lumpnum_t lumpnum)
 			vlumps[i].size = W_LumpLength(lumpnum);
 			memcpy(vlumps[i].name, W_CheckNameForNum(lumpnum), 8);
 			vlumps[i].name[8] = '\0';
-			vlumps[i].data = (uint8_t *)W_CacheLumpNum(lumpnum, PU_LEVEL);
+			vlumps[i].data = (uint8_t *)W_CacheLumpNum(lumpnum, PU_LEVEL_RENDER);
 		}
 	}
-	vres = (virtres_t *)Z_Malloc(sizeof(virtres_t), PU_LEVEL, NULL);
+	vres = (virtres_t *)Z_Malloc(sizeof(virtres_t), PU_LEVEL_RENDER, NULL);
 	vres->vlumps = vlumps;
 	vres->numlumps = numlumps;
 

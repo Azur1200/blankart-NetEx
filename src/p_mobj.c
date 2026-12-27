@@ -74,6 +74,16 @@ mobj_t *misccap = NULL;		// Used for misc object tracking
 mobj_t *waypointcap = NULL;
 mobj_t *boss3cap = NULL;
 
+mobj_t *P_RB_GetOverlayCap(void)
+{
+	return overlaycap;
+}
+
+void P_RB_SetOverlayCap(mobj_t *mo)
+{
+	overlaycap = mo;
+}
+
 void P_InitCachedActions(void)
 {
 	actioncachehead.prev = actioncachehead.next = &actioncachehead;

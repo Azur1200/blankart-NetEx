@@ -13,6 +13,7 @@
 
 #include "d_think.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "doomstat.h"
 #include "g_game.h"
 #include "g_input.h"
@@ -434,8 +435,8 @@ mobj_t *P_SetTarget2(mobj_t **mop, mobj_t *targ
 #endif
 )
 {
-	// [Netcode] During prediction, assign pointer directly without changing real object reference counts
-	if (P_IsPredicting())
+	// [Netcode] During shadow prediction or rollback pointer-only restore, assign pointer without mutating refcounts
+	if (P_IsPredicting() || RB_IsRestoring())
 	{
 		*mop = targ;
 		return targ;
@@ -843,7 +844,7 @@ void P_Ticker(dboolean run)
 			players[i].jointime++;
 		}
 
-	if (run)
+	if (run && !RB_IsSpeculative())
 	{
 		// Update old view state BEFORE ticking so resetting
 		// the old interpolation state from game logic works.
@@ -856,6 +857,7 @@ void P_Ticker(dboolean run)
 		{
 			P_MapStart();
 			R_UpdateMobjInterpolators();
+			if (!RB_IsSpeculative())
 			R_UpdateLevelInterpolators();
 			OP_ObjectplaceMovement(&players[0]);
 			P_MoveChaseCamera(&players[0], &camera[0], false);
@@ -897,14 +899,14 @@ void P_Ticker(dboolean run)
 	{
 		R_UpdateMobjInterpolators();
 
-		if (demo.recording)
+		if (demo.recording && !RB_IsSpeculative())
 		{
 			G_WriteDemoExtraData();
 			for (i = 0; i < MAXPLAYERS; i++)
 				if (playeringame[i])
 					G_WriteDemoTiccmd(&players[i].cmd, i);
 		}
-		if (demo.playback)
+		if (demo.playback && !RB_IsSpeculative())
 		{
 			if (G_CompatLevel(0x0001) && !multiplayer)
 				G_ReadDemoTiccmd(&players[0].cmd, 0);
@@ -969,7 +971,8 @@ void P_Ticker(dboolean run)
 	}
 
 	// Keep track of how long they've been playing!
-	K_StatTicker();
+	if (!RB_IsSpeculative())
+		K_StatTicker();
 
 	if (run)
 	{
@@ -994,7 +997,7 @@ void P_Ticker(dboolean run)
 			}
 
 		// Apply rumble to local players
-		if (!demo.playback)
+		if (!demo.playback && !RB_IsSpeculative())
 		{
 			G_ControllerRumbleTick();
 		}
@@ -1088,7 +1091,8 @@ void P_Ticker(dboolean run)
 	K_RespawnBattleBoxes();
 
 	// Lightning, rain sounds, etc.
-	P_PrecipitationEffects();
+	if (!RB_IsSpeculative())
+		P_PrecipitationEffects();
 
 	if (run)
 	{
@@ -1107,7 +1111,7 @@ void P_Ticker(dboolean run)
 
 	timeinmap++;
 
-	if (G_GametypeHasTeams())
+	if (G_GametypeHasTeams() && !RB_IsSpeculative())
 		P_DoTeamStuff();
 
 	if (run)
@@ -1135,71 +1139,78 @@ void P_Ticker(dboolean run)
 
 		if (quake.time)
 		{
-			fixed_t ir = quake.intensity>>1;
-			/// \todo Calculate distance from epicenter if set and modulate the intensity accordingly based on radius.
-			quake.x = M_RandomRange(-ir,ir);
-			quake.y = M_RandomRange(-ir,ir);
-			quake.z = M_RandomRange(-ir,ir);
+			if (!RB_IsSpeculative())
+			{
+				fixed_t ir = quake.intensity>>1;
+				/// \todo Calculate distance from epicenter if set and modulate the intensity accordingly based on radius.
+				quake.x = M_RandomRange(-ir,ir);
+				quake.y = M_RandomRange(-ir,ir);
+				quake.z = M_RandomRange(-ir,ir);
+			}
 			--quake.time;
 		}
 		else
 			quake.x = quake.y = quake.z = 0;
 
-		if (metalplayback)
-			G_ReadMetalTic(metalplayback);
-		if (metalrecording)
-			G_WriteMetalTic(players[consoleplayer].mo);
-
-		if (demo.recording)
+		if (!RB_IsSpeculative())
 		{
-			G_WriteAllGhostTics();
+			if (metalplayback)
+				G_ReadMetalTic(metalplayback);
+			if (metalrecording)
+				G_WriteMetalTic(players[consoleplayer].mo);
 
-			if (cv_recordmultiplayerdemos.value && (demo.savemode == DSM_NOTSAVING || demo.savemode == DSM_WILLAUTOSAVE))
-				if (demo.savebutton && demo.savebutton + 3*TICRATE < leveltime && wants_demo_save && !menustack[0] && !chat_on)
-				{
-					demo.savemode = DSM_TITLEENTRY;
-					M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, MAXDEMOTITLENAME, &replaysave);
-					M_StartControlPanel();
-					M_EnterMenu(MN_TYPINGDUMMY, false, 0);
-				}
-		}
-		else if (demo.playback) // Use Ghost data for consistency checks.
-		{
-			if (!multiplayer && G_CompatLevel(0x0001))
-				G_ConsGhostTic(0);
-			else
-				G_ConsAllGhostTics();
-		}
-		wants_demo_save = false;
+			if (demo.recording)
+			{
+				G_WriteAllGhostTics();
 
-		if (modeattacking)
-			G_GhostTicker();
+				if (cv_recordmultiplayerdemos.value && (demo.savemode == DSM_NOTSAVING || demo.savemode == DSM_WILLAUTOSAVE))
+					if (demo.savebutton && demo.savebutton + 3*TICRATE < leveltime && wants_demo_save && !menustack[0] && !chat_on)
+					{
+						demo.savemode = DSM_TITLEENTRY;
+						M_OpenVirtualKeyboard(&demo.titlenameinput, demo.titlename, MAXDEMOTITLENAME, &replaysave);
+						M_StartControlPanel();
+						M_EnterMenu(MN_TYPINGDUMMY, false, 0);
+					}
+			}
+			else if (demo.playback) // Use Ghost data for consistency checks.
+			{
+				if (!multiplayer && G_CompatLevel(0x0001))
+					G_ConsGhostTic(0);
+				else
+					G_ConsAllGhostTics();
+			}
+			wants_demo_save = false;
+
+			if (modeattacking)
+				G_GhostTicker();
+		}
 
 		if (mapreset > 1
 			&& --mapreset <= 1
-			&& server) // Remember: server uses it for mapchange, but EVERYONE ticks down for the animation
+			&& server
+			&& !RB_IsSpeculative()) // Remember: server uses it for mapchange, but EVERYONE ticks down for the animation
 				D_MapChange(gamemap, gametype, encoremode, true, 0, false, false);
 
-		if (cv_kartdebugwaypoints.value != 0)
+		if (cv_kartdebugwaypoints.value != 0 && !RB_IsSpeculative())
 		{
 			K_DebugWaypointsVisualise();
 		}
 	}
 
-	if (gamestate == GS_LEVEL)
+	if (gamestate == GS_LEVEL && !RB_IsSpeculative())
 	{
 		// Move the camera during levels.
 		K_UpdateDirector();
 		P_RunChaseCameras();
 	}
 
-	if (run && !levelloading && leveltime && (!dedicated))
+	if (run && !levelloading && leveltime && (!dedicated) && !RB_IsSpeculative())
 	{
 		RR_ridersFinishTick();
 		RR_TickHudFeed();
 	}
 
-	if (run && !levelloading && leveltime)
+	if (run && !levelloading && leveltime && !RB_IsSpeculative())
 	{
 		K_TickDialogue();
 		K_TickMessages();
@@ -1212,14 +1223,16 @@ void P_Ticker(dboolean run)
 		PS_STOP_TIMING(ps_lua_postthinkframe_time);
 
 		// [Netcode] Compare final post-Lua player state against native C snapshot to preserve mod animations & boost tweaks
-		CL_PredFinalizeLuaDeltas();
+		if (!RB_IsSpeculative())
+			CL_PredFinalizeLuaDeltas();
 
-		R_UpdateLevelInterpolators();
+		if (!RB_IsSpeculative())
+			R_UpdateLevelInterpolators();
 
 		// Hack: ensure newview is assigned every tic.
 		// Ensures view interpolation is T-1 to T in poor network conditions
 		// We need a better way to assign view state decoupled from game logic
-		if (rendermode != render_none)
+		if (rendermode != render_none && !RB_IsSpeculative())
 		{
 			for (i = 0; i <= r_splitscreen; i++)
 			{
@@ -1245,7 +1258,7 @@ void P_Ticker(dboolean run)
 
 	P_MapEnd();
 
-	if (demo.playback)
+	if (demo.playback && !RB_IsSpeculative())
 		G_StoreRewindInfo();
 
 	for (i = 0; i < MAXPLAYERS; i++)

@@ -88,7 +88,7 @@ static gl_vissprite_t *HWR_GetVisSprite(uint32_t num)
 
 		// Allocate chunk if necessary
 		if (!cst->gl_visspritechunks[chunk])
-			Z_Malloc(sizeof(gl_vissprite_t) * VISSPRITESPERCHUNK, PU_LEVEL, &cst->gl_visspritechunks[chunk]);
+			Z_Malloc(sizeof(gl_vissprite_t) * VISSPRITESPERCHUNK, PU_LEVEL_RENDER, &cst->gl_visspritechunks[chunk]);
 
 		return cst->gl_visspritechunks[chunk] + (num & VISSPRITEINDEXMASK);
 }

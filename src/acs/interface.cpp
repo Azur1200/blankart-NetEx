@@ -36,6 +36,7 @@
 #include "environment.hpp"
 #include "thread.hpp"
 #include "stream.hpp"
+#include "../rb_rollback.h"
 
 #include "../cxxutil.hpp"
 
@@ -565,4 +566,40 @@ void ACS_UnArchive(savebuffer_t *save)
 	{
 		I_Error("ACS_UnArchive: %s\n", e.what());
 	}
+}
+
+dboolean ACS_RB_HasState(void)
+{
+	Environment *env = &ACSEnv;
+	if (env->hasActiveThread())
+		return true;
+	ACSVM::GlobalScope *const global = env->getGlobalScope(0);
+	if (!global)
+		return false;
+	ACSVM::HubScope *const hub = global->getHubScope(0);
+	if (!hub)
+		return false;
+	ACSVM::MapScope *const map = hub->getMapScope(0);
+	if (!map)
+		return false;
+	return (map->module0 != nullptr);
+}
+
+void ACS_RB_Snapshot(savebuffer_t *save)
+{
+	RB_SetACSRollbackIO(true);
+	ACS_Archive(save);
+	RB_SetACSRollbackIO(false);
+}
+
+void ACS_RB_Restore(savebuffer_t *save)
+{
+	// Bump thinker_era while tearing down stale ACS threads so ~ThreadInfo() does not
+	// decrement mobj->thinker.references (the level arena already restored exact refcounts).
+	uint32_t saved_era = thinker_era;
+	thinker_era = saved_era + 1;
+	RB_SetACSRollbackIO(true);
+	ACS_UnArchive(save);
+	RB_SetACSRollbackIO(false);
+	thinker_era = saved_era;
 }

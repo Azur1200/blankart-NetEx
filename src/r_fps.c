@@ -14,6 +14,7 @@
 
 #include "r_fps.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 
 #include "r_main.h"
 #include "r_skins.h"
@@ -879,14 +880,44 @@ void R_InitMobjInterpolators(void)
 	interpolated_mobjs_capacity = 0;
 }
 
+void R_RB_SaveInterpState(void **lvl_ptr, size_t *lvl_len, size_t *lvl_cap,
+	void **mo_ptr, size_t *mo_len, size_t *mo_cap)
+{
+	if (lvl_ptr) *lvl_ptr = levelinterpolators;
+	if (lvl_len) *lvl_len = levelinterpolators_len;
+	if (lvl_cap) *lvl_cap = levelinterpolators_size;
+	if (mo_ptr) *mo_ptr = interpolated_mobjs;
+	if (mo_len) *mo_len = interpolated_mobjs_len;
+	if (mo_cap) *mo_cap = interpolated_mobjs_capacity;
+}
+
+void R_RB_RestoreInterpState(void *lvl_ptr, size_t lvl_len, size_t lvl_cap,
+	void *mo_ptr, size_t mo_len, size_t mo_cap)
+{
+	levelinterpolators = (levelinterpolator_t **)lvl_ptr;
+	levelinterpolators_len = lvl_len;
+	levelinterpolators_size = lvl_cap;
+	interpolated_mobjs = (mobj_t **)mo_ptr;
+	interpolated_mobjs_len = mo_len;
+	interpolated_mobjs_capacity = mo_cap;
+}
+
+static void R_ResetMobjSpriteStuff(mobj_t *mobj);
+
 void R_UpdateMobjInterpolators(void)
 {
 	size_t i;
+	const dboolean spec = RB_IsSpeculative();
 	for (i = 0; i < interpolated_mobjs_len; i++)
 	{
 		mobj_t *mobj = interpolated_mobjs[i];
 		if (!P_MobjWasRemoved(mobj))
-			R_ResetMobjInterpolationState(mobj);
+		{
+			if (spec)
+				R_ResetMobjSpriteStuff(mobj);
+			else
+				R_ResetMobjInterpolationState(mobj);
+		}
 	}
 }
 
@@ -918,10 +949,14 @@ static void R_ResetBananaRollangle(mobj_t* mobj)
 // done at the start so lua can still overwrite everything
 static void R_ResetMobjSpriteStuff(mobj_t *mobj)
 {
-	mobj->spritexscale  = mobj->realxscale;
-	mobj->spriteyscale  = mobj->realyscale;
-	mobj->spritexoffset = mobj->realxoffset;
-	mobj->spriteyoffset = mobj->realyoffset;
+	if (mobj->spritexscale != mobj->realxscale)
+		mobj->spritexscale = mobj->realxscale;
+	if (mobj->spriteyscale != mobj->realyscale)
+		mobj->spriteyscale = mobj->realyscale;
+	if (mobj->spritexoffset != mobj->realxoffset)
+		mobj->spritexoffset = mobj->realxoffset;
+	if (mobj->spriteyoffset != mobj->realyoffset)
+		mobj->spriteyoffset = mobj->realyoffset;
 
 	// kinda stupid but idk where else to put this
 	R_ResetBananaRollangle(mobj);

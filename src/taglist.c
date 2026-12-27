@@ -26,6 +26,13 @@ size_t num_tags;
 taggroup_t* tags_sectors[MAXTAGS + 1];
 taggroup_t* tags_lines[MAXTAGS + 1];
 
+static uint32_t taglist_mutation_gen = 0;
+
+uint32_t Tag_RB_GetMutationGen(void)
+{
+	return taglist_mutation_gen;
+}
+
 /// Adds a tag to a given element's taglist. It will not add a duplicate.
 /// \warning This does not rebuild the global taggroups, which are used for iteration.
 void Tag_Add (taglist_t* list, const mtag_t tag)
@@ -207,6 +214,7 @@ void Taggroup_Add (taggroup_t *garray[], const mtag_t tag, size_t id)
 
 	group->count++;
 	group->elements[i] = id;
+	taglist_mutation_gen++;
 }
 
 static void Taggroup_Add_Init(taggroup_t *garray[], const mtag_t tag, size_t id)
@@ -264,6 +272,8 @@ void Taggroup_Remove (taggroup_t *garray[], const mtag_t tag, size_t id)
 
 	if ((rempos = Taggroup_Find(group, id)) == (size_t)-1)
 		return;
+
+	taglist_mutation_gen++;
 
 	if (group->count == 1 && total_elements_with_tag(tag) == 1)
 	{

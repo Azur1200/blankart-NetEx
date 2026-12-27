@@ -324,6 +324,11 @@ extern consvar_t cv_kartthunder_radius;
 
 void K_DoGrowShrink(player_t *player, dboolean shrinking);
 
+// Rollback snapshot/restore for C++ itemcounter[MAXPLAYERS]
+void K_RB_SaveItemList(void **io_handle);
+void K_RB_RestoreItemList(void *handle);
+void K_RB_FreeItemListSnapshot(void *handle);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

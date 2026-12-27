@@ -84,7 +84,7 @@ void HWR_RenderPlane(subsector_t *subsector, extrasubsector_t *xsub, dboolean is
 	{
 		numAllocedPlaneVerts = (uint16_t)nrPlaneVerts;
 		Z_Free(planeVerts);
-		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL, &planeVerts);
+		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL_RENDER, &planeVerts);
 	}
 
 	// set texture for polygon
@@ -309,7 +309,7 @@ void HWR_RenderFOFHorizonPlane(subsector_t *subsector, extrasubsector_t *xsub, d
 	{
 		numAllocedPlaneVerts = (uint16_t)nrPlaneVerts;
 		Z_Free(planeVerts);
-		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL, &planeVerts);
+		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL_RENDER, &planeVerts);
 	}
 
 	if (!(PolyFlags & PF_NoTexture))
@@ -511,7 +511,7 @@ void HWR_RenderPolyObjectPlane(polyobj_t *polysector, dboolean isceiling, fixed_
 	{
 		numAllocedPlaneVerts = (uint16_t)nrPlaneVerts;
 		Z_Free(planeVerts);
-		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL, &planeVerts);
+		Z_Malloc(numAllocedPlaneVerts * sizeof (FOutVector), PU_LEVEL_RENDER, &planeVerts);
 	}
 
 	// set texture for polygon

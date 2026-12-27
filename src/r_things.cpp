@@ -939,7 +939,7 @@ static vissprite_t *R_GetVisSprite(uint32_t num)
 
 		// Allocate chunk if necessary
 		if (!visspritechunks[chunk])
-			Z_Malloc(sizeof(vissprite_t) * VISSPRITESPERCHUNK, PU_LEVEL, &visspritechunks[chunk]);
+			Z_Malloc(sizeof(vissprite_t) * VISSPRITESPERCHUNK, PU_LEVEL_RENDER, &visspritechunks[chunk]);
 
 		return visspritechunks[chunk] + (num & VISSPRITEINDEXMASK);
 }

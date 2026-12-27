@@ -344,6 +344,11 @@ void ACS_Archive(savebuffer_t *save);
 
 void ACS_UnArchive(savebuffer_t *save);
 
+// Rollback fast-path snapshot/restore for ACSVM runtime state
+dboolean ACS_RB_HasState(void);
+void ACS_RB_Snapshot(savebuffer_t *save);
+void ACS_RB_Restore(savebuffer_t *save);
+
 #ifdef __cplusplus
 }
 #endif

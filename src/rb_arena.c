@@ -968,6 +968,17 @@ uint64_t RB_ArenaHashBytes(const rb_arena_t *a, size_t *out_hashed_bytes)
 	return h;
 }
 
+dboolean RB_ArenaOwnsPtr(const rb_arena_t *a, const void *ptr)
+{
+	uintptr_t p, lo, hi;
+	if (!a || !a->base || !ptr)
+		return false;
+	p = (uintptr_t)ptr;
+	lo = (uintptr_t)a->base;
+	hi = lo + a->reserve_bytes;
+	return (p >= lo && p < hi);
+}
+
 void RB_ArenaGetStats(const rb_arena_t *a, rb_arena_stats_t *out)
 {
 	const rb_slab_hdr_t *hdr;

@@ -64,6 +64,25 @@ public:
 	constexpr size_t allocated_blocks() const noexcept { return allocated_blocks_; };
 	constexpr size_t allocated_bytes() const noexcept { return allocated_blocks_ * block_size_; };
 
+	struct SnapshotState
+	{
+		void* first_chunk;
+		void* head;
+		size_t allocated_blocks;
+	};
+
+	SnapshotState save_state() const noexcept
+	{
+		return { first_chunk_, head_, allocated_blocks_ };
+	}
+
+	void restore_state(const SnapshotState& s) noexcept
+	{
+		first_chunk_ = static_cast<ChunkFooter*>(s.first_chunk);
+		head_ = static_cast<FreeBlock*>(s.head);
+		allocated_blocks_ = s.allocated_blocks;
+	}
+
 	void release();
 };
 

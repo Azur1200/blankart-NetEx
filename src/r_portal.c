@@ -99,10 +99,10 @@ void Portal_ClipApply(const portal_t* portal)
 
 static portal_t* Portal_Add(const int16_t x1, const int16_t x2)
 {
-	portal_t *portal          = Z_Malloc(sizeof(portal_t), PU_LEVEL, NULL);
-	int16_t    *ceilingclipsave = Z_Malloc(sizeof(int16_t)*(x2-x1 + 1), PU_LEVEL, NULL);
-	int16_t    *floorclipsave   = Z_Malloc(sizeof(int16_t)*(x2-x1 + 1), PU_LEVEL, NULL);
-	fixed_t  *frontscalesave  = Z_Malloc(sizeof(fixed_t)*(x2-x1 + 1), PU_LEVEL, NULL);
+	portal_t *portal          = Z_Malloc(sizeof(portal_t), PU_LEVEL_RENDER, NULL);
+	int16_t    *ceilingclipsave = Z_Malloc(sizeof(int16_t)*(x2-x1 + 1), PU_LEVEL_RENDER, NULL);
+	int16_t    *floorclipsave   = Z_Malloc(sizeof(int16_t)*(x2-x1 + 1), PU_LEVEL_RENDER, NULL);
+	fixed_t  *frontscalesave  = Z_Malloc(sizeof(fixed_t)*(x2-x1 + 1), PU_LEVEL_RENDER, NULL);
 
 	// Linked list.
 	if (!portal_base)

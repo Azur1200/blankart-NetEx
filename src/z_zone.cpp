@@ -40,6 +40,7 @@
 #include "z_zone.h"
 #include "lua_script.h"
 #include "i_threads.h"
+#include "rb_rollback.h"
 
 #include <tracy/tracy/TracyC.h>
 
@@ -178,9 +179,13 @@ void Z_Free2(void *ptr, const char *file, int32_t line)
 	block->prev->next = block->next;
 	block->next->prev = block->prev;
 	TracyCFree(block);
+	const bool in_rb_arena = RB_LevelArenaOwnsPtr(block);
 	I_unlock_mutex(alloc_mutex);
 
-	free(block);
+	if (in_rb_arena)
+		RB_LevelArenaFree(block);
+	else
+		free(block);
 }
 
 /** malloc() that doesn't accept failure.
@@ -236,7 +241,17 @@ void *Z_Malloc2(size_t size, int32_t tag, void *user, int32_t alignbits,
 	CONS_Debug(DBG_MEMORY, "Z_Malloc %s:%d\n", file, line);
 #endif
 
-	block = (memblock_t*)xm(sizeof (memblock_t) + ALIGNPAD + size);
+	const size_t alloc_bytes = sizeof (memblock_t) + ALIGNPAD + size;
+	if ((tag == PU_LEVEL || tag == PU_LEVSPEC) && RB_LevelArenaEnabled())
+	{
+		block = (memblock_t*)RB_LevelArenaAlloc(alloc_bytes);
+		if (block == NULL)
+			I_Error("Out of level rollback arena memory allocating %s bytes", sizeu1(size));
+	}
+	else
+	{
+		block = (memblock_t*)xm(alloc_bytes);
+	}
 	//TracyCAlloc(block, sizeof (memblock_t) + ALIGNPAD + size);
 	ptr = MEMORY(block);
 	I_Assert((intptr_t)ptr % alignof (max_align_t) == 0);
@@ -401,6 +416,13 @@ void Z_FreeTags(int32_t lowtag, int32_t hightag)
 			}
 		}
 		TracyCZoneEnd(__zone);
+	}
+
+	if (PU_LEVEL >= lowtag && PU_LEVEL <= hightag
+		&& headlist[PU_LEVEL].next == &headlist[PU_LEVEL]
+		&& headlist[PU_LEVSPEC].next == &headlist[PU_LEVSPEC])
+	{
+		RB_LevelArenaReset();
 	}
 	TracyCZoneEnd(__zone);
 }
@@ -572,6 +594,7 @@ void Z_ChangeTag(void *ptr, int32_t tag)
 #ifdef PARANOIA
 	if (block->id != ZONEID) I_Error("Z_ChangeTag at %s:%d: wrong id", file, line);
 #endif
+	I_Assert(!RB_LevelArenaOwnsPtr(block));
 
 	if (tag >= PU_PURGELEVEL && block->user == NULL)
 		I_Error("Internal memory management error: "
@@ -674,6 +697,7 @@ static void Command_Memfree_f(void)
 	CONS_Printf(M_GetText("Locked cache           : %7s KB\n"), sizeu1(Z_TagUsage(PU_CACHE)>>10));
 	CONS_Printf(M_GetText("Level                  : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVEL)>>10));
 	CONS_Printf(M_GetText("Level (pooled)         : %7s KB\n"), sizeu1(Z_LevelPoolUsage()>>10));
+	CONS_Printf(M_GetText("Level (render/cache)   : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVEL_RENDER)>>10));
 	CONS_Printf(M_GetText("Special thinker        : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVSPEC)>>10));
 	CONS_Printf(M_GetText("All purgable           : %7s KB\n"),
 		sizeu1(Z_TagsUsage(PU_PURGELEVEL, NUM_PURGETAGS-1)>>10));
@@ -795,4 +819,48 @@ void Z_LevelPoolFree(void* p, size_t size)
 		return g_level_large_pool.deallocate(p);
 	}
 	return Z_Free(p);
+}
+
+void Z_RB_SaveLevelState(rb_zone_level_state_t *out)
+{
+	static_assert(sizeof(out->head_level) >= sizeof(memblock_t), "rb_zone_level_state_t head_level too small");
+	static_assert(sizeof(out->head_levspec) >= sizeof(memblock_t), "rb_zone_level_state_t head_levspec too small");
+
+	memcpy(out->head_level, &headlist[PU_LEVEL], sizeof(memblock_t));
+	memcpy(out->head_levspec, &headlist[PU_LEVSPEC], sizeof(memblock_t));
+
+	srb2::PoolAllocator *pools[4] = {
+		&g_level_large_pool,
+		&g_level_med_pool,
+		&g_level_small_pool,
+		&g_level_tiny_pool
+	};
+	for (int i = 0; i < 4; i++)
+	{
+		const auto st = pools[i]->save_state();
+		out->pool_first_chunk[i] = st.first_chunk;
+		out->pool_head[i] = st.head;
+		out->pool_alloc_blocks[i] = st.allocated_blocks;
+	}
+}
+
+void Z_RB_RestoreLevelState(const rb_zone_level_state_t *in)
+{
+	memcpy(&headlist[PU_LEVEL], in->head_level, sizeof(memblock_t));
+	memcpy(&headlist[PU_LEVSPEC], in->head_levspec, sizeof(memblock_t));
+
+	srb2::PoolAllocator *pools[4] = {
+		&g_level_large_pool,
+		&g_level_med_pool,
+		&g_level_small_pool,
+		&g_level_tiny_pool
+	};
+	for (int i = 0; i < 4; i++)
+	{
+		srb2::PoolAllocator::SnapshotState st;
+		st.first_chunk = in->pool_first_chunk[i];
+		st.head = in->pool_head[i];
+		st.allocated_blocks = in->pool_alloc_blocks[i];
+		pools[i]->restore_state(st);
+	}
 }

@@ -101,12 +101,12 @@ static void *HWR_CreateDrawNode(gl_drawnode_type_t type)
 	if (!cst->drawnodes)
 	{
 		cst->alloceddrawnodes = DRAWNODES_INIT_SIZE;
-		cst->drawnodes = Z_Malloc(cst->alloceddrawnodes * sizeof(gl_drawnode_t), PU_LEVEL, &cst->drawnodes);
+		cst->drawnodes = Z_Malloc(cst->alloceddrawnodes * sizeof(gl_drawnode_t), PU_LEVEL_RENDER, &cst->drawnodes);
 	}
 	else if (cst->numdrawnodes >= cst->alloceddrawnodes)
 	{
 		cst->alloceddrawnodes *= 2;
-		Z_Realloc(cst->drawnodes, cst->alloceddrawnodes * sizeof(gl_drawnode_t), PU_LEVEL, &cst->drawnodes);
+		Z_Realloc(cst->drawnodes, cst->alloceddrawnodes * sizeof(gl_drawnode_t), PU_LEVEL_RENDER, &cst->drawnodes);
 	}
 
 	drawnode = &cst->drawnodes[cst->numdrawnodes++];

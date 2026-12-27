@@ -1579,6 +1579,18 @@ static blocknode_t *GetBlockmapBlock(int x, int y)
 
 static bthingit_t *freeiters;
 
+void P_RB_SaveMapUtlState(void **out_freeblocks, void **out_freeiters)
+{
+	if (out_freeblocks) *out_freeblocks = freeblocks;
+	if (out_freeiters) *out_freeiters = freeiters;
+}
+
+void P_RB_RestoreMapUtlState(void *freeblocks_in, void *freeiters_in)
+{
+	freeblocks = (blocknode_t *)freeblocks_in;
+	freeiters = (bthingit_t *)freeiters_in;
+}
+
 bthingit_t *P_NewBlockThingsIterator(int x1, int y1, int x2, int y2)
 {
 	bthingit_t *it;

@@ -25,6 +25,7 @@
 #include "../r_defs.h"
 #include "../r_state.h"
 #include "../p_polyobj.h"
+#include "../rb_rollback.h"
 
 using namespace srb2::acs;
 
@@ -56,7 +57,14 @@ void Thread::saveState(ACSVM::Serial &serial) const
 {
 	ACSVM::Thread::saveState(serial);
 
-	ACSVM::WriteVLN<size_t>(serial, (info.mo != nullptr && P_MobjWasRemoved(info.mo) == false) ? (info.mo->mobjnum) : 0);
+	if (RB_IsACSRollbackIO())
+	{
+		ACSVM::WriteVLN<size_t>(serial, reinterpret_cast<uintptr_t>(info.mo));
+	}
+	else
+	{
+		ACSVM::WriteVLN<size_t>(serial, (info.mo != nullptr && P_MobjWasRemoved(info.mo) == false) ? (info.mo->mobjnum) : 0);
+	}
 	ACSVM::WriteVLN<size_t>(serial, (info.line != nullptr) ? ((info.line - lines) + 1) : 0);
 	ACSVM::WriteVLN<size_t>(serial, info.side);
 	ACSVM::WriteVLN<size_t>(serial, (info.sector != nullptr) ? ((info.sector - sectors) + 1) : 0);
@@ -67,15 +75,25 @@ void Thread::loadState(ACSVM::Serial &serial)
 {
 	ACSVM::Thread::loadState(serial);
 
-	uint32_t temp = static_cast<uint32_t>(ACSVM::ReadVLN<size_t>(serial));
-
-	if (temp != 0)
+	if (RB_IsACSRollbackIO())
 	{
-		info.mo = nullptr;
+		// Level arena preserves fixed mobj addresses and exact thinker.references; relink directly.
+		uintptr_t raw = static_cast<uintptr_t>(ACSVM::ReadVLN<size_t>(serial));
+		info.mo = reinterpret_cast<mobj_t *>(raw);
+		info.thread_era = thinker_era - 1;
+	}
+	else
+	{
+		uint32_t temp = static_cast<uint32_t>(ACSVM::ReadVLN<size_t>(serial));
 
-		if (P_SetTarget(&info.mo, P_FindNewPosition(temp)) == nullptr)
+		if (temp != 0)
 		{
-			CONS_Debug(DBG_GAMELOGIC, "info.mo not found for ACS thread\n"); // todo: identify which thread
+			info.mo = nullptr;
+
+			if (P_SetTarget(&info.mo, P_FindNewPosition(temp)) == nullptr)
+			{
+				CONS_Debug(DBG_GAMELOGIC, "info.mo not found for ACS thread\n"); // todo: identify which thread
+			}
 		}
 	}
 

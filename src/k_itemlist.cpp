@@ -148,4 +148,41 @@ extern "C"
     }
 
 #undef ITEMLOG_SPACE
+
+    struct rb_itemlist_snap_s
+    {
+        std::unordered_map<kartitemtype_e, int32_t> counters[MAXPLAYERS];
+    };
+
+    void K_RB_SaveItemList(void **io_handle)
+    {
+        if (!io_handle)
+            return;
+        rb_itemlist_snap_s *snap = static_cast<rb_itemlist_snap_s *>(*io_handle);
+        if (!snap)
+        {
+            snap = new rb_itemlist_snap_s();
+            *io_handle = snap;
+        }
+        for (int32_t i = 0; i < MAXPLAYERS; i++)
+        {
+            snap->counters[i] = itemcounter[i];
+        }
+    }
+
+    void K_RB_RestoreItemList(void *handle)
+    {
+        if (!handle)
+            return;
+        rb_itemlist_snap_s *snap = static_cast<rb_itemlist_snap_s *>(handle);
+        for (int32_t i = 0; i < MAXPLAYERS; i++)
+        {
+            itemcounter[i] = snap->counters[i];
+        }
+    }
+
+    void K_RB_FreeItemListSnapshot(void *handle)
+    {
+        delete static_cast<rb_itemlist_snap_s *>(handle);
+    }
 }

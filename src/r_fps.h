@@ -196,6 +196,12 @@ void R_UpdateMobjInterpolators(void);
 void R_ResetMobjInterpolationState(mobj_t *mobj);
 void R_ResetPrecipitationMobjInterpolationState(precipmobj_t *mobj);
 
+// Rollback state accessors for PU_LEVEL-backed interpolator arrays
+void R_RB_SaveInterpState(void **lvl_ptr, size_t *lvl_len, size_t *lvl_cap,
+	void **mo_ptr, size_t *mo_len, size_t *mo_cap);
+void R_RB_RestoreInterpState(void *lvl_ptr, size_t lvl_len, size_t lvl_cap,
+	void *mo_ptr, size_t mo_len, size_t mo_cap);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

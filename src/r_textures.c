@@ -256,7 +256,7 @@ static uint8_t *R_AllocateTextureBlock(size_t blocksize, uint8_t **user)
 {
 	texturememory += blocksize;
 
-	return Z_Malloc(blocksize, PU_LEVEL, user);
+	return Z_Malloc(blocksize, PU_LEVEL_RENDER, user);
 }
 
 static uint8_t *R_AllocateDummyTextureBlock(size_t width, uint8_t **user)
@@ -388,7 +388,7 @@ uint8_t *R_GenerateTexture(size_t texnum)
 		}
 
 		doremap = W_NeedPaletteRemapPwad(wadnum, lumpnum, false);
-		pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_LEVEL);
+		pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_LEVEL_RENDER);
 		realpatch = (softwarepatch_t *)pdata;
 
 #ifndef NO_PNG_LUMPS
@@ -429,7 +429,7 @@ uint8_t *R_GenerateTexture(size_t texnum)
 			texture->holes = true;
 			texture->flip = patch->flip;
 			blocksize = lumplength;
-			block = Z_Calloc(blocksize, PU_LEVEL, // will change tag at end of this function
+			block = Z_Calloc(blocksize, PU_LEVEL_RENDER, // will change tag at end of this function
 				&texturecache[texnum]);
 			memcpy(block, realpatch, blocksize);
 			texturememory += blocksize;
@@ -460,7 +460,7 @@ uint8_t *R_GenerateTexture(size_t texnum)
 	texture->flip = 0;
 	blocksize = (texture->width * 4) + (texture->width * texture->height);
 	texturememory += blocksize;
-	block = Z_Malloc(blocksize+1, PU_LEVEL, &texturecache[texnum]);
+	block = Z_Malloc(blocksize+1, PU_LEVEL_RENDER, &texturecache[texnum]);
 
 	memset(block, TRANSPARENTPIXEL, blocksize+1); // Transparency hack
 
@@ -490,7 +490,7 @@ uint8_t *R_GenerateTexture(size_t texnum)
 		wadnum = patch->wad;
 		lumpnum = patch->lump;
 		doremap = W_NeedPaletteRemapPwad(wadnum, lumpnum, false);
-		pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_LEVEL);
+		pdata = W_CacheLumpNumPwad(wadnum, lumpnum, PU_LEVEL_RENDER);
 		lumplength = W_LumpLengthPwad(wadnum, lumpnum);
 		realpatch = (softwarepatch_t *)pdata;
 		dealloc = true;

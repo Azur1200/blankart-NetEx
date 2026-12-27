@@ -70,6 +70,9 @@ void RB_ArenaSnapshotDiscard(rb_arena_t *arena);
 // Deterministic 64-bit hash of the active arena watermark [0, used_bytes) for bit-exact verification.
 uint64_t RB_ArenaHashBytes(const rb_arena_t *arena, size_t *out_hashed_bytes);
 
+// Fast O(1) range check: true if ptr lies inside this arena's reserved virtual slab.
+dboolean RB_ArenaOwnsPtr(const rb_arena_t *arena, const void *ptr);
+
 void RB_ArenaGetStats(const rb_arena_t *arena, rb_arena_stats_t *out);
 
 #ifdef __cplusplus

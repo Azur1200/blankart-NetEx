@@ -32,22 +32,21 @@ char pr_class_name[PRNUMCLASS][33] = {
 // RNG functions (not synched)
 // ---------------------------
 
+static uint64_t m_ext_rng_state = 0;
+
 ATTRINLINE static uint32_t FUNCINLINE __external_prng__(void)
 {
-  uint32_t rnd = rand();
+  if (m_ext_rng_state == 0)
+  {
+    uint64_t seed = ((uint64_t)(uint32_t)rand() << 32) ^ (uint64_t)(uint32_t)rand() ^ 0x9E3779B97F4A7C15ULL;
+    m_ext_rng_state = seed ? seed : 0x9E3779B97F4A7C15ULL;
+  }
 
-  #if RAND_MAX < 65535
-  // Compensate for especially bad randomness.
-  uint32_t rndv = (rand() & 1) << 15;
-  rnd ^= rndv;
-  #endif
-
-  // Shuffle like we do for our own PRNG, since RAND_MAX
-  // tends to be [0, INT32_MAX] instead of [0, UINT32_MAX].
-  rnd ^= rnd >> 13;
-  rnd ^= rnd >> 11;
-  rnd ^= rnd << 21;
-  return (rnd * 36548569);
+  // Fast lock-free xorshift64* (also cleanly snapshotted/restored by rollback)
+  m_ext_rng_state ^= m_ext_rng_state >> 12;
+  m_ext_rng_state ^= m_ext_rng_state << 25;
+  m_ext_rng_state ^= m_ext_rng_state >> 27;
+  return (uint32_t)((m_ext_rng_state * 2685821657736338717ULL) >> 32);
 }
 
 ATTRINLINE static uint32_t FUNCINLINE __external_prng_bound__(uint32_t bound)
@@ -163,6 +162,25 @@ ATTRINLINE static uint32_t FUNCINLINE __internal_prng__(pr_class_t pr_class)
 	rng.seed[_class] ^= rng.seed[_class] >> 11;
 	rng.seed[_class] ^= rng.seed[_class] << 21;
 	return (rng.seed[_class] * 36548569);
+}
+
+void P_RB_SaveRNG(uint32_t seed_out[PRNUMCLASS], uint32_t init_out[PRNUMCLASS], uint64_t *ext_out)
+{
+	if (seed_out)
+		memcpy(seed_out, rng.seed, sizeof(rng.seed));
+	if (init_out)
+		memcpy(init_out, rng.init, sizeof(rng.init));
+	if (ext_out)
+		*ext_out = m_ext_rng_state;
+}
+
+void P_RB_RestoreRNG(const uint32_t seed_in[PRNUMCLASS], const uint32_t init_in[PRNUMCLASS], uint64_t ext_in)
+{
+	if (seed_in)
+		memcpy(rng.seed, seed_in, sizeof(rng.seed));
+	if (init_in)
+		memcpy(rng.init, init_in, sizeof(rng.init));
+	m_ext_rng_state = ext_in;
 }
 
 /** Provides a random number within a specified range.

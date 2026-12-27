@@ -646,6 +646,12 @@ dboolean P_CanPickupItem(player_t *player, uint8_t weapon);
 
 extern int32_t ceilmovesound;
 
+// Rollback state accessors for file-scope static pointers into PU_LEVEL
+mobj_t *P_RB_GetOverlayCap(void);
+void P_RB_SetOverlayCap(mobj_t *mo);
+void P_RB_SaveMapUtlState(void **out_freeblocks, void **out_freeiters);
+void P_RB_RestoreMapUtlState(void *freeblocks_in, void *freeiters_in);
+
 // Factor to scale scrolling effect into mobj-carrying properties = 3/32.
 // (This is so scrolling floors and objects on them can move at same speed.)
 #define CARRYFACTOR (FRACUNIT-ORIG_FRICTION)

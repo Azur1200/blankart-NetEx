@@ -13,6 +13,7 @@
 
 #include "doomdef.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "doomstat.h"
 #include "command.h"
 #include "g_game.h"
@@ -368,6 +369,9 @@ void S_StopSounds(void)
 {
 	int32_t cnum;
 
+	if (RB_IsSpeculative())
+		return;
+
 	// kill all playing sounds at start of level
 	for (cnum = 0; cnum < numofchannels; cnum++)
 		if (channels[cnum].sfxinfo)
@@ -379,6 +383,9 @@ void S_StopSounds(void)
 void S_StopSoundByID(void *origin, sfxenum_t sfx_id)
 {
 	int32_t cnum;
+
+	if (RB_IsSpeculative())
+		return;
 
 	// [Netcode] Route shadow prediction sound stops through the central dynamic sound filter
 	if (P_IsPredicting())
@@ -406,6 +413,9 @@ void S_StopSoundByID(void *origin, sfxenum_t sfx_id)
 void S_StopSoundByNum(sfxenum_t sfxnum)
 {
 	int32_t cnum;
+
+	if (RB_IsSpeculative())
+		return;
 
 	for (cnum = 0; cnum < numofchannels; cnum++)
 	{
@@ -540,6 +550,10 @@ void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, int32_t volu
 
 	// Don't want a sound? Okay then...
 	if (sfx_id == sfx_None)
+		return;
+
+	// [Rollback] Suppress irreversible audio triggers during speculative rollback/replay ticks
+	if (RB_IsSpeculative())
 		return;
 
 	// [Netcode] Central dynamic sound filter: capture predicted sounds once, mute delayed server duplicates
@@ -763,8 +777,8 @@ void S_StopSound(void *origin)
 {
 	int32_t cnum;
 
-	// [Netcode] Never stop all real game channels during shadow prediction replays
-	if (P_IsPredicting())
+	// [Netcode] Never stop all real game channels during shadow prediction or rollback replays
+	if (P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	// Sounds without origin can have multiple sources, they shouldn't
@@ -1888,7 +1902,7 @@ void S_UnloadMusicCredit(void)
 //
 void S_ShowMusicCredit(fixed_t yoffset, uint16_t animtime, int32_t snapflags)
 {
-	if (!cv_songcredits.value || demo.rewinding)
+	if (!cv_songcredits.value || demo.rewinding || RB_IsSpeculative())
 		return;
 
 	if (!g_realsongcredit)
@@ -2129,6 +2143,8 @@ void S_SetStackAdjustmentStart(void)
 
 void S_AdjustMusicStackTics(void)
 {
+	if (RB_IsSpeculative())
+		return;
 	if (pause_starttic)
 	{
 		musicstack_t *mst;
@@ -2560,6 +2576,7 @@ void S_ChangeMusicEx(const char *mmusic, uint16_t mflags, dboolean looping, uint
 	};
 
 	if (S_MusicDisabled()
+		|| RB_IsSpeculative()
 		|| demo.rewinding // Don't mess with music while rewinding!
 		|| demo.title) // SRB2Kart: Demos don't interrupt title screen music
 		return;
@@ -2635,6 +2652,8 @@ void S_ChangeMusicEx(const char *mmusic, uint16_t mflags, dboolean looping, uint
 
 void S_SetMusicQueue(const char *mmusic, dboolean looping, tic_t time)
 {
+	if (RB_IsSpeculative())
+		return;
 	memset(musicqueue_string, 0, sizeof(musicqueue_string));
 	uint8_t musstrlen = min(7, (uint8_t)(strlen(mmusic) + 1));
 	snprintf(musicqueue_string, musstrlen, "%s", mmusic);
@@ -2645,6 +2664,8 @@ void S_SetMusicQueue(const char *mmusic, dboolean looping, tic_t time)
 
 void S_ClearMusicQueue(void)
 {
+	if (RB_IsSpeculative())
+		return;
 	memset(musicqueue_string, 0, sizeof(musicqueue_string));
 	musicqueue_flags = 0;
 	musicqueue_loops = false;
@@ -2653,6 +2674,8 @@ void S_ClearMusicQueue(void)
 
 void S_TickMusicQueue(void)
 {
+	if (RB_IsSpeculative())
+		return;
 	if (musicqueue_time > 0)
 	{
 		musicqueue_time--;
@@ -2678,6 +2701,7 @@ void S_StopMusic(void)
 {
 	dboolean safe = S_CheckMusicIsSafe();
 	if (!I_SongPlaying()
+		|| RB_IsSpeculative()
 		|| demo.rewinding // Don't mess with music while rewinding!
 		|| demo.title) // SRB2Kart: Demos don't interrupt title screen music
 		return;

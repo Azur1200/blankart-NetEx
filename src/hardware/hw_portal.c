@@ -85,14 +85,14 @@ dboolean HWR_AddPortal(line_t *start, line_t *dest, seg_t *seg)
 	if (!array->portals)
 	{
 		array->capacity = INIT_PORTAL_ARRAY_SIZE;
-		array->portals = Z_Malloc(sizeof(gl_portal_t) * array->capacity, PU_LEVEL,
+		array->portals = Z_Malloc(sizeof(gl_portal_t) * array->capacity, PU_LEVEL_RENDER,
 								  &array->portals);
 	}
 	else if (array->size == array->capacity)
 	{
 		array->capacity *= 2;
 		array->portals = Z_Realloc(array->portals, sizeof(gl_portal_t) * array->capacity,
-								   PU_LEVEL, &array->portals);
+								   PU_LEVEL_RENDER, &array->portals);
 	}
 
 	portal = &array->portals[array->size++];

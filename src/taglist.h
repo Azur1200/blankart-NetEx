@@ -72,6 +72,7 @@ int32_t Taggroup_Iterate
 		const size_t p);
 
 void Taglist_InitGlobalTables(void);
+uint32_t Tag_RB_GetMutationGen(void);
 
 int32_t Tag_Iterate_Sectors (const mtag_t tag, const size_t p);
 int32_t Tag_Iterate_Lines (const mtag_t tag, const size_t p);

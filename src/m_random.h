@@ -180,6 +180,10 @@ void P_SetRandSeedNet(pr_class_t pr_class, uint32_t init, uint32_t seed);
 void P_ClearRandom(uint32_t seed);
 uint32_t M_RandomizedSeed(void);
 
+// Rollback snapshot/restore of both synced gameplay PRNG and unsynced M_Random state
+void P_RB_SaveRNG(uint32_t seed_out[PRNUMCLASS], uint32_t init_out[PRNUMCLASS], uint64_t *ext_out);
+void P_RB_RestoreRNG(const uint32_t seed_in[PRNUMCLASS], const uint32_t init_in[PRNUMCLASS], uint64_t ext_in);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif
