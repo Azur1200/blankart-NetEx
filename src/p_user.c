@@ -2475,7 +2475,8 @@ static void P_UpdatePlayerAngle(player_t *player)
 	player->mo->angle = player->angleturn;
 
 	// [Netcode] Keep the local camera heading synced to the kart whenever prediction isn't driving Player 1's camera
-	if (!P_IsPredicting() && !player->spectator && P_IsMachineLocalPlayer(player))
+	// (skip when TICCMD_ABSTURN is set so upstream absolute-angle PlayerCmd hooks are never fought).
+	if (!P_IsPredicting() && !player->spectator && !(cmd->flags & TICCMD_ABSTURN) && P_IsMachineLocalPlayer(player))
 	{
 		if (!(player == &players[consoleplayer] && CL_PredIsDrivingCamera0()))
 			P_ForceLocalAngle(player, player->angleturn, true);

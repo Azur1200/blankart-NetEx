@@ -492,7 +492,9 @@ static int lib_lenLocalplayers(lua_State *L)
 	X(nulldrifttime) \
 	X(karttilt) \
 	X(karttiltmomentum) \
-	/* [Netcode] Directly reverted from subitem* (294c9bd4d) for BLua mod compat */ \
+	/* Support both upstream BlanKart subitem* and legacy itemreserve* BLua field names */ \
+	X(subitemtype) \
+	X(subitemamount) \
 	X(itemreservetype) \
 	X(itemreserveamount) \
 	X(clan) \
@@ -879,9 +881,11 @@ static int player_get(lua_State *L)
 	case player_itemamount:
 		lua_pushinteger(L, plr->itemamount);
 		break;
+	case player_subitemtype:
 	case player_itemreservetype:
 		lua_pushinteger(L, plr->subitemtype);
 		break;
+	case player_subitemamount:
 	case player_itemreserveamount:
 		lua_pushinteger(L, plr->subitemamount);
 		break;
@@ -1818,9 +1822,11 @@ static int player_set(lua_State *L)
 	case player_itemamount:
 		plr->itemamount = luaL_checkinteger(L, 3);
 		break;
+	case player_subitemtype:
 	case player_itemreservetype:
 		plr->subitemtype = luaL_checkinteger(L, 3);
 		break;
+	case player_subitemamount:
 	case player_itemreserveamount:
 		plr->subitemamount = luaL_checkinteger(L, 3);
 		break;

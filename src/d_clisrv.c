@@ -12,6 +12,7 @@
 
 #include "d_clisrv.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "doomdef.h"
 #include "inttypes.h" // PRIX64
 #include <time.h>
@@ -7639,6 +7640,7 @@ dboolean TryRunTics(tic_t realtics)
 			{
 				PS_STOP_TIMING(ps_tictime);
 				PS_UpdateTickStats();
+				RB_OnTickComplete();
 			}
 
 			// Leave a certain amount of tics present in the net buffer as long as we've ran at least one tic this frame.

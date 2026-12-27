@@ -23,6 +23,7 @@
 
 #include "doomdef.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "am_map.h"
 #include "console.h"
 #include "d_net.h"
@@ -1761,6 +1762,7 @@ void D_SRB2Main(void)
 	D_RegisterClientCommands(); // be sure that this is called before D_CheckNetGame
 	// [Netcode] Register prediction settings before loading the user's config file so saved values work
 	CL_PredRegisterVars();
+	RB_RegisterVars();
 	R_RegisterEngineStuff();
 	S_RegisterSoundStuff();
 	CON_Register();

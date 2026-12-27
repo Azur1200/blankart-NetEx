@@ -1904,6 +1904,8 @@ void K_BuildBotTiccmd(player_t *player, ticcmd_t *cmd)
 	}
 
 	cmd->angle = player->mo->angle >> TICCMD_REDUCE;
+	const int16_t pre_lua_angle = cmd->angle;
+	const int16_t pre_lua_turning = cmd->turning;
 
 	// Complete override of all ticcmd functionality.
 	// May add more hooks to individual pieces of bot ticcmd,
@@ -1916,8 +1918,10 @@ void K_BuildBotTiccmd(player_t *player, ticcmd_t *cmd)
 		return;
 	}
 
-	// [Netcode] Normal bots steer via relative left/right turning, leaving cmd->angle at 0 for smaller packets
-	cmd->angle = 0;
+	if (cmd->angle != pre_lua_angle && cmd->turning == pre_lua_turning)
+	{
+		cmd->flags |= TICCMD_ABSTURN;
+	}
 
 	if (player->botvars.style == BOT_STYLE_STAY)
 	{
@@ -1952,6 +1956,9 @@ void K_BuildBotTiccmd(player_t *player, ticcmd_t *cmd)
 	{
 		// You're commiting to your turn, you're allowed!
 		cmd->turning = bd->turnamt;
+
+		if (!(cmd->flags & TICCMD_ABSTURN) && P_CanPlayerTurn(player, cmd))
+			cmd->angle += K_GetKartTurnValue(player, bd->turnamt);
 	}
 }
 

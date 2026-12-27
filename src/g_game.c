@@ -1544,12 +1544,10 @@ static void G_DoCameraTurn(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer, pl
 	if (camera[viewnum].freecam || P_CanPlayerTurn(turn_player, cmd))
 		localangle[viewnum] += (cmd->angle<<TICCMD_REDUCE);
 
-	if (spectating)
-		cmd->angle = (int16_t)(localangle[viewnum] >> TICCMD_REDUCE);
-	else
-		// [Netcode] Racing karts steer using relative left/right input (cmd->turning) instead of an absolute heading,
-		// which saves bandwidth and stops your steering from fighting bump/spinout turns on the server
-		cmd->angle = 0;
+	// Always populate cmd->angle with the real heading (matching upstream BlanKart) so BLua
+	// scripts reading player.cmd.angleturn work identically while native C steering uses cmd->turning.
+	(void)spectating;
+	cmd->angle = (int16_t)(localangle[viewnum] >> TICCMD_REDUCE);
 }
 
 void G_BuildTiccmd(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer)
@@ -1907,9 +1905,11 @@ void G_BuildTiccmd(ticcmd_t *cmd, int32_t realtics, uint8_t ssplayer)
 
 		LUA_HookTiccmd(player, cmd, HOOK(PlayerCmd));
 
-		// [Netcode] Keep compatibility with Lua mods that steer by changing cmd.angle instead of cmd.turning
+		// [Netcode] Keep compatibility with BLua PlayerCmd hooks that steer via cmd.angle/angleturn
+		// without touching cmd.turning/driftturn: never overwrite cmd->turning, instead route through
+		// upstream absolute-angle turning via TICCMD_ABSTURN.
 		if (!spectating && cmd->angle != pre_lua_angle && cmd->turning == pre_lua_turning)
-			cmd->turning = cmd->angle;
+			cmd->flags |= TICCMD_ABSTURN;
 
 		// Send leveltime when this tic was generated to the server for control lag calculations.
 		// Only do this when in a level. Also do this after the hook, so that it can't overwrite this.

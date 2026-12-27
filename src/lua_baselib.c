@@ -6858,7 +6858,9 @@ static luaL_Reg lib[] = {
 
 	// k_items
 	{"K_AwardPlayerItem", lib_kAwardPlayerItem},
+	{"K_AwardPlayerMainOrSubItem", lib_kAwardPlayerItemOrReserve},
 	{"K_AwardPlayerItemOrReserve", lib_kAwardPlayerItemOrReserve},
+	{"K_AddPlayerSubItem", lib_kAddPlayerReserveItem},
 	{"K_AddPlayerReserveItem", lib_kAddPlayerReserveItem},
 	{"K_StartRoulette", lib_kStartRoulette},
 	{"K_SetPlayerItemCooldown", lib_kSetPlayerItemCooldown},
