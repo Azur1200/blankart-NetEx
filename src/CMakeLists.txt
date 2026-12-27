@@ -8,6 +8,7 @@ add_executable(BLANKART MACOSX_BUNDLE WIN32
 	d_main.cpp
 	d_clisrv.c
 	cl_predict.c # [Netcode] Client-side movement prediction and server input queue
+	rb_arena.c # [Rollback] Fixed-address contiguous memory arena with dirty-page undo
 	rb_rollback.c # [Rollback] True-rollback verifier, world hashing, and profiling foundation
 	d_net.c
 	d_netfil.c

@@ -7624,6 +7624,8 @@ dboolean TryRunTics(tic_t realtics)
 				// Netcode: Track which confirmed input is running so early predicted sounds don't double-play,
 				// then prune confirmed inputs from the client's queue after the game tick finishes.
 				CL_PredBeginConfirmedTic(gametic);
+				if (update_stats)
+					RB_OnTickBegin();
 				G_Ticker((gametic % NEWTICRATERATIO) == 0);
 				CL_PredOnConfirmedTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);
 				CL_PredSelfTestOnTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);

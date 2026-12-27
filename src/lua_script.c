@@ -37,6 +37,7 @@
 #include "lua_script.h"
 #include "lua_libs.h"
 #include "lua_hook.h"
+#include "rb_rollback.h"
 
 #include "doomstat.h"
 #include "g_state.h"
@@ -965,13 +966,17 @@ void LUA_ClearState(void)
 
 	// close previous state
 	if (gL)
+	{
+		RB_LuaBeforeCloseState();
 		lua_close(gL);
+		RB_LuaAfterCloseState();
+	}
 	gL = NULL;
 
 	CONS_Printf(M_GetText("Pardon me while I initialize the Lua scripting interface...\n"));
 
-	// allocate state
-	L = luaL_newstate();
+	// allocate state inside the deterministic contiguous rollback arena
+	L = RB_LuaNewState();
 	lua_atpanic(L, LUA_Panic);
 
 	// open base libraries

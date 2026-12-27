@@ -5,8 +5,8 @@
 // See the 'LICENSE' file for more details.
 //-----------------------------------------------------------------------------
 /// \file  rb_rollback.c
-/// \brief True-rollback verification harness, deterministic world hashing,
-///        and per-tick CPU/memory profiling foundation.
+/// \brief True-rollback verification harness, contiguous Lua VM arena hooks,
+///        deterministic world hashing, and per-tick CPU/memory profiling.
 
 #include "rb_rollback.h"
 
@@ -15,6 +15,7 @@
 #include "g_game.h"
 #include "i_system.h"
 #include "blua/lua.h"
+#include "blua/lauxlib.h"
 #include "lua_script.h"
 #include "lua_libs.h"
 #include "m_perfstats.h"
@@ -31,7 +32,17 @@
 static CV_PossibleValue_t rb_selftest_cons_t[] = {{0, "MIN"}, {20, "MAX"}, {0, NULL}};
 consvar_t cv_rb_selftest = CVAR_INIT("rb_selftest", "0", 0, rb_selftest_cons_t, NULL);
 
+static CV_PossibleValue_t rb_arena_mode_cons_t[] = {
+	{RB_ARENA_MODE_PAGEFAULT, "PageFault"},
+	{RB_ARENA_MODE_FULLCOPY,  "FullCopy"},
+	{0, NULL}
+};
+consvar_t cv_rb_arena_mode = CVAR_INIT("rb_arena_mode", "PageFault", 0, rb_arena_mode_cons_t, NULL);
+
 #define RB_PERF_RING 256
+#define RB_LUA_ARENA_RESERVE_BYTES   (64u * 1024u * 1024u)
+#define RB_LUA_ARENA_INIT_BYTES      (4u * 1024u * 1024u)
+#define RB_LUA_ARENA_MAX_UNDO_BYTES  (32u * 1024u * 1024u)
 
 typedef struct rb_perf_sample_s
 {
@@ -46,6 +57,22 @@ typedef struct rb_perf_sample_s
 	uint32_t lua_mobj_us;
 } rb_perf_sample_t;
 
+typedef struct rb_lua_prof_s
+{
+	uint32_t window_tics;
+	uint32_t windows_total;
+	uint32_t windows_done;
+	uint32_t ticks_in_window;
+	dboolean snapshot_armed;
+	uint64_t sum_snap_us;
+	uint32_t max_snap_us;
+	uint64_t sum_dirty_pages;
+	uint32_t max_dirty_pages;
+	uint32_t min_dirty_pages;
+	uint32_t faults_before;
+	uint64_t sum_faults;
+} rb_lua_prof_t;
+
 typedef struct rb_state_s
 {
 	rb_perf_sample_t ring[RB_PERF_RING];
@@ -54,9 +81,14 @@ typedef struct rb_state_s
 	tic_t last_leveltime;
 	uint32_t hashes_computed;
 	uint32_t save_rng_mutations;
+	rb_lua_prof_t lua_prof;
 } rb_state_t;
 
 static rb_state_t rb_state;
+
+// Step 2: Dedicated fixed-address contiguous arena backing BlanKart's gameplay Lua VM (gL)
+static rb_arena_t *g_lua_arena = NULL;
+static dboolean g_lua_gc_paused = false;
 
 static inline uint64_t RB_Fnv1aInit(void)
 {
@@ -99,6 +131,121 @@ static int RB_CmpU32(const void *a, const void *b)
 	uint32_t vb = *(const uint32_t *)b;
 	return (va > vb) - (va < vb);
 }
+
+// =========================================================================
+// Step 2: Contiguous Lua VM Arena Lifecycle & Snapshot/Restore
+// =========================================================================
+
+struct lua_State *RB_LuaNewState(void)
+{
+	struct lua_State *L;
+
+	if (!g_lua_arena)
+	{
+		g_lua_arena = RB_ArenaCreate("lua_vm",
+			RB_LUA_ARENA_RESERVE_BYTES,
+			RB_LUA_ARENA_INIT_BYTES,
+			RB_LUA_ARENA_MAX_UNDO_BYTES);
+	}
+	else
+	{
+		RB_ArenaReset(g_lua_arena);
+	}
+
+	g_lua_gc_paused = false;
+
+	if (!g_lua_arena)
+	{
+		CONS_Alert(CONS_WARNING, "RB_LuaNewState: arena creation failed; falling back to default allocator.\n");
+		return luaL_newstate();
+	}
+
+	L = lua_newstate(RB_ArenaLuaAlloc, g_lua_arena);
+	if (!L)
+	{
+		CONS_Alert(CONS_WARNING, "RB_LuaNewState: lua_newstate in arena failed; falling back to default allocator.\n");
+		return luaL_newstate();
+	}
+
+	return L;
+}
+
+void RB_LuaBeforeCloseState(void)
+{
+	if (g_lua_arena)
+		RB_ArenaSnapshotDiscard(g_lua_arena);
+	g_lua_gc_paused = false;
+	rb_state.lua_prof.snapshot_armed = false;
+}
+
+void RB_LuaAfterCloseState(void)
+{
+	if (g_lua_arena)
+		RB_ArenaReset(g_lua_arena);
+	g_lua_gc_paused = false;
+}
+
+dboolean RB_LuaArenaActive(void)
+{
+	return (g_lua_arena != NULL && gL != NULL);
+}
+
+dboolean RB_LuaSnapshotBeginMode(rb_arena_mode_t mode)
+{
+	if (!g_lua_arena || !gL)
+		return false;
+
+	// Capture the arena BEFORE calling LUA_GCSTOP so global_State preserves its exact
+	// pre-snapshot running GC threshold/state. Restoring dirty pages then restores GC
+	// automatically without any extra GC calls or threshold drift.
+	if (!RB_ArenaSnapshotBegin(g_lua_arena, mode))
+		return false;
+
+	lua_gc(gL, LUA_GCSTOP, 0);
+	g_lua_gc_paused = true;
+	return true;
+}
+
+dboolean RB_LuaSnapshotBegin(void)
+{
+	return RB_LuaSnapshotBeginMode((rb_arena_mode_t)cv_rb_arena_mode.value);
+}
+
+dboolean RB_LuaSnapshotRestore(void)
+{
+	dboolean restored;
+	if (!g_lua_arena || !gL)
+		return false;
+
+	restored = RB_ArenaSnapshotRestore(g_lua_arena);
+	// Dirty-page restore reverted global_State back to its pre-LUA_GCSTOP state
+	if (restored)
+		g_lua_gc_paused = false;
+	else if (g_lua_gc_paused)
+	{
+		lua_gc(gL, LUA_GCRESTART, 0);
+		g_lua_gc_paused = false;
+	}
+	return restored;
+}
+
+void RB_LuaSnapshotDiscard(void)
+{
+	if (g_lua_arena)
+		RB_ArenaSnapshotDiscard(g_lua_arena);
+	if (g_lua_gc_paused && gL)
+		lua_gc(gL, LUA_GCRESTART, 0);
+	g_lua_gc_paused = false;
+}
+
+void RB_LuaGetArenaStats(rb_arena_stats_t *out)
+{
+	RB_ArenaGetStats(g_lua_arena, out);
+}
+
+// =========================================================================
+// Perf Ring & World Hashing
+// =========================================================================
 
 static void RB_CalcSummary(uint32_t *out_avg, uint32_t *out_p95, uint32_t *out_max,
 	uint32_t *out_plr, uint32_t *out_bot, uint32_t *out_thk, uint32_t *out_acs,
@@ -162,6 +309,48 @@ uint32_t RB_GetAvgTicTimeUs(void)
 	return avg;
 }
 
+static uint64_t RB_ComputeLuaSyncHash(uint32_t *out_bytes)
+{
+	savebuffer_t save;
+	uint64_t h = 0;
+	thinker_t *th;
+	uint32_t mobj_idx = 1;
+
+	if (out_bytes)
+		*out_bytes = 0;
+	if (!gL)
+		return 0;
+
+	// Assign mobjnum identically to P_SaveNetGame so ArchiveExtVars tracks mobj tables accurately
+	if (gamestate == GS_LEVEL)
+	{
+		for (th = thlist[THINK_MOBJ].next; th != &thlist[THINK_MOBJ]; th = th->next)
+		{
+			mobj_t *mo;
+			if (th->function == (actionf_p1)P_RemoveThinkerDelayed)
+				continue;
+			mo = (mobj_t *)th;
+			if (!MobjIsNetSynced(mo))
+				continue;
+			mo->mobjnum = mobj_idx++;
+		}
+	}
+
+	memset(&save, 0, sizeof(save));
+	if (P_SaveBufferAlloc(&save, NETSAVEGAMESIZE * 4))
+	{
+		uint32_t sz;
+		save.write = true;
+		LUA_Sync(&save, true, false);
+		sz = (uint32_t)(save.p - save.buffer);
+		if (out_bytes)
+			*out_bytes = sz;
+		h = RB_Fnv1aBytes(RB_Fnv1aInit(), save.buffer, sz);
+		P_SaveBufferFree(&save);
+	}
+	return h;
+}
+
 dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 {
 	uint32_t rng_before[PRNUMCLASS];
@@ -170,6 +359,7 @@ dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 	uint64_t h_mob = RB_Fnv1aInit();
 	uint64_t h_save = 0;
 	uint64_t h_all = RB_Fnv1aInit();
+	rb_arena_stats_t astats;
 	int32_t i;
 	thinker_t *th;
 
@@ -297,10 +487,16 @@ dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 		}
 	}
 
-	// 5. Live memory footprint (informs arena sizing in Steps 2-3)
+	// 5. Live memory footprint (including contiguous Lua arena stats)
 	out->pu_level_kb = (uint32_t)(Z_TagUsage(PU_LEVEL) / 1024);
 	out->pu_lua_kb = (uint32_t)(Z_TagUsage(PU_LUA) / 1024);
 	out->lua_vm_kb = gL ? (uint32_t)lua_gc(gL, LUA_GCCOUNT, 0) : 0;
+
+	RB_LuaGetArenaStats(&astats);
+	out->lua_arena_used_kb = (uint32_t)(astats.used_bytes / 1024u);
+	out->lua_arena_commit_kb = (uint32_t)(astats.committed_bytes / 1024u);
+	out->lua_arena_live_kb = (uint32_t)(astats.live_alloc_bytes / 1024u);
+	out->lua_arena_allocs = astats.live_alloc_count;
 
 	out->rng_hash = h_rng;
 	out->players_hash = h_plr;
@@ -334,27 +530,67 @@ static void RB_PrintSnapshotReport(const char *tag, const rb_world_hash_t *wh)
 		(unsigned long long)wh->save_hash,
 		wh->save_bytes, wh->save_us, wh->rng_mutated_by_save ? 1u : 0u);
 
-	CONS_Printf("[%s_MEM] players=%u mobjs=%u/%u pu_level=%uKB pu_lua=%uKB lua_vm=%uKB\n",
+	CONS_Printf("[%s_MEM] players=%u mobjs=%u/%u pu_level=%uKB pu_lua=%uKB lua_vm=%uKB lua_arena(used=%uKB live=%uKB commit=%uKB allocs=%u)\n",
 		tag, wh->active_players, wh->mobjs_synced, wh->mobjs_total,
-		wh->pu_level_kb, wh->pu_lua_kb, wh->lua_vm_kb);
+		wh->pu_level_kb, wh->pu_lua_kb, wh->lua_vm_kb,
+		wh->lua_arena_used_kb, wh->lua_arena_live_kb, wh->lua_arena_commit_kb, wh->lua_arena_allocs);
 
 	CONS_Printf("[%s_PERF] tic_us(avg=%u p95=%u max=%u) plr=%u bot=%u thk=%u acs=%u lua(pre=%u thk=%u pst=%u mob=%u) budget8ms_tics=%u\n",
 		tag, avg, p95, max_us, plr, bot, thk, acs, lpre, lthk, lpst, lmob,
 		(avg > 0) ? (8000u / avg) : 20u);
 }
 
+static void RB_CancelLuaProfile(void)
+{
+	if (rb_state.lua_prof.snapshot_armed)
+		RB_LuaSnapshotDiscard();
+	memset(&rb_state.lua_prof, 0, sizeof(rb_state.lua_prof));
+}
+
 void RB_ResetStats(void)
 {
+	RB_CancelLuaProfile();
 	memset(&rb_state, 0, sizeof(rb_state));
+}
+
+void RB_OnTickBegin(void)
+{
+	rb_lua_prof_t *prof = &rb_state.lua_prof;
+
+	if (prof->windows_total == 0 || prof->windows_done >= prof->windows_total)
+		return;
+	if (gamestate != GS_LEVEL || leveltime == 0 || !RB_LuaArenaActive())
+	{
+		if (prof->snapshot_armed)
+			RB_CancelLuaProfile();
+		return;
+	}
+
+	if (!prof->snapshot_armed && prof->ticks_in_window == 0)
+	{
+		rb_arena_stats_t before;
+		RB_LuaGetArenaStats(&before);
+		prof->faults_before = before.page_faults_handled;
+		if (RB_LuaSnapshotBegin())
+		{
+			rb_arena_stats_t after;
+			RB_LuaGetArenaStats(&after);
+			prof->snapshot_armed = true;
+			prof->sum_snap_us += after.last_snap_us;
+			if (after.last_snap_us > prof->max_snap_us)
+				prof->max_snap_us = after.last_snap_us;
+		}
+	}
 }
 
 void RB_OnTickComplete(void)
 {
 	rb_perf_sample_t *s;
+	rb_lua_prof_t *prof = &rb_state.lua_prof;
 
 	if (gamestate != GS_LEVEL || leveltime == 0)
 	{
-		if (rb_state.last_leveltime != 0)
+		if (rb_state.last_leveltime != 0 || prof->snapshot_armed)
 			RB_ResetStats();
 		return;
 	}
@@ -362,6 +598,54 @@ void RB_OnTickComplete(void)
 	if (leveltime < rb_state.last_leveltime)
 		RB_ResetStats();
 	rb_state.last_leveltime = leveltime;
+
+	// Complete real-tick dirty-page profiling window (non-destructive commit/discard)
+	if (prof->snapshot_armed)
+	{
+		prof->ticks_in_window++;
+		if (prof->ticks_in_window >= prof->window_tics)
+		{
+			rb_arena_stats_t astats;
+			uint32_t dpages, dfaults;
+
+			RB_LuaSnapshotDiscard();
+			prof->snapshot_armed = false;
+			prof->ticks_in_window = 0;
+
+			RB_LuaGetArenaStats(&astats);
+			dpages = astats.last_dirty_pages;
+			dfaults = astats.page_faults_handled - prof->faults_before;
+
+			prof->sum_dirty_pages += dpages;
+			prof->sum_faults += dfaults;
+			if (prof->windows_done == 0 || dpages < prof->min_dirty_pages)
+				prof->min_dirty_pages = dpages;
+			if (dpages > prof->max_dirty_pages)
+				prof->max_dirty_pages = dpages;
+			prof->windows_done++;
+
+			if (prof->windows_done >= prof->windows_total)
+			{
+				uint32_t avg_pages = (uint32_t)(prof->sum_dirty_pages / prof->windows_done);
+				uint32_t avg_kb = avg_pages * 4u;
+				uint32_t max_kb = prof->max_dirty_pages * 4u;
+				uint32_t avg_snap = (uint32_t)(prof->sum_snap_us / prof->windows_done);
+				uint32_t avg_faults = (uint32_t)(prof->sum_faults / prof->windows_done);
+
+				CONS_Printf("[RB_LUA_PROFILE] window_tics=%u samples=%u mode=%s snap_us(avg=%u max=%u) dirty_pages(min=%u avg=%u max=%u) dirty_kb(avg=%u max=%u) faults_avg=%u arena(used=%uKB live=%uKB allocs=%u)\n",
+					prof->window_tics, prof->windows_done,
+					(cv_rb_arena_mode.value == RB_ARENA_MODE_FULLCOPY) ? "FullCopy" : "PageFault",
+					avg_snap, prof->max_snap_us,
+					prof->min_dirty_pages, avg_pages, prof->max_dirty_pages,
+					avg_kb, max_kb, avg_faults,
+					(uint32_t)(astats.used_bytes / 1024u),
+					(uint32_t)(astats.live_alloc_bytes / 1024u),
+					astats.live_alloc_count);
+
+				memset(prof, 0, sizeof(*prof));
+			}
+		}
+	}
 
 	// Always keep a lightweight rolling window of per-tick CPU timings (zero allocations)
 	s = &rb_state.ring[rb_state.ring_pos];
@@ -388,6 +672,280 @@ void RB_OnTickComplete(void)
 	}
 }
 
+// =========================================================================
+// Step 2 Verification Commands: rb_lua_test and rb_lua_profile
+// =========================================================================
+
+// Heavy Lua mutation payload executed inside each snapshot/restore cycle.
+// Exercises tables, nested & cyclic references, upvalue closures, metatables,
+// weak tables, string interning, realloc growth/shrink across page boundaries,
+// and an optional mod-provided rawget(_G, "__rb_lua_mutate_hook")(iter) hook.
+static const char RB_LUA_STRESS_CHUNK[] =
+	"local iter = ...\n"
+	"local root = rawget(_G, '__rb_stress_state')\n"
+	"if not root then\n"
+	"  root = { count = 0, ring = {}, weak = setmetatable({}, { __mode = 'v' }) }\n"
+	"  rawset(_G, '__rb_stress_state', root)\n"
+	"end\n"
+	"root.count = root.count + 1 + iter\n"
+	"local acc = iter * 17\n"
+	"local closure = function(delta) acc = acc + delta; return acc end\n"
+	"local cyc_a, cyc_b = { tag = 'A_' .. iter }, { tag = 'B_' .. iter }\n"
+	"cyc_a.peer = cyc_b; cyc_b.peer = cyc_a\n"
+	"local mt = { __index = function(_, k) return 'mt_' .. tostring(k) .. '_' .. iter end }\n"
+	"setmetatable(cyc_a, mt)\n"
+	"local big = {}\n"
+	"for i = 1, 512 do\n"
+	"  big[i] = { idx = i, v = closure(i), s = 'rb_str_' .. iter .. '_' .. i }\n"
+	"end\n"
+	"for i = 257, 512 do big[i] = nil end\n"
+	"root.ring[(iter % 16) + 1] = { cyc = cyc_a, fn = closure, big = big }\n"
+	"root.weak[iter] = { ephemeral = iter * 31 }\n"
+	"local hook = rawget(_G, '__rb_lua_mutate_hook')\n"
+	"if type(hook) == 'function' then\n"
+	"  hook(iter)\n"
+	"end\n";
+
+static dboolean RB_RunLuaTestMode(rb_arena_mode_t mode, uint32_t iters)
+{
+	const char *mode_name = (mode == RB_ARENA_MODE_FULLCOPY) ? "FullCopy" : "PageFault";
+	uint32_t i, passed = 0, failed = 0;
+	uint64_t sum_snap = 0, sum_rest = 0, sum_dirty = 0;
+	uint32_t max_snap = 0, max_rest = 0, max_dirty = 0;
+	uint32_t faults_start = 0, faults_end = 0;
+	uint32_t last_sync_bytes = 0;
+	rb_arena_stats_t astats;
+
+	RB_LuaGetArenaStats(&astats);
+	faults_start = astats.page_faults_handled;
+
+	for (i = 0; i < iters; i++)
+	{
+		uint32_t pre_sync_bytes = 0, post_sync_bytes = 0;
+		uint64_t pre_sync_hash, post_sync_hash;
+		size_t pre_bytes = 0, mid_bytes = 0, post_bytes = 0;
+		uint64_t pre_hash, mid_hash, post_hash;
+		rb_arena_stats_t pre_st, post_st;
+		int pre_top, post_top, pre_gckb, pre_gcb, post_gckb, post_gcb;
+		dboolean iter_ok = true;
+
+		// 1. Capture pre-snapshot LUA_Sync serialization hash FIRST (LUA_Sync allocates temp tables)
+		pre_sync_hash = RB_ComputeLuaSyncHash(&pre_sync_bytes);
+		last_sync_bytes = pre_sync_bytes;
+
+		// 2. Capture exact arena byte hash, allocator counters, stack top, and GC counters
+		pre_top = lua_gettop(gL);
+		pre_gckb = lua_gc(gL, LUA_GCCOUNT, 0);
+		pre_gcb = lua_gc(gL, LUA_GCCOUNTB, 0);
+		RB_LuaGetArenaStats(&pre_st);
+		pre_hash = RB_ArenaHashBytes(g_lua_arena, &pre_bytes);
+
+		// 3. Snapshot arena and pause GC
+		if (!RB_LuaSnapshotBeginMode(mode))
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u: RB_LuaSnapshotBeginMode failed!\n", mode_name, i);
+			failed++;
+			continue;
+		}
+
+		// 4. Heavily mutate the live Lua VM inside the snapshot window
+		if (luaL_loadbuffer(gL, RB_LUA_STRESS_CHUNK, sizeof(RB_LUA_STRESS_CHUNK) - 1, "@rb_lua_stress") != 0)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u load error: %s\n", mode_name, i, lua_tostring(gL, -1));
+			lua_pop(gL, 1);
+			RB_LuaSnapshotRestore();
+			failed++;
+			continue;
+		}
+		lua_pushinteger(gL, (lua_Integer)(i + 1));
+		if (lua_pcall(gL, 1, 0, 0) != 0)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u pcall error: %s\n", mode_name, i, lua_tostring(gL, -1));
+			lua_pop(gL, 1);
+			RB_LuaSnapshotRestore();
+			failed++;
+			continue;
+		}
+
+		// 5. Confirm arena bytes actually mutated during the speculative work
+		mid_hash = RB_ArenaHashBytes(g_lua_arena, &mid_bytes);
+		if (mid_hash == pre_hash && mid_bytes == pre_bytes)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u: arena did not mutate!\n", mode_name, i);
+			iter_ok = false;
+		}
+
+		// 6. Restore snapshot (must revert EVERY modified byte and allocator/GC state bit-for-bit)
+		if (!RB_LuaSnapshotRestore())
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u: RB_LuaSnapshotRestore failed!\n", mode_name, i);
+			failed++;
+			continue;
+		}
+
+		// 7. Verify bit-exact arena bytes, live alloc counts, Lua stack top, and GC byte count BEFORE LUA_Sync
+		post_hash = RB_ArenaHashBytes(g_lua_arena, &post_bytes);
+		RB_LuaGetArenaStats(&post_st);
+		post_top = lua_gettop(gL);
+		post_gckb = lua_gc(gL, LUA_GCCOUNT, 0);
+		post_gcb = lua_gc(gL, LUA_GCCOUNTB, 0);
+
+		if (post_hash != pre_hash || post_bytes != pre_bytes)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ARENA MISMATCH: pre=%016llx(%zuB) post=%016llx(%zuB)\n",
+				mode_name, i,
+				(unsigned long long)pre_hash, pre_bytes,
+				(unsigned long long)post_hash, post_bytes);
+			iter_ok = false;
+		}
+		if (post_st.live_alloc_bytes != pre_st.live_alloc_bytes || post_st.live_alloc_count != pre_st.live_alloc_count)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ALLOC MISMATCH: pre=%zuB/%u post=%zuB/%u\n",
+				mode_name, i,
+				pre_st.live_alloc_bytes, pre_st.live_alloc_count,
+				post_st.live_alloc_bytes, post_st.live_alloc_count);
+			iter_ok = false;
+		}
+		if (post_top != pre_top || post_gckb != pre_gckb || post_gcb != pre_gcb)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u VM MISMATCH: top=%d/%d gc=%d.%d/%d.%d\n",
+				mode_name, i, pre_top, post_top, pre_gckb, pre_gcb, post_gckb, post_gcb);
+			iter_ok = false;
+		}
+
+		// 8. Verify full LUA_Sync (NetVars + player/mobj LREG_EXTVARS + nested tables) matches bit-for-bit
+		post_sync_hash = RB_ComputeLuaSyncHash(&post_sync_bytes);
+		if (post_sync_hash != pre_sync_hash || post_sync_bytes != pre_sync_bytes)
+		{
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u LUASYNC MISMATCH: pre=%016llx(%uB) post=%016llx(%uB)\n",
+				mode_name, i,
+				(unsigned long long)pre_sync_hash, pre_sync_bytes,
+				(unsigned long long)post_sync_hash, post_sync_bytes);
+			iter_ok = false;
+		}
+
+		// 9. Verify optional mod-provided post-restore assertion hook
+		lua_pushliteral(gL, "__rb_lua_verify_hook");
+		lua_rawget(gL, LUA_GLOBALSINDEX);
+		if (lua_isfunction(gL, -1))
+		{
+			lua_pushinteger(gL, (lua_Integer)(i + 1));
+			if (lua_pcall(gL, 1, 1, 0) != 0)
+			{
+				CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u verify hook error: %s\n",
+					mode_name, i, lua_tostring(gL, -1));
+				lua_pop(gL, 1);
+				iter_ok = false;
+			}
+			else
+			{
+				if (!lua_todboolean(gL, -1))
+				{
+					CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u verify hook returned false!\n", mode_name, i);
+					iter_ok = false;
+				}
+				lua_pop(gL, 1);
+			}
+		}
+		else
+		{
+			lua_pop(gL, 1);
+		}
+
+		sum_snap += post_st.last_snap_us;
+		sum_rest += post_st.last_restore_us;
+		sum_dirty += post_st.last_dirty_pages;
+		if (post_st.last_snap_us > max_snap) max_snap = post_st.last_snap_us;
+		if (post_st.last_restore_us > max_rest) max_rest = post_st.last_restore_us;
+		if (post_st.last_dirty_pages > max_dirty) max_dirty = post_st.last_dirty_pages;
+
+		if (iter_ok)
+			passed++;
+		else
+			failed++;
+	}
+
+	// Verify GC still runs cleanly after all snapshot/restore cycles
+	lua_gc(gL, LUA_GCCOLLECT, 0);
+	RB_LuaGetArenaStats(&astats);
+	faults_end = astats.page_faults_handled;
+
+	CONS_Printf("[RB_LUA_TEST] mode=%s pass=%u/%u fail=%u snap_us(avg=%u max=%u) restore_us(avg=%u max=%u) dirty_pages(avg=%u max=%u) dirty_kb(avg=%u max=%u) faults=%u arena(used=%uKB live=%uKB allocs=%u) sync=%uB\n",
+		mode_name, passed, iters, failed,
+		iters ? (uint32_t)(sum_snap / iters) : 0u, max_snap,
+		iters ? (uint32_t)(sum_rest / iters) : 0u, max_rest,
+		iters ? (uint32_t)(sum_dirty / iters) : 0u, max_dirty,
+		iters ? (uint32_t)((sum_dirty / iters) * 4u) : 0u, max_dirty * 4u,
+		faults_end - faults_start,
+		(uint32_t)(astats.used_bytes / 1024u),
+		(uint32_t)(astats.live_alloc_bytes / 1024u),
+		astats.live_alloc_count,
+		last_sync_bytes);
+
+	return (failed == 0);
+}
+
+static void Command_RBLuaTest_f(void)
+{
+	uint32_t iters = 10;
+	dboolean ok_pf, ok_fc;
+
+	if (!RB_LuaArenaActive())
+	{
+		CONS_Printf("rb_lua_test: Lua arena is not active.\n");
+		return;
+	}
+	if (rb_state.lua_prof.snapshot_armed)
+		RB_CancelLuaProfile();
+
+	if (COM_Argc() >= 2)
+	{
+		int v = atoi(COM_Argv(1));
+		if (v >= 1 && v <= 200)
+			iters = (uint32_t)v;
+	}
+
+	ok_pf = RB_RunLuaTestMode(RB_ARENA_MODE_PAGEFAULT, iters);
+	ok_fc = RB_RunLuaTestMode(RB_ARENA_MODE_FULLCOPY, iters);
+
+	CONS_Printf("[RB_LUA_TEST_SUMMARY] result=%s pagefault=%s fullcopy=%s iters=%u\n",
+		(ok_pf && ok_fc) ? "PASS" : "FAIL",
+		ok_pf ? "PASS" : "FAIL",
+		ok_fc ? "PASS" : "FAIL",
+		iters);
+}
+
+static void Command_RBLuaProfile_f(void)
+{
+	uint32_t window_tics = 6;
+	uint32_t samples = 10;
+
+	if (!RB_LuaArenaActive() || gamestate != GS_LEVEL)
+	{
+		CONS_Printf("rb_lua_profile: must be in an active level with Lua arena enabled.\n");
+		return;
+	}
+
+	if (COM_Argc() >= 2)
+	{
+		int v = atoi(COM_Argv(1));
+		if (v >= 1 && v <= 35)
+			window_tics = (uint32_t)v;
+	}
+	if (COM_Argc() >= 3)
+	{
+		int v = atoi(COM_Argv(2));
+		if (v >= 1 && v <= 100)
+			samples = (uint32_t)v;
+	}
+
+	RB_CancelLuaProfile();
+	rb_state.lua_prof.window_tics = window_tics;
+	rb_state.lua_prof.windows_total = samples;
+	CONS_Printf("[RB_LUA_PROFILE] Started: measuring %u windows of %u live gameplay tics each...\n",
+		samples, window_tics);
+}
+
 static void Command_RBHash_f(void)
 {
 	rb_world_hash_t wh;
@@ -402,5 +960,8 @@ static void Command_RBHash_f(void)
 void RB_RegisterVars(void)
 {
 	CV_RegisterVar(&cv_rb_selftest);
+	CV_RegisterVar(&cv_rb_arena_mode);
 	COM_AddCommand("rb_hash", Command_RBHash_f);
+	COM_AddCommand("rb_lua_test", Command_RBLuaTest_f);
+	COM_AddCommand("rb_lua_profile", Command_RBLuaProfile_f);
 }
