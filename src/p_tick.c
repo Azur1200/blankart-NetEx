@@ -815,8 +815,9 @@ void P_RunChaseCameras(void)
 			}
 			P_HandleCameraFreelookYaw(i, p, cam);
 
-			// [Netcode] Let client prediction or online rollback step Player 1's chase camera instead of delayed server state
-			if (i == 0 && (CL_PredIsDrivingCamera0() || RB_OnlineIsDrivingCamera0()))
+			// [Netcode] Let client prediction step Player 1's chase camera instead of the delayed server position
+			// (Online true-rollback restores confirmed camera[0] before confirmed ticks so native chase cam runs cleanly here.)
+			if (i == 0 && CL_PredIsDrivingCamera0())
 			{
 				continue;
 			}

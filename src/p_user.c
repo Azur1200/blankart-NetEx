@@ -2479,7 +2479,7 @@ static void P_UpdatePlayerAngle(player_t *player)
 	// (skip when TICCMD_ABSTURN is set so upstream absolute-angle PlayerCmd hooks are never fought).
 	if (!P_IsPredicting() && !player->spectator && !(cmd->flags & TICCMD_ABSTURN) && P_IsMachineLocalPlayer(player))
 	{
-		if (!(player == &players[consoleplayer] && (CL_PredIsDrivingCamera0() || RB_OnlineIsDrivingCamera0())))
+		if (!(player == &players[consoleplayer] && CL_PredIsDrivingCamera0()))
 			P_ForceLocalAngle(player, player->angleturn, true);
 	}
 

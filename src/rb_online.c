@@ -6,9 +6,9 @@
 //-----------------------------------------------------------------------------
 /// \file  rb_online.c
 /// \brief Step 4 + Step 5: Single-restore-point online client true-rollback loop
-///        with Pure BLua default, affine CPU budget governor, zero-delay local
-///        audio deduplication, render-only rival/item error smoothing, and
-///        decoupled Player 1 chase camera interpolation.
+///        with Pure BLua default, strictly monotonic 35 Hz display clock, 1:1
+///        chase-camera lockstep, stabilized affine CPU governor, zero-delay
+///        local audio deduplication, and render-only rival/item smoothing.
 
 #include "rb_rollback.h"
 #include "rb_arena.h"
@@ -57,6 +57,7 @@ consvar_t cv_rb_debug = CVAR_INIT("rb_debug", "Off", 0, rb_debug_cons_t, NULL);
 #define RB_ONLINE_MAX_SMOOTH_DIST  (256 * FRACUNIT)
 #define RB_ONLINE_SOUND_RADIUS     (1024 * FRACUNIT)
 #define RB_ONLINE_MOBJ_RADIUS      (4096 * FRACUNIT)
+#define RB_ONLINE_BURST_CUSHION    3u                   // Absorb jitter bursts above governed_cap without slipping disp_lt
 #define RB_SND_DEDUP_SLOTS         128u
 #define RB_MOBJ_SMOOTH_SLOTS       128u
 
@@ -90,13 +91,21 @@ typedef struct rb_online_state_s
 	dboolean driving_camera0;
 	dboolean world_stalled;
 	dboolean in_online_step;
+	dboolean disp_lt_init;
 	uint32_t spec_depth;            // Number of full-world speculative ticks currently ahead of T_conf
 	uint32_t tail_depth;            // Remaining high-ping tail ticks handed to cl_predict.c (0 in Pure mode)
 	uint32_t pending_q_depth;       // Latest total pending local queue depth Q
 	tic_t confirmed_lt;             // leveltime of current confirmed restore point
 	tic_t spec_lt;                  // leveltime of current speculative head
+	tic_t disp_lt;                  // Strictly monotonic steady 35 Hz display target tick
 	tic_t last_finalized_lt;        // leveltime of last rendered camera/world tick
+	uint32_t slip_cooldown;         // Tics remaining before a 1-tick overload slip is allowed
+	uint32_t catchup_streak;        // Consecutive ticks with headroom to step disp_lt +1 closer to live
+
+	// Exact confirmed chase camera & local angle saved at T_conf so Path B steps camera[0] 1:1 with gameplay
 	angle_t saved_localangle0;
+	camera_t confirmed_cam0;
+	dboolean confirmed_cam0_valid;
 	size_t snap_lua_used_bytes;
 
 	// Last confirmed remote inputs (held during speculative ticks for non-local players)
@@ -105,7 +114,7 @@ typedef struct rb_online_state_s
 	uint32_t confirmed_this_frame;
 	uint32_t ticks_without_confirm;
 
-	// Dynamic CPU budget governor with affine cost model (1st tick fault burst vs steady next ticks)
+	// Dynamic CPU budget governor with affine cost model and smooth 1-step hysteresis
 	uint32_t governed_cap;
 	dboolean governor_init;
 	uint32_t avg_first_tic_us;      // EMA of tick 0 (includes any dirty-page fault burst)
@@ -123,12 +132,6 @@ typedef struct rb_online_state_s
 	fixed_t prev_disp_z;
 	angle_t prev_disp_angle;
 
-	dboolean reconcile_shifted;
-	fixed_t raw_shift_x;
-	fixed_t raw_shift_y;
-	fixed_t raw_shift_z;
-	angle_t raw_shift_angle;
-
 	fixed_t smooth_err_x;
 	fixed_t smooth_err_y;
 	fixed_t smooth_err_z;
@@ -142,7 +145,7 @@ typedef struct rb_online_state_s
 	rb_snd_dedup_t snd_dedup[RB_SND_DEDUP_SLOTS];
 	uint32_t snd_dedup_pos;
 
-	// Telemetry
+	// Telemetry (including timeline monotonicity & camera-to-kart lockstep health)
 	uint32_t total_rollbacks;
 	uint32_t total_inc_ticks;
 	uint32_t total_spec_ticks;
@@ -153,6 +156,11 @@ typedef struct rb_online_state_s
 	uint32_t total_mobj_reconciles;
 	uint32_t total_snd_spec_played;
 	uint32_t total_snd_deduped;
+	uint32_t total_lt_back;         // Must stay 0: frames where displayed leveltime moved backward
+	uint32_t total_lt_jump;         // Frames where displayed leveltime jumped > +1 tick in 1 frame
+	uint32_t total_lt_hold;         // Frames where displayed leveltime held (0-tick slip)
+	fixed_t min_cam_dist;
+	fixed_t max_cam_dist;
 	fixed_t max_reconcile_xy;
 	tic_t last_debug_log_lt;
 } rb_online_state_t;
@@ -336,7 +344,6 @@ static rb_mobj_smooth_t *RB_OnlineFindOrAllocMobjSlot(const mobj_t *mo)
 	}
 	if (!free_slot)
 	{
-		// Reclaim a stale slot with zero active error
 		for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
 		{
 			rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
@@ -441,7 +448,6 @@ static void RB_OnlineReconcileMobjs(void)
 		if (!mo)
 			continue;
 
-		// Validate pointer is still a live mobj inside g_hot_arena
 		if (!RB_HotArenaOwnsPtr(mo)
 			|| mo->thinker.function == (actionf_p1)P_RemoveThinkerDelayed
 			|| P_MobjWasRemoved(mo))
@@ -527,7 +533,11 @@ void RB_OnlineRestoreToConfirmed(void)
 		}
 	}
 
+	// Restore exact confirmed camera[0] and localangle[0] so upcoming confirmed ticks step them natively
 	localangle[0] = rb_on.saved_localangle0;
+	if (rb_on.confirmed_cam0_valid)
+		camera[0] = rb_on.confirmed_cam0;
+
 	rb_on.speculating = false;
 	rb_on.spec_depth = 0;
 	rb_on.spec_lt = leveltime;
@@ -555,7 +565,6 @@ void RB_OnlineOnConfirmedTic(tic_t executed_tic)
 	rb_on.confirmed_this_frame++;
 	rb_on.ticks_without_confirm = 0;
 
-	// Record each remote player's latest confirmed input so speculative ticks hold their driving state
 	for (i = 0; i < MAXPLAYERS; i++)
 	{
 		if (playeringame[i] && i != consoleplayer)
@@ -571,7 +580,7 @@ void RB_OnlineOnConfirmedTic(tic_t executed_tic)
 }
 
 // =========================================================================
-// Affine CPU Budget Governor & Speculative Stepper
+// Stabilized Affine CPU Budget Governor (1-Step Hysteresis, Zero Thrashing)
 // =========================================================================
 
 static void RB_OnlineUpdateGovernor(void)
@@ -610,14 +619,16 @@ static void RB_OnlineUpdateGovernor(void)
 	if (rb_on.governed_cap > max_d)
 		rb_on.governed_cap = max_d;
 
-	// Asymmetric hysteresis: step DOWN quickly to protect 60+ FPS, step UP smoothly once headroom is stable
+	// Smooth 1-tick-at-a-time hysteresis so transient OS/encoder spikes never slam cap down 8->3
 	if (raw_cap < rb_on.governed_cap)
 	{
 		rb_on.under_budget_streak = 0;
 		rb_on.over_budget_streak++;
-		if (rb_on.over_budget_streak >= 2u || rb_on.last_frame_rb_us > (budget_us * 5u) / 4u)
+		if (rb_on.over_budget_streak >= 6u
+			|| (rb_on.over_budget_streak >= 3u && rb_on.last_frame_rb_us > (budget_us * 7u) / 4u))
 		{
-			rb_on.governed_cap = raw_cap;
+			if (rb_on.governed_cap > raw_cap)
+				rb_on.governed_cap--;
 			rb_on.over_budget_streak = 0;
 			rb_on.total_budget_clamps++;
 		}
@@ -627,11 +638,10 @@ static void RB_OnlineUpdateGovernor(void)
 		uint32_t next_depth = rb_on.governed_cap + 1u;
 		uint32_t est_next_us = first_cost + (next_depth > 1u ? (next_depth - 1u) * next_us : 0u);
 		rb_on.over_budget_streak = 0;
-		// Require ~15% safety margin before stepping depth back up
 		if (budget_us >= (est_next_us * 115u) / 100u)
 		{
 			rb_on.under_budget_streak++;
-			if (rb_on.under_budget_streak >= 15u)
+			if (rb_on.under_budget_streak >= 25u)
 			{
 				rb_on.governed_cap++;
 				rb_on.under_budget_streak = 0;
@@ -647,6 +657,37 @@ static void RB_OnlineUpdateGovernor(void)
 		rb_on.over_budget_streak = 0;
 		rb_on.under_budget_streak = 0;
 	}
+}
+
+// =========================================================================
+// Matched (T-1, T) View & Chase-Camera Lockstep Helpers
+// =========================================================================
+
+static void RB_OnlineSetupViewFrame(void)
+{
+	if (rendermode == render_none)
+		return;
+	if (!playeringame[consoleplayer] || !players[consoleplayer].mo
+		|| P_MobjWasRemoved(players[consoleplayer].mo))
+		return;
+
+	{
+		const dboolean skybox = (skyboxmo[0] && cv_skybox.value);
+		if (skyVisiblePerPlayer[0] && skybox)
+			R_SkyboxFrame(0);
+		R_SetupFrame(0, skybox);
+	}
+}
+
+static void RB_OnlineCaptureOldViewAndMobjs(void)
+{
+	// Capture the EXACT pre-final-tic state (desired_lt - 1) into BOTH pview_old[0] and mobj->old_x/y/z
+	// so R_InterpolateView and R_InterpolateMobjState stay in 100% rigid offline-identical lockstep!
+	RB_SetSpeculative(false);
+	RB_OnlineSetupViewFrame();
+	R_UpdateViewInterpolationSingle(0);
+	R_UpdateMobjInterpolators();
+	R_UpdateLevelInterpolators();
 }
 
 static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx, dboolean is_final_render_tic)
@@ -686,7 +727,6 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 		else if (rb_on.remote_cmd_valid[i])
 		{
 			players[i].cmd = rb_on.last_remote_cmds[i];
-			// Do not repeat one-shot item-fire presses on speculative ticks beyond the first
 			if (step_idx > 0)
 				players[i].cmd.buttons &= ~BT_ATTACK;
 		}
@@ -696,18 +736,24 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 		}
 	}
 
-	// On the final tick before rendering, capture old_x / level interpolator baselines
+	// Capture matched (T-1) baselines for camera + all mobjs + level interpolators right before the final tick
 	if (is_final_render_tic)
-	{
-		RB_SetSpeculative(false);
-		R_UpdateMobjInterpolators();
-		R_UpdateLevelInterpolators();
-	}
+		RB_OnlineCaptureOldViewAndMobjs();
 
 	t0 = I_GetPreciseTime();
 	rb_on.in_online_step = true;
 	RB_SetSpeculative(true);
 	P_Ticker(true);
+
+	// Step Player 1's chase camera 1:1 with EVERY simulated tick so camera[0] NEVER lags or overshoots the kart!
+	if (playeringame[consoleplayer] && players[consoleplayer].mo
+		&& !P_MobjWasRemoved(players[consoleplayer].mo))
+	{
+		localangle[0] = players[consoleplayer].mo->angle;
+		if (camera[0].chase)
+			P_MoveChaseCamera(&players[consoleplayer], &camera[0], false);
+	}
+
 	RB_SetSpeculative(false);
 	rb_on.in_online_step = false;
 	dt_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t0);
@@ -719,7 +765,6 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 			rb_on.avg_first_tic_us = dt_us;
 		else
 			rb_on.avg_first_tic_us = (rb_on.avg_first_tic_us * 7u + dt_us) / 8u;
-		// Prevent a transient spike from pinning avg_next_tic_us high while cap is clamped to 1
 		if (rb_on.governed_cap <= 1u && rb_on.avg_next_tic_us > rb_on.avg_first_tic_us)
 			rb_on.avg_next_tic_us = (rb_on.avg_next_tic_us * 7u + dt_us) / 8u;
 	}
@@ -742,7 +787,6 @@ static void RB_OnlineReconcileAtCurrentTic(void)
 		return;
 
 	rb_on.prev_disp_valid = false;
-	rb_on.reconcile_shifted = false;
 
 	if (!cv_rb_smooth.value || rb_on.tail_depth > 0)
 	{
@@ -772,13 +816,6 @@ static void RB_OnlineReconcileAtCurrentTic(void)
 		}
 		else if (dist > FRACUNIT / 2 || abs(dz) > FRACUNIT / 2 || abs(dang) > (int32_t)(ANG1 / 2))
 		{
-			// Shift pview_old by the raw base-world delta (new - prev) so pview_old + new_err == old_display
-			rb_on.raw_shift_x = mo->x - rb_on.prev_disp_x;
-			rb_on.raw_shift_y = mo->y - rb_on.prev_disp_y;
-			rb_on.raw_shift_z = mo->z - rb_on.prev_disp_z;
-			rb_on.raw_shift_angle = mo->angle - rb_on.prev_disp_angle;
-			rb_on.reconcile_shifted = true;
-
 			rb_on.smooth_err_x = dx;
 			rb_on.smooth_err_y = dy;
 			rb_on.smooth_err_z = dz;
@@ -792,35 +829,40 @@ static void RB_OnlineReconcileAtCurrentTic(void)
 	RB_OnlineReconcileMobjs();
 }
 
-static void RB_OnlineFinalizeRenderView(dboolean advance_view_interp)
+static void RB_OnlineFinalizeRenderView(void)
 {
+	const mobj_t *mo;
+
 	if (!playeringame[consoleplayer] || !players[consoleplayer].mo
 		|| P_MobjWasRemoved(players[consoleplayer].mo))
 		return;
 
-	localangle[0] = players[consoleplayer].mo->angle;
+	mo = players[consoleplayer].mo;
+	localangle[0] = mo->angle;
+	RB_OnlineSetupViewFrame();
 
-	if (advance_view_interp)
+	// Track timeline continuity & camera-to-kart lockstep health
+	if (rb_on.last_finalized_lt > 0)
 	{
-		R_UpdateViewInterpolationSingle(0);
-		if (rb_on.reconcile_shifted)
-		{
-			R_RelativeTeleportViewInterpolation(0,
-				rb_on.raw_shift_x, rb_on.raw_shift_y, rb_on.raw_shift_z, rb_on.raw_shift_angle);
-			rb_on.reconcile_shifted = false;
-		}
-		if (camera[0].chase)
-			P_MoveChaseCamera(&players[consoleplayer], &camera[0], false);
+		if (leveltime < rb_on.last_finalized_lt)
+			rb_on.total_lt_back++;
+		else if (leveltime == rb_on.last_finalized_lt)
+			rb_on.total_lt_hold++;
+		else if (leveltime > rb_on.last_finalized_lt + 1u)
+			rb_on.total_lt_jump++;
 	}
 
-	if (rendermode != render_none)
+	if (camera[0].chase)
 	{
-		const dboolean skybox = (skyboxmo[0] && cv_skybox.value);
-		if (skyVisiblePerPlayer[0] && skybox)
-			R_SkyboxFrame(0);
-		R_SetupFrame(0, skybox);
+		fixed_t cd = R_PointToDist2(camera[0].x, camera[0].y, mo->x, mo->y);
+		if (rb_on.min_cam_dist == 0 || cd < rb_on.min_cam_dist)
+			rb_on.min_cam_dist = cd;
+		if (cd > rb_on.max_cam_dist)
+			rb_on.max_cam_dist = cd;
 	}
+
 	rb_on.last_finalized_lt = leveltime;
+	rb_on.disp_lt = leveltime;
 }
 
 void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
@@ -851,7 +893,6 @@ void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
 	if (rb_on.smooth_err_x != 0 || rb_on.smooth_err_y != 0
 		|| rb_on.smooth_err_z != 0 || rb_on.smooth_err_angle != 0)
 	{
-		// Smooth exponential blend (~75ms half-life) for local kart + camera
 		decay = pow(0.60, dt);
 		rb_on.smooth_err_x = (fixed_t)((double)rb_on.smooth_err_x * decay);
 		rb_on.smooth_err_y = (fixed_t)((double)rb_on.smooth_err_y * decay);
@@ -866,7 +907,6 @@ void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
 
 	if (rb_on.active_mobj_smooth_count > 0)
 	{
-		// Smooth exponential blend (~80ms half-life) for nearby rival karts & items
 		mobj_decay = pow(0.58, dt);
 		for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
 		{
@@ -958,7 +998,7 @@ static void RB_OnlinePrintStatus(const char *tag)
 	rb_world_snap_stats_t sst;
 	RB_WorldGetSnapStats(&sst);
 
-	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u rec=%u mrec=%u maxrec=%d snd_sp=%u snd_dd=%u map_kb=%u hot_kb=%u lua_kb=%u\n",
+	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u lt(back=%u jump=%u hold=%u) cam_d=%d..%d rec=%u mrec=%u maxrec=%d snd_sp=%u snd_dd=%u map_kb=%u hot_kb=%u lua_kb=%u\n",
 		tag,
 		(cv_rb_tail_mode.value == 0) ? "Pure" : "Hybrid",
 		rb_on.speculating ? 1u : 0u,
@@ -979,6 +1019,11 @@ static void RB_OnlinePrintStatus(const char *tag)
 		rb_on.total_budget_clamps,
 		rb_on.total_deadline_breaks,
 		rb_on.total_stall_pauses,
+		rb_on.total_lt_back,
+		rb_on.total_lt_jump,
+		rb_on.total_lt_hold,
+		rb_on.min_cam_dist >> FRACBITS,
+		rb_on.max_cam_dist >> FRACBITS,
 		rb_on.total_reconciles,
 		rb_on.total_mobj_reconciles,
 		rb_on.max_reconcile_xy >> FRACBITS,
@@ -995,9 +1040,14 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 	const dboolean pure_mode = (cv_rb_tail_mode.value == 0);
 	uint32_t q_len, max_horizon, target_horizon, desired_full, k;
 	uint32_t confirmed_now = rb_on.confirmed_this_frame;
+	tic_t base_conf_lt, local_head_lt, desired_lt;
 	precise_t t_frame0;
 
 	rb_on.confirmed_this_frame = 0;
+	if (realtics == 0)
+		realtics = 1;
+	if (rb_on.slip_cooldown > 0)
+		rb_on.slip_cooldown = (rb_on.slip_cooldown > realtics) ? (rb_on.slip_cooldown - (uint32_t)realtics) : 0;
 
 	if (!RB_OnlineCanRun())
 	{
@@ -1005,9 +1055,10 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 			RB_OnlineRestoreToConfirmed();
 		if (rb_on.driving_camera0)
 		{
-			RB_OnlineFinalizeRenderView(true);
+			RB_OnlineSetupViewFrame();
 			rb_on.driving_camera0 = false;
 		}
+		rb_on.disp_lt_init = false;
 		rb_on.world_stalled = false;
 		rb_on.tail_depth = 0;
 		rb_on.pending_q_depth = 0;
@@ -1029,9 +1080,10 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 				RB_OnlineRestoreToConfirmed();
 				if (rb_on.driving_camera0)
 				{
-					RB_OnlineFinalizeRenderView(false);
+					RB_OnlineSetupViewFrame();
 					rb_on.driving_camera0 = false;
 				}
+				rb_on.disp_lt_init = false;
 				rb_on.world_stalled = false;
 				rb_on.total_stall_pauses++;
 				rb_on.tail_depth = 0;
@@ -1042,6 +1094,7 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		else if (rb_on.ticks_without_confirm > RB_ONLINE_STALL_TICS)
 		{
 			rb_on.driving_camera0 = false;
+			rb_on.disp_lt_init = false;
 			rb_on.world_stalled = false;
 			CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 			return;
@@ -1063,9 +1116,10 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 			RB_OnlineRestoreToConfirmed();
 		if (rb_on.driving_camera0)
 		{
-			RB_OnlineFinalizeRenderView(true);
+			RB_OnlineSetupViewFrame();
 			rb_on.driving_camera0 = false;
 		}
+		rb_on.disp_lt_init = false;
 		rb_on.world_stalled = false;
 		rb_on.tail_depth = pure_mode ? 0 : target_horizon;
 		rb_on.last_frame_rb_us = 0;
@@ -1073,36 +1127,113 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		return;
 	}
 
-	desired_full = (target_horizon < rb_on.governed_cap) ? target_horizon : rb_on.governed_cap;
 	t_frame0 = I_GetPreciseTime();
 
+	// Compute the strictly monotonic 35 Hz display clock target (desired_lt):
+	// Decoupled from server packet bursts so wild jitter NEVER freezes, teleports +4, or rewinds time!
+	base_conf_lt = (rb_on.speculating && confirmed_now == 0) ? rb_on.confirmed_lt : leveltime;
+	local_head_lt = base_conf_lt + target_horizon;
+
+	if (!pure_mode)
+	{
+		// Hybrid mode: cover governed_cap ticks in full BLua and hand any remaining tail to cl_predict.c
+		desired_full = (target_horizon < rb_on.governed_cap) ? target_horizon : rb_on.governed_cap;
+		desired_lt = base_conf_lt + desired_full;
+	}
+	else
+	{
+		if (!rb_on.disp_lt_init || rb_on.disp_lt + RB_ONLINE_STALL_TICS < base_conf_lt)
+		{
+			uint32_t init_d = (target_horizon < rb_on.governed_cap) ? target_horizon : rb_on.governed_cap;
+			if (init_d == 0) init_d = 1;
+			rb_on.disp_lt = base_conf_lt + init_d;
+			rb_on.disp_lt_init = true;
+			rb_on.catchup_streak = 0;
+			rb_on.slip_cooldown = 0;
+			desired_lt = rb_on.disp_lt;
+		}
+		else
+		{
+			// Steady +realtics advance locked to local 35 Hz wall clock
+			desired_lt = rb_on.disp_lt + realtics;
+		}
+
+		// Never exceed the pending local input queue
+		if (desired_lt > local_head_lt)
+			desired_lt = local_head_lt;
+
+		// Never fall behind confirmed server time (if a giant burst pushed T_conf past disp_lt)
+		if (desired_lt < base_conf_lt + 1u)
+			desired_lt = base_conf_lt + 1u;
+
+		desired_full = (uint32_t)(desired_lt - base_conf_lt);
+
+		if (confirmed_now > 0)
+		{
+			// Path B gentle horizon regulation (NEVER goes backward: at most holds 1 tick during sustained overload!)
+			uint32_t soft_cap = rb_on.governed_cap + RB_ONLINE_BURST_CUSHION;
+			if (desired_full > soft_cap)
+			{
+				rb_on.catchup_streak = 0;
+				if (desired_lt > rb_on.disp_lt
+					&& (rb_on.slip_cooldown == 0 || desired_full > soft_cap + 4u))
+				{
+					// Slip by holding 1 tick (never rewinding!) so replay depth eases back into CPU budget
+					desired_lt = rb_on.disp_lt;
+					if (desired_lt < base_conf_lt + 1u)
+						desired_lt = base_conf_lt + 1u;
+					desired_full = (uint32_t)(desired_lt - base_conf_lt);
+					rb_on.slip_cooldown = (desired_full > soft_cap + 4u) ? 4u : 18u;
+				}
+			}
+			else if (desired_full < rb_on.governed_cap && desired_lt < local_head_lt)
+			{
+				// Gently recover 1 tick of latency every ~0.7s when CPU has steady headroom
+				rb_on.catchup_streak++;
+				if (rb_on.catchup_streak >= 25u)
+				{
+					desired_lt++;
+					desired_full = (uint32_t)(desired_lt - base_conf_lt);
+					rb_on.catchup_streak = 0;
+				}
+			}
+			else
+			{
+				rb_on.catchup_streak = 0;
+			}
+		}
+	}
+
 	// PATH A: Zero-restore incremental +1 tick advance when no confirmed packets arrived this frame!
+	// Stepping +1 tick on the already-live speculative world costs only 1 tick (~0.7ms),
+	// so ALWAYS advance during jitter holds to eliminate freeze-then-burst lurches!
 	if (rb_on.speculating && confirmed_now == 0)
 	{
 		if (desired_full > rb_on.spec_depth)
 		{
 			uint32_t budget_us = (uint32_t)cv_rb_budget_ms.value * 1000u;
-			uint32_t deadline_us = (budget_us * 3u) / 2u;
+			uint32_t deadline_us = (budget_us * 2u > 16000u) ? (budget_us * 2u) : 16000u;
 
 			for (k = rb_on.spec_depth; k < desired_full; k++)
 			{
-				if (k > rb_on.spec_depth && RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0) >= deadline_us)
+				dboolean is_last = (k + 1u == desired_full)
+					|| (k > rb_on.spec_depth && RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0) >= deadline_us);
+				RB_OnlineStepOneSpecTic(&pending[k].cmd, k, is_last);
+				rb_on.spec_depth = k + 1u;
+				rb_on.total_inc_ticks++;
+				if (is_last && k + 1u < desired_full)
 				{
 					rb_on.total_deadline_breaks++;
 					break;
 				}
-				RB_OnlineStepOneSpecTic(&pending[k].cmd, k, (k + 1u == desired_full));
-				rb_on.spec_depth = k + 1u;
-				rb_on.total_inc_ticks++;
 			}
 			rb_on.spec_lt = leveltime;
 			rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > rb_on.spec_depth) ? (target_horizon - rb_on.spec_depth) : 0);
 			if (rb_on.tail_depth == 0)
 			{
-				dboolean advanced = (rb_on.spec_lt != rb_on.last_finalized_lt);
-				rb_on.world_stalled = !advanced;
+				rb_on.world_stalled = (rb_on.spec_lt == rb_on.last_finalized_lt);
 				rb_on.driving_camera0 = true;
-				RB_OnlineFinalizeRenderView(advanced);
+				RB_OnlineFinalizeRenderView();
 			}
 			else
 			{
@@ -1123,15 +1254,17 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 	else
 	{
 		// PATH B: Confirmed ticks ran (or first speculative frame) — take 1 fresh restore point at T_conf
-		// and replay forward up to desired_full ticks (coalesced across any burst of confirmed packets!).
+		// and replay forward to desired_lt, stepping camera[0] 1:1 on every tick.
 		uint32_t budget_us = (uint32_t)cv_rb_budget_ms.value * 1000u;
-		uint32_t deadline_us = (budget_us * 3u) / 2u;
+		uint32_t emergency_deadline_us = (budget_us * 3u > 24000u) ? (budget_us * 3u) : 24000u;
 		uint32_t simulated = 0;
 
 		if (rb_on.speculating)
 			RB_OnlineRestoreToConfirmed();
 
 		rb_on.saved_localangle0 = localangle[0];
+		rb_on.confirmed_cam0 = camera[0];
+		rb_on.confirmed_cam0_valid = true;
 		rb_on.confirmed_lt = leveltime;
 		if (RB_LuaArenaActive())
 		{
@@ -1144,7 +1277,7 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		{
 			if (rb_on.driving_camera0)
 			{
-				RB_OnlineFinalizeRenderView(true);
+				RB_OnlineSetupViewFrame();
 				rb_on.driving_camera0 = false;
 			}
 			rb_on.world_stalled = false;
@@ -1153,27 +1286,31 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 			return;
 		}
 
-		// Set tail_depth ahead of reconciliation so Pure mode always enables local/rival smoothing
 		rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > desired_full) ? (target_horizon - desired_full) : 0);
-		rb_on.reconcile_shifted = false;
 
-		// Check if T_conf itself equals the previous displayed tick (e.g. burst drained queue to 0)
+		// Check if T_conf itself equals the previous displayed tick
 		RB_OnlineReconcileAtCurrentTic();
 
 		for (k = 0; k < desired_full; k++)
 		{
-			dboolean is_last = (k + 1u == desired_full);
-			if (k > 0 && RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0) >= deadline_us)
-			{
-				rb_on.total_deadline_breaks++;
-				break;
-			}
+			// Never cut Path B short before reaching at least rb_on.disp_lt (prevents backward time jumps!)
+			dboolean past_floor = (!rb_on.disp_lt_init || (leveltime + 1u >= rb_on.disp_lt));
+			dboolean emergency_stop = (k > 0 && past_floor
+				&& RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0) >= emergency_deadline_us);
+			dboolean is_last = (k + 1u == desired_full) || emergency_stop;
+
 			RB_OnlineStepOneSpecTic(&pending[k].cmd, k, is_last);
 			simulated = k + 1u;
 
 			// Exact same-tick reconciliation: compare pre-rollback pose at prev_disp_lt with new world at prev_disp_lt!
 			if (rb_on.prev_disp_valid && leveltime == rb_on.prev_disp_lt)
 				RB_OnlineReconcileAtCurrentTic();
+
+			if (emergency_stop)
+			{
+				rb_on.total_deadline_breaks++;
+				break;
+			}
 		}
 
 		rb_on.speculating = (simulated > 0);
@@ -1187,10 +1324,9 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		{
 			if (rb_on.tail_depth == 0)
 			{
-				dboolean advanced = (rb_on.spec_lt != rb_on.last_finalized_lt);
-				rb_on.world_stalled = !advanced;
+				rb_on.world_stalled = (rb_on.spec_lt == rb_on.last_finalized_lt);
 				rb_on.driving_camera0 = true;
-				RB_OnlineFinalizeRenderView(advanced);
+				RB_OnlineFinalizeRenderView();
 			}
 			else
 			{
@@ -1204,7 +1340,7 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 			RB_WorldSnapshotDiscard();
 			if (rb_on.driving_camera0)
 			{
-				RB_OnlineFinalizeRenderView(true);
+				RB_OnlineSetupViewFrame();
 				rb_on.driving_camera0 = false;
 			}
 			rb_on.world_stalled = false;
