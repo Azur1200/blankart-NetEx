@@ -400,7 +400,18 @@ dboolean EV_DoPolyObjFade(polyfadedata_t *);
 
 extern polyobj_t *PolyObjects;
 extern int32_t numPolyObjects;
+extern size_t *polyobj_validcount;
 extern polymaplink_t **polyblocklinks; // polyobject blockmap
+
+FUNCINLINE static ATTRINLINE size_t *R_PolyobjValidCountPtr(polyobj_t *po)
+{
+	if (LIKELY(polyobj_validcount && PolyObjects && numPolyObjects > 0
+		&& po >= PolyObjects && po < PolyObjects + numPolyObjects))
+		return &polyobj_validcount[(size_t)(po - PolyObjects)];
+	return &po->validcount;
+}
+
+#define POLYOBJ_VC(p) (*R_PolyobjValidCountPtr(p))
 
 #ifdef __cplusplus
 } // extern "C"

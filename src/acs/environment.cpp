@@ -400,7 +400,7 @@ ACSVM::Word Environment::callSpecImpl
 		}
 	);
 
-	activator_t *activator = static_cast<activator_t *>(Z_Calloc(sizeof(activator_t), PU_LEVEL, nullptr));
+	activator_t *activator = static_cast<activator_t *>(Z_Calloc(sizeof(activator_t), PU_LEVEL_HOT, nullptr));
 	auto __ = srb2::finally(
 		[info, activator]()
 		{

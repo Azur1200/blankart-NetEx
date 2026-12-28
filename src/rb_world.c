@@ -47,13 +47,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define RB_LEVEL_ARENA_RESERVE_BYTES   (256u * 1024u * 1024u)
-#define RB_LEVEL_ARENA_INIT_BYTES      (16u * 1024u * 1024u)
-#define RB_LEVEL_ARENA_MAX_UNDO_BYTES  (64u * 1024u * 1024u)
-#define RB_ACS_SNAP_BUF_BYTES          (512u * 1024u)
+#define RB_LEVEL_ARENA_RESERVE_BYTES    (256u * 1024u * 1024u)
+#define RB_LEVEL_ARENA_INIT_BYTES       (16u * 1024u * 1024u)
+#define RB_LEVEL_ARENA_MAX_UNDO_BYTES   (64u * 1024u * 1024u)
+#define RB_HOT_ARENA_RESERVE_BYTES      (128u * 1024u * 1024u)
+#define RB_HOT_ARENA_INIT_BYTES         (8u * 1024u * 1024u)
+#define RB_HOT_ARENA_MAX_UNDO_BYTES     (32u * 1024u * 1024u)
+#define RB_AUTO_FULLCOPY_LIMIT_BYTES    (6u * 1024u * 1024u)
+#define RB_ACS_SNAP_BUF_BYTES           (512u * 1024u)
 
 static rb_arena_t *g_level_arena = NULL;
 static dboolean g_level_arena_init_attempted = false;
+static rb_arena_t *g_hot_arena = NULL;
+static dboolean g_hot_arena_init_attempted = false;
 
 static uint32_t RB_WorldPreciseToUs(precise_t ticks)
 {
@@ -68,12 +74,25 @@ static void RB_EnsureLevelArena(void)
 	if (g_level_arena || g_level_arena_init_attempted)
 		return;
 	g_level_arena_init_attempted = true;
-	g_level_arena = RB_ArenaCreate("pu_level",
+	g_level_arena = RB_ArenaCreate("pu_level_map",
 		RB_LEVEL_ARENA_RESERVE_BYTES,
 		RB_LEVEL_ARENA_INIT_BYTES,
 		RB_LEVEL_ARENA_MAX_UNDO_BYTES);
 	if (!g_level_arena)
-		CONS_Alert(CONS_WARNING, "RB_EnsureLevelArena: arena creation failed; falling back to libc heap.\n");
+		CONS_Alert(CONS_WARNING, "RB_EnsureLevelArena: map arena creation failed; falling back to libc heap.\n");
+}
+
+static void RB_EnsureHotArena(void)
+{
+	if (g_hot_arena || g_hot_arena_init_attempted)
+		return;
+	g_hot_arena_init_attempted = true;
+	g_hot_arena = RB_ArenaCreate("pu_level_hot",
+		RB_HOT_ARENA_RESERVE_BYTES,
+		RB_HOT_ARENA_INIT_BYTES,
+		RB_HOT_ARENA_MAX_UNDO_BYTES);
+	if (!g_hot_arena)
+		CONS_Alert(CONS_WARNING, "RB_EnsureHotArena: hot arena creation failed; falling back to libc heap.\n");
 }
 
 dboolean RB_LevelArenaEnabled(void)
@@ -104,14 +123,63 @@ dboolean RB_LevelArenaOwnsPtr(const void *ptr)
 	return RB_ArenaOwnsPtr(g_level_arena, ptr);
 }
 
+dboolean RB_HotArenaEnabled(void)
+{
+	if (!g_hot_arena && !g_hot_arena_init_attempted)
+		RB_EnsureHotArena();
+	return (g_hot_arena != NULL);
+}
+
+void *RB_HotArenaAlloc(size_t size)
+{
+	if (!g_hot_arena)
+		RB_EnsureHotArena();
+	if (!g_hot_arena)
+		return NULL;
+	return RB_ArenaAlloc(g_hot_arena, size);
+}
+
+void RB_HotArenaFree(void *ptr)
+{
+	if (!g_hot_arena || !ptr)
+		return;
+	RB_ArenaFree(g_hot_arena, ptr);
+}
+
+dboolean RB_HotArenaOwnsPtr(const void *ptr)
+{
+	return RB_ArenaOwnsPtr(g_hot_arena, ptr);
+}
+
 uint64_t RB_LevelArenaHashBytes(size_t *out_hashed_bytes)
 {
-	return RB_ArenaHashBytes(g_level_arena, out_hashed_bytes);
+	size_t map_b = 0, hot_b = 0;
+	uint64_t hm = RB_ArenaHashBytes(g_level_arena, &map_b);
+	uint64_t hh = RB_ArenaHashBytes(g_hot_arena, &hot_b);
+	uint64_t h = 14695981039346656037ULL;
+	uint8_t mix[16];
+	size_t i;
+
+	memcpy(mix, &hm, 8);
+	memcpy(mix + 8, &hh, 8);
+	for (i = 0; i < sizeof(mix); i++)
+	{
+		h ^= (uint64_t)mix[i];
+		h *= 1099511628211ULL;
+	}
+	if (out_hashed_bytes)
+		*out_hashed_bytes = map_b + hot_b;
+	return h;
 }
 
 void RB_LevelGetArenaStats(rb_arena_stats_t *out)
 {
 	RB_ArenaGetStats(g_level_arena, out);
+}
+
+void RB_HotGetArenaStats(rb_arena_stats_t *out)
+{
+	RB_ArenaGetStats(g_hot_arena, out);
 }
 
 // =========================================================================
@@ -146,7 +214,7 @@ typedef struct rb_world_snapshot_s
 
 	void *freeblocks_snap;
 	void *freeiters_snap;
-	size_t validcount_snap;
+	// Note: validcount is stored in PU_LEVEL_RENDER side arrays and advances monotonically (never rewound).
 
 	tm_t g_tm_snap;
 	msecnode_t *sector_list_snap;
@@ -183,6 +251,8 @@ typedef struct rb_world_snapshot_s
 	player_t players_snap[MAXPLAYERS];
 	dboolean playeringame_snap[MAXPLAYERS];
 	botdata_t botdata_snap[MAXPLAYERS];
+	uint32_t newcol_overlap_snap[MAXPLAYERS];
+	uint32_t newcol_lua_blocked_snap[MAXPLAYERS];
 	int32_t players_racing_snap;
 	fixed_t positionfactor_snap;
 	uint16_t ranksort_positions_snap[MAXPLAYERS];
@@ -282,6 +352,8 @@ void RB_LevelArenaReset(void)
 		RB_WorldSnapshotDiscard();
 	if (g_level_arena)
 		RB_ArenaReset(g_level_arena);
+	if (g_hot_arena)
+		RB_ArenaReset(g_hot_arena);
 }
 
 static void RB_SaveRankScores(rb_world_snapshot_t *ws)
@@ -395,7 +467,12 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 	precise_t t0;
 	size_t i;
 
-	if (ws->active || !g_level_arena || gamestate != GS_LEVEL)
+	if (ws->active || gamestate != GS_LEVEL)
+		return false;
+
+	RB_EnsureLevelArena();
+	RB_EnsureHotArena();
+	if (!g_level_arena || !g_hot_arena)
 		return false;
 
 	t0 = I_GetPreciseTime();
@@ -421,7 +498,6 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 	memcpy(ws->skyboxcenterpnts_snap, skyboxcenterpnts, sizeof(skyboxcenterpnts));
 
 	P_RB_SaveMapUtlState(&ws->freeblocks_snap, &ws->freeiters_snap);
-	ws->validcount_snap = validcount;
 
 	ws->g_tm_snap = g_tm;
 	ws->sector_list_snap = sector_list;
@@ -450,6 +526,7 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 	memcpy(ws->players_snap, players, sizeof(players));
 	memcpy(ws->playeringame_snap, playeringame, sizeof(playeringame));
 	memcpy(ws->botdata_snap, K_GetBotData(0), sizeof(ws->botdata_snap));
+	K_RB_SaveNewColState(ws->newcol_overlap_snap, ws->newcol_lua_blocked_snap);
 	ws->players_racing_snap = players_racing;
 	ws->positionfactor_snap = positionfactor;
 	memcpy(ws->ranksort_positions_snap, ranksort_positions, sizeof(ranksort_positions));
@@ -544,17 +621,51 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 		}
 	}
 
-	// 4. Arm dirty-page snapshots on BOTH contiguous arenas (Level + Lua VM)
-	if (!RB_ArenaSnapshotBegin(g_level_arena, mode))
-		return false;
-
-	if (RB_LuaArenaActive())
+	// 4. Arm snapshots on all three contiguous arenas:
+	//    - g_level_arena (mostly-static map geometry, 8-29 MB): PageFault / MEM_WRITE_WATCH
+	//    - g_hot_arena (per-tick dynamic heap, ~1.5-3 MB): auto-FullCopy if <= 6 MB (zero SIGSEGV!)
+	//    - g_lua_arena (BLua VM heap, ~0.5-2.5 MB): auto-FullCopy if <= 6 MB (zero SIGSEGV!)
 	{
-		if (!RB_LuaSnapshotBeginMode(mode))
+		rb_arena_mode_t map_mode = mode;
+		rb_arena_mode_t hot_mode = mode;
+		rb_arena_mode_t lua_mode = mode;
+
+		if (mode == RB_ARENA_MODE_PAGEFAULT)
+		{
+			rb_arena_stats_t hst, lst;
+			RB_ArenaGetStats(g_hot_arena, &hst);
+			if (hst.used_bytes <= RB_AUTO_FULLCOPY_LIMIT_BYTES)
+				hot_mode = RB_ARENA_MODE_FULLCOPY;
+
+			if (RB_LuaArenaActive())
+			{
+				RB_LuaGetArenaStats(&lst);
+				if (lst.used_bytes <= RB_AUTO_FULLCOPY_LIMIT_BYTES)
+					lua_mode = RB_ARENA_MODE_FULLCOPY;
+			}
+		}
+
+		if (!RB_ArenaSnapshotBegin(g_level_arena, map_mode))
+			return false;
+
+		if (!RB_ArenaSnapshotBegin(g_hot_arena, hot_mode))
 		{
 			RB_ArenaSnapshotDiscard(g_level_arena);
 			return false;
 		}
+
+		if (RB_LuaArenaActive())
+		{
+			if (!RB_LuaSnapshotBeginMode(lua_mode))
+			{
+				RB_ArenaSnapshotDiscard(g_hot_arena);
+				RB_ArenaSnapshotDiscard(g_level_arena);
+				return false;
+			}
+		}
+
+		ws->stats.hot_used_fullcopy = (hot_mode == RB_ARENA_MODE_FULLCOPY);
+		ws->stats.lua_used_fullcopy = (lua_mode == RB_ARENA_MODE_FULLCOPY);
 	}
 
 	ws->active = true;
@@ -575,18 +686,19 @@ dboolean RB_WorldSnapshotRestore(void)
 {
 	rb_world_snapshot_t *ws = &g_wsnap;
 	precise_t t0;
-	rb_arena_stats_t lvl_st, lua_st;
-	dboolean lvl_ok, lua_ok = true;
+	rb_arena_stats_t lvl_st, hot_st, lua_st;
+	dboolean lvl_ok, hot_ok, lua_ok = true;
 	size_t i;
 
-	if (!ws->active || !g_level_arena)
+	if (!ws->active || !g_level_arena || !g_hot_arena)
 		return false;
 
 	t0 = I_GetPreciseTime();
 	RB_SetRestoring(true);
 
-	// 1. Restore BOTH contiguous arenas FIRST so all in-arena objects, links, and refcounts revert bit-for-bit
+	// 1. Restore all contiguous arenas FIRST so all in-arena objects, links, and refcounts revert bit-for-bit
 	lvl_ok = RB_ArenaSnapshotRestore(g_level_arena);
+	hot_ok = RB_ArenaSnapshotRestore(g_hot_arena);
 	if (RB_LuaArenaActive())
 		lua_ok = RB_LuaSnapshotRestore();
 
@@ -612,7 +724,6 @@ dboolean RB_WorldSnapshotRestore(void)
 	memcpy(skyboxcenterpnts, ws->skyboxcenterpnts_snap, sizeof(skyboxcenterpnts));
 
 	P_RB_RestoreMapUtlState(ws->freeblocks_snap, ws->freeiters_snap);
-	validcount = ws->validcount_snap;
 
 	g_tm = ws->g_tm_snap;
 	sector_list = ws->sector_list_snap;
@@ -641,6 +752,7 @@ dboolean RB_WorldSnapshotRestore(void)
 	memcpy(players, ws->players_snap, sizeof(players));
 	memcpy(playeringame, ws->playeringame_snap, sizeof(playeringame));
 	memcpy(K_GetBotData(0), ws->botdata_snap, sizeof(ws->botdata_snap));
+	K_RB_RestoreNewColState(ws->newcol_overlap_snap, ws->newcol_lua_blocked_snap);
 	players_racing = ws->players_racing_snap;
 	positionfactor = ws->positionfactor_snap;
 	memcpy(ranksort_positions, ws->ranksort_positions_snap, sizeof(ranksort_positions));
@@ -730,39 +842,47 @@ dboolean RB_WorldSnapshotRestore(void)
 	RB_SetRestoring(false);
 
 	RB_ArenaGetStats(g_level_arena, &lvl_st);
+	RB_ArenaGetStats(g_hot_arena, &hot_st);
 	RB_LuaGetArenaStats(&lua_st);
 
 	ws->active = false;
 	ws->stats.snapshot_active = false;
 	ws->stats.last_lvl_dirty_pages = lvl_st.last_dirty_pages;
 	ws->stats.last_lvl_dirty_kb = lvl_st.last_dirty_kb;
+	ws->stats.last_hot_dirty_pages = hot_st.last_dirty_pages;
+	ws->stats.last_hot_dirty_kb = hot_st.last_dirty_kb;
 	ws->stats.last_lua_dirty_pages = lua_st.last_dirty_pages;
 	ws->stats.last_lua_dirty_kb = lua_st.last_dirty_kb;
 	ws->stats.last_restore_us = RB_WorldPreciseToUs(I_GetPreciseTime() - t0);
 
-	return (lvl_ok && lua_ok);
+	return (lvl_ok && hot_ok && lua_ok);
 }
 
 void RB_WorldSnapshotDiscard(void)
 {
 	rb_world_snapshot_t *ws = &g_wsnap;
-	rb_arena_stats_t lvl_st, lua_st;
+	rb_arena_stats_t lvl_st, hot_st, lua_st;
 
 	if (!ws->active)
 		return;
 
 	if (g_level_arena)
 		RB_ArenaSnapshotDiscard(g_level_arena);
+	if (g_hot_arena)
+		RB_ArenaSnapshotDiscard(g_hot_arena);
 	if (RB_LuaArenaActive())
 		RB_LuaSnapshotDiscard();
 
 	RB_ArenaGetStats(g_level_arena, &lvl_st);
+	RB_ArenaGetStats(g_hot_arena, &hot_st);
 	RB_LuaGetArenaStats(&lua_st);
 
 	ws->active = false;
 	ws->stats.snapshot_active = false;
 	ws->stats.last_lvl_dirty_pages = lvl_st.last_dirty_pages;
 	ws->stats.last_lvl_dirty_kb = lvl_st.last_dirty_kb;
+	ws->stats.last_hot_dirty_pages = hot_st.last_dirty_pages;
+	ws->stats.last_hot_dirty_kb = hot_st.last_dirty_kb;
 	ws->stats.last_lua_dirty_pages = lua_st.last_dirty_pages;
 	ws->stats.last_lua_dirty_kb = lua_st.last_dirty_kb;
 }

@@ -664,6 +664,9 @@ panelcollide_t K_GetPanelGrazeType(void);
 
 vector3_t K_GetAngledOffset(angle_t angle, fixed_t scale, fixed_t lateral, fixed_t vertical);
 
+void K_RB_SaveNewColState(uint32_t out_overlap[MAXPLAYERS], uint32_t out_lua_blocked[MAXPLAYERS]);
+void K_RB_RestoreNewColState(const uint32_t in_overlap[MAXPLAYERS], const uint32_t in_lua_blocked[MAXPLAYERS]);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

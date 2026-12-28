@@ -34,6 +34,7 @@
 #include "v_video.h"
 #include "st_stuff.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "command.h"
 #include "m_random.h"
 #include "k_objects.h"
@@ -722,8 +723,8 @@ static dboolean isDisplayPlayerAttacker(player_t* p)
 }
 
 static dboolean canUseHudfeed(void) {
-	// [Netcode] Skip adding killfeed entries during local prediction
-	if (dedicated || rendermode == render_none || P_IsPredicting()) return false;
+	// [Netcode] Skip adding killfeed entries during local prediction or speculative rollback
+	if (dedicated || rendermode == render_none || P_IsPredicting() || RB_IsSpeculative()) return false;
 	return cv_hudfeed_enabled.value;
 }
 

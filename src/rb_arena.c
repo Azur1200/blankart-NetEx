@@ -105,6 +105,7 @@ struct rb_arena_s
 #ifdef _WIN32
 	void **win_watch_addrs;
 	size_t win_watch_cap;
+	size_t win_baseline_bytes; // persistent clean baseline synced with MEM_WRITE_WATCH
 #endif
 
 	// Telemetry
@@ -488,6 +489,9 @@ void RB_ArenaReset(rb_arena_t *a)
 	hdr->brk = RB_HdrStartOffset();
 	hdr->live_bytes = 0;
 	hdr->live_count = 0;
+#ifdef _WIN32
+	a->win_baseline_bytes = 0;
+#endif
 }
 
 static size_t RB_NeededBlockSize(size_t payload_size)
@@ -810,15 +814,60 @@ dboolean RB_ArenaSnapshotBegin(rb_arena_t *a, rb_arena_mode_t mode)
 			return false;
 		memcpy(a->full_snap_buf, a->base, used_pages_bytes);
 		a->snap_protected_bytes = 0;
+#ifdef _WIN32
+		a->win_baseline_bytes = 0;
+#endif
 	}
 	else
 	{
 #ifdef _WIN32
-		// Windows: keep a baseline copy in full_snap_buf and reset write-watch bits
+		// Windows persistent-baseline MEM_WRITE_WATCH:
+		// First snapshot copies the active watermark once; subsequent snapshots refresh ONLY
+		// pages dirtied since the previous restore/discard (plus any newly grown tail).
 		if (!RB_EnsureFullSnapBuf(a, used_pages_bytes))
 			return false;
-		memcpy(a->full_snap_buf, a->base, used_pages_bytes);
-		ResetWriteWatch(a->base, used_pages_bytes);
+
+		if (a->win_baseline_bytes == 0)
+		{
+			memcpy(a->full_snap_buf, a->base, used_pages_bytes);
+			ResetWriteWatch(a->base, used_pages_bytes);
+			a->win_baseline_bytes = used_pages_bytes;
+		}
+		else
+		{
+			size_t overlap = (used_pages_bytes < a->win_baseline_bytes)
+				? used_pages_bytes : a->win_baseline_bytes;
+			ULONG_PTR count = (ULONG_PTR)a->win_watch_cap;
+			DWORD gran = 0;
+
+			if (overlap > 0
+				&& GetWriteWatch(WRITE_WATCH_FLAG_RESET, a->base, overlap,
+					a->win_watch_addrs, &count, &gran) == 0
+				&& count < (ULONG_PTR)a->win_watch_cap)
+			{
+				uint32_t wi;
+				for (wi = 0; wi < (uint32_t)count; wi++)
+				{
+					uintptr_t paddr = (uintptr_t)a->win_watch_addrs[wi];
+					size_t off = (size_t)(paddr - (uintptr_t)a->base);
+					if (off + a->page_size <= overlap)
+						memcpy(a->full_snap_buf + off, a->base + off, a->page_size);
+				}
+				if (used_pages_bytes > a->win_baseline_bytes)
+				{
+					size_t grow_off = a->win_baseline_bytes;
+					size_t grow_len = used_pages_bytes - grow_off;
+					memcpy(a->full_snap_buf + grow_off, a->base + grow_off, grow_len);
+					ResetWriteWatch(a->base + grow_off, grow_len);
+				}
+			}
+			else
+			{
+				memcpy(a->full_snap_buf, a->base, used_pages_bytes);
+				ResetWriteWatch(a->base, used_pages_bytes);
+			}
+			a->win_baseline_bytes = used_pages_bytes;
+		}
 		a->snap_protected_bytes = used_pages_bytes;
 #else
 		// Linux: arm SIGSEGV handler and write-protect [base, base + used_pages_bytes)
@@ -879,6 +928,10 @@ dboolean RB_ArenaSnapshotRestore(rb_arena_t *a)
 			memcpy(a->base, a->full_snap_buf, a->snap_used_bytes);
 			dcount = (uint32_t)(a->snap_used_bytes / a->page_size);
 		}
+		// Clear write-watch bits dirtied by the restore memcpy so the next snapshot
+		// sees ONLY pages mutated during the upcoming confirmed tick(s).
+		ResetWriteWatch(a->base, a->snap_protected_bytes);
+		a->win_baseline_bytes = a->snap_used_bytes;
 		a->snapshot_active = false;
 #else
 		// Disarm first and restore RW access across the protected window

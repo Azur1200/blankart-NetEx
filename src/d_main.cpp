@@ -1163,7 +1163,9 @@ void D_SRB2Loop(void)
 		{
 			renderdeltatics = FLOAT_TO_FIXED(deltatics);
 
-			const dboolean lagging = ((deltatics >= 1.0) || (hu_stopped && !CL_PredIsSmoothingActive() && !RB_OnlineIsSpeculating()));
+			const dboolean lagging = ((deltatics >= 1.0)
+				|| RB_OnlineIsWorldStalled()
+				|| (hu_stopped && !CL_PredIsSmoothingActive() && !RB_OnlineIsSpeculating()));
 
 			// [Netcode] Single monotonic clock read per frame (Odamex/ezQuake model):
 			// Avoid calling I_UpdateTime() a second time here so g_time.timefrac never wraps

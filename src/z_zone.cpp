@@ -84,10 +84,10 @@ static constexpr size_t kLevelMedPoolBlockSize = sizeof(precipmobj_t);
 static constexpr size_t kLevelSmallPoolBlockSize = 128;
 static constexpr size_t kLevelTinyPoolBlockSize = 64;
 
-static srb2::PoolAllocator g_level_large_pool { kLevelLargePoolBlockSize, 1024, PU_LEVEL };
-static srb2::PoolAllocator g_level_med_pool { kLevelMedPoolBlockSize, 32768, PU_LEVEL };
-static srb2::PoolAllocator g_level_small_pool { kLevelSmallPoolBlockSize, 4096, PU_LEVEL };
-static srb2::PoolAllocator g_level_tiny_pool { kLevelTinyPoolBlockSize, 8192, PU_LEVEL };
+static srb2::PoolAllocator g_level_large_pool { kLevelLargePoolBlockSize, 1024, PU_LEVEL_HOT };
+static srb2::PoolAllocator g_level_med_pool { kLevelMedPoolBlockSize, 32768, PU_LEVEL_HOT };
+static srb2::PoolAllocator g_level_small_pool { kLevelSmallPoolBlockSize, 4096, PU_LEVEL_HOT };
+static srb2::PoolAllocator g_level_tiny_pool { kLevelTinyPoolBlockSize, 8192, PU_LEVEL_HOT };
 
 //
 // Function prototypes
@@ -179,10 +179,13 @@ void Z_Free2(void *ptr, const char *file, int32_t line)
 	block->prev->next = block->next;
 	block->next->prev = block->prev;
 	TracyCFree(block);
-	const bool in_rb_arena = RB_LevelArenaOwnsPtr(block);
+	const bool in_hot_arena = RB_HotArenaOwnsPtr(block);
+	const bool in_map_arena = (!in_hot_arena && RB_LevelArenaOwnsPtr(block));
 	I_unlock_mutex(alloc_mutex);
 
-	if (in_rb_arena)
+	if (in_hot_arena)
+		RB_HotArenaFree(block);
+	else if (in_map_arena)
 		RB_LevelArenaFree(block);
 	else
 		free(block);
@@ -242,7 +245,13 @@ void *Z_Malloc2(size_t size, int32_t tag, void *user, int32_t alignbits,
 #endif
 
 	const size_t alloc_bytes = sizeof (memblock_t) + ALIGNPAD + size;
-	if ((tag == PU_LEVEL || tag == PU_LEVSPEC) && RB_LevelArenaEnabled())
+	if ((tag == PU_LEVEL_HOT || tag == PU_LEVSPEC) && RB_HotArenaEnabled())
+	{
+		block = (memblock_t*)RB_HotArenaAlloc(alloc_bytes);
+		if (block == NULL)
+			I_Error("Out of hot level rollback arena memory allocating %s bytes", sizeu1(size));
+	}
+	else if (tag == PU_LEVEL && RB_LevelArenaEnabled())
 	{
 		block = (memblock_t*)RB_LevelArenaAlloc(alloc_bytes);
 		if (block == NULL)
@@ -396,7 +405,8 @@ void Z_FreeTags(int32_t lowtag, int32_t hightag)
 	Z_CheckHeap(420);
 
 	// First, release all pools, since they can make allocations in zones.
-	if (PU_LEVEL >= lowtag && PU_LEVEL <= hightag)
+	if ((PU_LEVEL >= lowtag && PU_LEVEL <= hightag)
+		|| (PU_LEVEL_HOT >= lowtag && PU_LEVEL_HOT <= hightag))
 	{
 		g_level_large_pool.release();
 		g_level_med_pool.release();
@@ -420,6 +430,7 @@ void Z_FreeTags(int32_t lowtag, int32_t hightag)
 
 	if (PU_LEVEL >= lowtag && PU_LEVEL <= hightag
 		&& headlist[PU_LEVEL].next == &headlist[PU_LEVEL]
+		&& headlist[PU_LEVEL_HOT].next == &headlist[PU_LEVEL_HOT]
 		&& headlist[PU_LEVSPEC].next == &headlist[PU_LEVSPEC])
 	{
 		RB_LevelArenaReset();
@@ -594,7 +605,7 @@ void Z_ChangeTag(void *ptr, int32_t tag)
 #ifdef PARANOIA
 	if (block->id != ZONEID) I_Error("Z_ChangeTag at %s:%d: wrong id", file, line);
 #endif
-	I_Assert(!RB_LevelArenaOwnsPtr(block));
+	I_Assert(!RB_LevelArenaOwnsPtr(block) && !RB_HotArenaOwnsPtr(block));
 
 	if (tag >= PU_PURGELEVEL && block->user == NULL)
 		I_Error("Internal memory management error: "
@@ -696,6 +707,7 @@ static void Command_Memfree_f(void)
 	CONS_Printf(M_GetText("HUD graphics           : %7s KB\n"), sizeu1(Z_TagUsage(PU_HUDGFX)>>10));
 	CONS_Printf(M_GetText("Locked cache           : %7s KB\n"), sizeu1(Z_TagUsage(PU_CACHE)>>10));
 	CONS_Printf(M_GetText("Level                  : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVEL)>>10));
+	CONS_Printf(M_GetText("Level (hot/dynamic)    : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVEL_HOT)>>10));
 	CONS_Printf(M_GetText("Level (pooled)         : %7s KB\n"), sizeu1(Z_LevelPoolUsage()>>10));
 	CONS_Printf(M_GetText("Level (render/cache)   : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVEL_RENDER)>>10));
 	CONS_Printf(M_GetText("Special thinker        : %7s KB\n"), sizeu1(Z_TagUsage(PU_LEVSPEC)>>10));
@@ -787,7 +799,7 @@ void* Z_LevelPoolMalloc(size_t size)
 
 	if (p == nullptr)
 	{
-		p = Z_Malloc(size, PU_LEVEL, nullptr);
+		p = Z_Malloc(size, PU_LEVEL_HOT, nullptr);
 	}
 
 	return p;
@@ -824,9 +836,11 @@ void Z_LevelPoolFree(void* p, size_t size)
 void Z_RB_SaveLevelState(rb_zone_level_state_t *out)
 {
 	static_assert(sizeof(out->head_level) >= sizeof(memblock_t), "rb_zone_level_state_t head_level too small");
+	static_assert(sizeof(out->head_level_hot) >= sizeof(memblock_t), "rb_zone_level_state_t head_level_hot too small");
 	static_assert(sizeof(out->head_levspec) >= sizeof(memblock_t), "rb_zone_level_state_t head_levspec too small");
 
 	memcpy(out->head_level, &headlist[PU_LEVEL], sizeof(memblock_t));
+	memcpy(out->head_level_hot, &headlist[PU_LEVEL_HOT], sizeof(memblock_t));
 	memcpy(out->head_levspec, &headlist[PU_LEVSPEC], sizeof(memblock_t));
 
 	srb2::PoolAllocator *pools[4] = {
@@ -847,6 +861,7 @@ void Z_RB_SaveLevelState(rb_zone_level_state_t *out)
 void Z_RB_RestoreLevelState(const rb_zone_level_state_t *in)
 {
 	memcpy(&headlist[PU_LEVEL], in->head_level, sizeof(memblock_t));
+	memcpy(&headlist[PU_LEVEL_HOT], in->head_level_hot, sizeof(memblock_t));
 	memcpy(&headlist[PU_LEVSPEC], in->head_levspec, sizeof(memblock_t));
 
 	srb2::PoolAllocator *pools[4] = {

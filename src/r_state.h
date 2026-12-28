@@ -84,9 +84,11 @@ extern seg_t *segs;
 extern size_t numsectors;
 extern sector_t *sectors;
 extern sector_t *spawnsectors;
+extern size_t *sector_validcount;
 
 extern size_t numsubsectors;
 extern subsector_t *subsectors;
+extern size_t *subsector_validcount;
 
 extern size_t numnodes;
 extern node_t *nodes;
@@ -94,6 +96,32 @@ extern node_t *nodes;
 extern size_t numlines;
 extern line_t *lines;
 extern line_t *spawnlines;
+extern size_t *line_validcount;
+
+FUNCINLINE static ATTRINLINE size_t *R_SectorValidCountPtr(sector_t *sec)
+{
+	if (LIKELY(sector_validcount && sectors && sec >= sectors && sec < sectors + numsectors))
+		return &sector_validcount[(size_t)(sec - sectors)];
+	return &sec->validcount;
+}
+
+FUNCINLINE static ATTRINLINE size_t *R_SubsectorValidCountPtr(subsector_t *ss)
+{
+	if (LIKELY(subsector_validcount && subsectors && ss >= subsectors && ss < subsectors + numsubsectors))
+		return &subsector_validcount[(size_t)(ss - subsectors)];
+	return &ss->validcount;
+}
+
+FUNCINLINE static ATTRINLINE size_t *R_LineValidCountPtr(line_t *ld)
+{
+	if (LIKELY(line_validcount && lines && ld >= lines && ld < lines + numlines))
+		return &line_validcount[(size_t)(ld - lines)];
+	return &ld->validcount;
+}
+
+#define SECTOR_VC(s)     (*R_SectorValidCountPtr(s))
+#define SUBSECTOR_VC(ss) (*R_SubsectorValidCountPtr(ss))
+#define LINE_VC(l)       (*R_LineValidCountPtr(l))
 
 extern size_t numsides;
 extern side_t *sides;

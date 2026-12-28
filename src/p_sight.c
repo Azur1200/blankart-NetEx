@@ -137,10 +137,10 @@ static dboolean P_CrossSubsecPolyObj(polyobj_t *po, register los_t *los, registe
 		const vertex_t *v1,*v2;
 
 		// already checked other side?
-		if (line->validcount == validcount)
+		if (LINE_VC(line) == validcount)
 			continue;
 
-		line->validcount = validcount;
+		LINE_VC(line) = validcount;
 
 		// OPTIMIZE: killough 4/20/98: Added quick bounding-box rejection test
 		if (line->bbox[BOXLEFT  ] > los->bbox[BOXRIGHT ] ||
@@ -486,9 +486,9 @@ static dboolean P_CrossSubsector(size_t num, register los_t *los, register los_f
 		{
 			while (po)
 			{
-				if (po->validcount != validcount)
+				if (POLYOBJ_VC(po) != validcount)
 				{
-					po->validcount = validcount;
+					POLYOBJ_VC(po) = validcount;
 					if (!P_CrossSubsecPolyObj(po, los, funcs))
 						return false;
 				}
@@ -507,10 +507,10 @@ static dboolean P_CrossSubsector(size_t num, register los_t *los, register los_f
 			continue;
 
 		// already checked other side?
-		if (line->validcount == validcount)
+		if (LINE_VC(line) == validcount)
 			continue;
 
-		line->validcount = validcount;
+		LINE_VC(line) = validcount;
 
 		// OPTIMIZE: killough 4/20/98: Added quick bounding-box rejection test
 		if (line->bbox[BOXLEFT  ] > los->bbox[BOXRIGHT ] ||

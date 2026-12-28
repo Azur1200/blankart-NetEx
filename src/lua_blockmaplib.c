@@ -85,16 +85,16 @@ static uint8_t lib_searchBlockmap_Lines(lua_State *L, int32_t x, int32_t y, mobj
 	{
 		polyobj_t *po = plink->po;
 
-		if (po->validcount != validcount) // if polyobj hasn't been checked
+		if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 		{
 			size_t i;
-			po->validcount = validcount;
+			POLYOBJ_VC(po) = validcount;
 
 			for (i = 0; i < po->numLines; ++i)
 			{
-				if (po->lines[i]->validcount == validcount) // line has been checked
+				if (LINE_VC(po->lines[i]) == validcount) // line has been checked
 					continue;
-				po->lines[i]->validcount = validcount;
+				LINE_VC(po->lines[i]) = validcount;
 
 				lua_pushvalue(L, 1);
 				LUA_PushUserdata(L, thing, META_MOBJ);
@@ -128,10 +128,10 @@ static uint8_t lib_searchBlockmap_Lines(lua_State *L, int32_t x, int32_t y, mobj
 	{
 		ld = &lines[*list];
 
-		if (ld->validcount == validcount)
+		if (LINE_VC(ld) == validcount)
 			continue; // Line has already been checked.
 
-		ld->validcount = validcount;
+		LINE_VC(ld) = validcount;
 
 		lua_pushvalue(L, 1);
 		LUA_PushUserdata(L, thing, META_MOBJ);
@@ -175,9 +175,9 @@ static uint8_t lib_searchBlockmap_PolyObjs(lua_State *L, int32_t x, int32_t y, m
 	{
 		polyobj_t *po = plink->po;
 
-		if (po->validcount != validcount) // if polyobj hasn't been checked
+		if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 		{
-			po->validcount = validcount;
+			POLYOBJ_VC(po) = validcount;
 
 			lua_pushvalue(L, 1);
 			LUA_PushUserdata(L, thing, META_MOBJ);

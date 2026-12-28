@@ -815,8 +815,8 @@ void P_RunChaseCameras(void)
 			}
 			P_HandleCameraFreelookYaw(i, p, cam);
 
-			// [Netcode] Let client prediction step Player 1's chase camera instead of the delayed server position
-			if (i == 0 && CL_PredIsDrivingCamera0())
+			// [Netcode] Let client prediction or online rollback step Player 1's chase camera instead of delayed server state
+			if (i == 0 && (CL_PredIsDrivingCamera0() || RB_OnlineIsDrivingCamera0()))
 			{
 				continue;
 			}
@@ -1238,8 +1238,8 @@ void P_Ticker(dboolean run)
 			{
 				player_t *player = &players[displayplayers[i]];
 
-				// [Netcode] Skip server-driven view setup for Player 1 while prediction is driving the camera
-				if (i == 0 && CL_PredIsDrivingCamera0())
+				// [Netcode] Skip server-driven view setup for Player 1 while prediction or rollback is driving the camera
+				if (i == 0 && (CL_PredIsDrivingCamera0() || RB_OnlineIsDrivingCamera0()))
 					continue;
 
 				if (!player->mo)

@@ -36,6 +36,7 @@ typedef struct rb_world_hash_s
 	uint32_t mobjs_total;
 	uint32_t mobjs_synced;
 	uint32_t pu_level_kb;
+	uint32_t pu_level_hot_kb;
 	uint32_t pu_level_render_kb;
 	uint32_t pu_lua_kb;
 	uint32_t lua_vm_kb;
@@ -47,6 +48,10 @@ typedef struct rb_world_hash_s
 	uint32_t level_arena_commit_kb;
 	uint32_t level_arena_live_kb;
 	uint32_t level_arena_allocs;
+	uint32_t hot_arena_used_kb;
+	uint32_t hot_arena_commit_kb;
+	uint32_t hot_arena_live_kb;
+	uint32_t hot_arena_allocs;
 	dboolean rng_mutated_by_save;
 } rb_world_hash_t;
 
@@ -56,9 +61,13 @@ typedef struct rb_world_snap_stats_s
 	uint32_t last_restore_us;
 	uint32_t last_lvl_dirty_pages;
 	uint32_t last_lvl_dirty_kb;
+	uint32_t last_hot_dirty_pages;
+	uint32_t last_hot_dirty_kb;
 	uint32_t last_lua_dirty_pages;
 	uint32_t last_lua_dirty_kb;
 	uint32_t last_acs_bytes;
+	dboolean hot_used_fullcopy;
+	dboolean lua_used_fullcopy;
 	dboolean acs_saved;
 	dboolean snapshot_active;
 } rb_world_snap_stats_t;
@@ -66,6 +75,7 @@ typedef struct rb_world_snap_stats_s
 extern consvar_t cv_rb_selftest;
 extern consvar_t cv_rb_arena_mode;
 extern consvar_t cv_rb_online;
+extern consvar_t cv_rb_tail_mode;
 extern consvar_t cv_rb_budget_ms;
 extern consvar_t cv_rb_max_depth;
 extern consvar_t cv_rb_smooth;
@@ -78,16 +88,21 @@ void RB_OnTickComplete(void);
 dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame);
 uint32_t RB_GetAvgTicTimeUs(void);
 
-// Step 4: Online single-restore-point rollback loop & dynamic CPU governor
+// Step 4 + Step 5: Online single-restore-point rollback loop, Pure BLua mode,
+// speculative local audio deduplication, and render-only rival/item smoothing
 void RB_OnlineRegisterVars(void);
 dboolean RB_OnlineIsEnabled(void);
 dboolean RB_OnlineIsSpeculating(void);
+dboolean RB_OnlineIsDrivingCamera0(void);
+dboolean RB_OnlineIsWorldStalled(void);
+dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id);
 void RB_OnlineRestoreToConfirmed(void);
 void RB_OnlineReset(void);
 void RB_OnlineOnConfirmedTic(tic_t executed_tic);
 void RB_OnlineAfterLocalTic(tic_t realtics);
 void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed);
 void RB_OnlineGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang);
+dboolean RB_OnlineGetSmoothMobjOffset(const void *mo_p, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang);
 
 // Speculative replay & restore state flags (gates non-gameplay side effects)
 dboolean RB_IsSpeculative(void);
@@ -109,14 +124,19 @@ void RB_LuaSnapshotDiscard(void);
 uint64_t RB_LuaArenaHashBytes(size_t *out_hashed_bytes);
 void RB_LuaGetArenaStats(rb_arena_stats_t *out);
 
-// Step 3: Contiguous PU_LEVEL/PU_LEVSPEC arena & full-world snapshot/restore
+// Step 3 + Step 5: Split PU_LEVEL (map geometry) and PU_LEVEL_HOT/PU_LEVSPEC (dynamic heap) arenas
 dboolean RB_LevelArenaEnabled(void);
 void *RB_LevelArenaAlloc(size_t size);
 void RB_LevelArenaFree(void *ptr);
 dboolean RB_LevelArenaOwnsPtr(const void *ptr);
+dboolean RB_HotArenaEnabled(void);
+void *RB_HotArenaAlloc(size_t size);
+void RB_HotArenaFree(void *ptr);
+dboolean RB_HotArenaOwnsPtr(const void *ptr);
 void RB_LevelArenaReset(void);
 uint64_t RB_LevelArenaHashBytes(size_t *out_hashed_bytes);
 void RB_LevelGetArenaStats(rb_arena_stats_t *out);
+void RB_HotGetArenaStats(rb_arena_stats_t *out);
 
 dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode);
 dboolean RB_WorldSnapshotBegin(void);

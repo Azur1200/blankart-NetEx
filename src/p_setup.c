@@ -156,6 +156,10 @@ sector_t *sectors = NULL;
 subsector_t *subsectors = NULL;
 node_t *nodes = NULL;
 line_t *lines = NULL;
+size_t *sector_validcount = NULL;
+size_t *subsector_validcount = NULL;
+size_t *line_validcount = NULL;
+size_t *polyobj_validcount = NULL;
 side_t *sides = NULL;
 mapthing_t *mapthings = NULL;
 static dboolean basemaptyperemoval[65536] = {};
@@ -940,6 +944,7 @@ static void P_InitializeSector(sector_t *ss)
 	ss->soundorg.thinker.function = (actionf_p1)P_MobjThinker;
 
 	ss->validcount = 0;
+	SECTOR_VC(ss) = 0;
 
 	ss->thinglist = NULL;
 
@@ -1065,6 +1070,7 @@ static void P_InitializeLinedef(line_t *ld)
 	ld->frontsector = ld->backsector = NULL;
 
 	ld->validcount = 0;
+	LINE_VC(ld) = 0;
 	ld->polyobj = NULL;
 
 	//ld->tripwire = false;
@@ -3831,6 +3837,8 @@ static dboolean P_LoadMapData(const virtres_t *virt)
 	sides     = Z_Calloc(numsides * sizeof (*sides), PU_LEVEL, NULL);
 	lines     = Z_Calloc(numlines * sizeof (*lines), PU_LEVEL, NULL);
 	mapthings = Z_Calloc(nummapthings * sizeof (*mapthings), PU_LEVEL, NULL);
+	sector_validcount = Z_Calloc(numsectors * sizeof(*sector_validcount), PU_LEVEL_RENDER, NULL);
+	line_validcount   = Z_Calloc(numlines * sizeof(*line_validcount), PU_LEVEL_RENDER, NULL);
 
 	numlevelflats = 0;
 	nummaxflats = MAXLEVELFLATS;
@@ -3900,6 +3908,7 @@ static void P_InitializeSubsector(subsector_t *ss)
 {
 	ss->sector = NULL;
 	ss->validcount = 0;
+	SUBSECTOR_VC(ss) = 0;
 }
 
 static inline void P_LoadSubsectors(uint8_t *data)
@@ -4290,6 +4299,7 @@ static dboolean P_LoadExtendedSubsectorsAndSegs(uint8_t **data, nodetype_t nodet
 	// Subsectors
 	numsubsectors = READUINT32((*data));
 	subsectors = Z_Calloc(numsubsectors*sizeof(*subsectors), PU_LEVEL, NULL);
+	subsector_validcount = Z_Calloc(numsubsectors * sizeof(*subsector_validcount), PU_LEVEL_RENDER, NULL);
 
 	for (i = 0; i < numsubsectors; i++)
 		subsectors[i].numlines = READUINT32((*data));
@@ -4462,6 +4472,7 @@ static void P_LoadMapBSP(const virtres_t *virt)
 			I_Error("Level has no segs");
 
 		subsectors = Z_Calloc(numsubsectors * sizeof(*subsectors), PU_LEVEL, NULL);
+		subsector_validcount = Z_Calloc(numsubsectors * sizeof(*subsector_validcount), PU_LEVEL_RENDER, NULL);
 		nodes      = Z_Calloc(numnodes * sizeof(*nodes), PU_LEVEL_RENDER, NULL);
 		segs       = Z_Calloc(numsegs * sizeof(*segs), PU_LEVEL, NULL);
 
@@ -4625,7 +4636,7 @@ static dboolean P_LoadBlockMap(uint8_t *data, size_t count)
 
 	// clear out mobj chains
 	count = sizeof (*blocklinks)* bmapwidth*bmapheight;
-	blocklinks = Z_Calloc(count, PU_LEVEL, NULL);
+	blocklinks = Z_Calloc(count, PU_LEVEL_HOT, NULL);
 	blockmap = blockmaplump+4;
 
 	// haleyjd 2/22/06: setup polyobject blockmap
@@ -4633,7 +4644,7 @@ static dboolean P_LoadBlockMap(uint8_t *data, size_t count)
 	polyblocklinks = Z_Calloc(count, PU_LEVEL, NULL);
 
 	count = sizeof (*precipblocklinks)* bmapwidth*bmapheight;
-	precipblocklinks = Z_Calloc(count, PU_LEVEL, NULL);
+	precipblocklinks = Z_Calloc(count, PU_LEVEL_RENDER, NULL);
 
 	return true;
 }
@@ -4883,7 +4894,7 @@ static void P_CreateBlockMap(void)
 	{
 		size_t count = sizeof (*blocklinks) * bmapwidth * bmapheight;
 		// clear out mobj chains (copied from from P_LoadBlockMap)
-		blocklinks = Z_Calloc(count, PU_LEVEL, NULL);
+		blocklinks = Z_Calloc(count, PU_LEVEL_HOT, NULL);
 		blockmap = blockmaplump + 4;
 
 		// haleyjd 2/22/06: setup polyobject blockmap
@@ -9105,6 +9116,10 @@ void P_FreeLevelState(void)
 #endif
 
 	RB_OnlineReset();
+	sector_validcount = NULL;
+	subsector_validcount = NULL;
+	line_validcount = NULL;
+	polyobj_validcount = NULL;
 	G_FreeGhosts(); // ghosts are allocated with PU_LEVEL
 	Patch_FreeTag(PU_PATCH_LOWPRIORITY);
 	Patch_FreeTag(PU_PATCH_ROTATED);

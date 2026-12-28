@@ -65,9 +65,10 @@ typedef enum
 	PU_CACHE, // static until unlocked
 
 	// Tags s.t. PU_LEVEL <= tag < PU_PURGELEVEL are purged at level start
-	PU_LEVEL, // rollback-tracked level gameplay heap (backed by contiguous rollback arena)
-	PU_LEVSPEC, // rollback-tracked special thinker in a level
-	PU_LEVEL_RENDER, // non-gameplay level renderer/texture/WAD cache (purged at level start, outside rollback arena)
+	PU_LEVEL, // rollback-tracked mostly-static map geometry (g_map_arena)
+	PU_LEVEL_HOT, // rollback-tracked per-tick dynamic heap: pools, blocknodes, interpolators (g_hot_arena)
+	PU_LEVSPEC, // rollback-tracked special thinker in a level (g_hot_arena)
+	PU_LEVEL_RENDER, // non-gameplay level renderer/texture/WAD cache (purged at level start, outside rollback arenas)
 	PU_HWRPLANE, // if ZPLANALLOC is enabled in hw_bsp.c, this is used to alloc polygons for OpenGL
 
 	// Tags >= PU_PURGELEVEL are purgable whenever needed
@@ -171,10 +172,11 @@ void *Z_LevelPoolMalloc(size_t size);
 void *Z_LevelPoolCalloc(size_t size);
 void Z_LevelPoolFree(void *p, size_t size);
 
-// Rollback snapshot state for PU_LEVEL/PU_LEVSPEC headlists and level pool headers
+// Rollback snapshot state for PU_LEVEL/PU_LEVEL_HOT/PU_LEVSPEC headlists and level pool headers
 typedef struct rb_zone_level_state_s
 {
 	uint8_t head_level[96];
+	uint8_t head_level_hot[96];
 	uint8_t head_levspec[96];
 	void *pool_first_chunk[4];
 	void *pool_head[4];

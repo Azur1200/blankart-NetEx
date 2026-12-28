@@ -5,10 +5,10 @@
 // See the 'LICENSE' file for more details.
 //-----------------------------------------------------------------------------
 /// \file  rb_online.c
-/// \brief Step 4 + Dynamic CPU Governor: Single-restore-point online client
-///        true-rollback loop with packet-burst coalescing, incremental +1 tic
-///        advancement, hysteresis CPU budget governor, LUA_HookHUD stall guard,
-///        visual reconciliation smoothing, and seamless cl_predict.c tail handoff.
+/// \brief Step 4 + Step 5: Single-restore-point online client true-rollback loop
+///        with Pure BLua default, affine CPU budget governor, zero-delay local
+///        audio deduplication, render-only rival/item error smoothing, and
+///        decoupled Player 1 chase camera interpolation.
 
 #include "rb_rollback.h"
 #include "rb_arena.h"
@@ -25,6 +25,7 @@
 #include "m_fixed.h"
 #include "p_local.h"
 #include "p_mobj.h"
+#include "p_saveg.h"
 #include "p_spec.h"
 #include "p_tick.h"
 #include "r_fps.h"
@@ -35,28 +36,66 @@
 #include <stdlib.h>
 #include <string.h>
 
+static CV_PossibleValue_t rb_tail_mode_cons_t[] = {
+	{0, "Pure"},
+	{1, "Hybrid"},
+	{0, NULL}
+};
 static CV_PossibleValue_t rb_budget_cons_t[] = {{2, "MIN"}, {20, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t rb_maxdepth_cons_t[] = {{0, "MIN"}, {20, "MAX"}, {0, NULL}};
 static CV_PossibleValue_t rb_debug_cons_t[] = {{0, "Off"}, {1, "On"}, {2, "Verbose"}, {0, NULL}};
 
 consvar_t cv_rb_online = CVAR_INIT("rb_online", "On", 0, CV_OnOff, NULL);
+consvar_t cv_rb_tail_mode = CVAR_INIT("rb_tail_mode", "Pure", 0, rb_tail_mode_cons_t, NULL);
 consvar_t cv_rb_budget_ms = CVAR_INIT("rb_budget_ms", "8", 0, rb_budget_cons_t, NULL);
 consvar_t cv_rb_max_depth = CVAR_INIT("rb_max_depth", "12", 0, rb_maxdepth_cons_t, NULL);
 consvar_t cv_rb_smooth = CVAR_INIT("rb_smooth", "On", 0, CV_OnOff, NULL);
 consvar_t cv_rb_debug = CVAR_INIT("rb_debug", "Off", 0, rb_debug_cons_t, NULL);
 
-#define RB_ONLINE_STALL_TICS       20u               // Pause speculation after ~570ms of 0 server packets
+#define RB_ONLINE_STALL_TICS       20u                  // Pause speculation after ~570ms of 0 server packets
 #define RB_ONLINE_LUA_GROWTH_LIMIT (8u * 1024u * 1024u) // Protect against LUA_HookHUD GC buildup on long stalls
 #define RB_ONLINE_MAX_SMOOTH_DIST  (256 * FRACUNIT)
+#define RB_ONLINE_SOUND_RADIUS     (1024 * FRACUNIT)
+#define RB_ONLINE_MOBJ_RADIUS      (4096 * FRACUNIT)
+#define RB_SND_DEDUP_SLOTS         128u
+#define RB_MOBJ_SMOOTH_SLOTS       128u
+
+typedef struct rb_snd_dedup_s
+{
+	uintptr_t origin_key;
+	int32_t sfx_id;
+	tic_t lt;
+	dboolean active;
+	dboolean confirmed_consumed;
+} rb_snd_dedup_t;
+
+typedef struct rb_mobj_smooth_s
+{
+	const mobj_t *mo;
+	dboolean pre_valid;
+	tic_t pre_lt;
+	fixed_t pre_x;
+	fixed_t pre_y;
+	fixed_t pre_z;
+	angle_t pre_angle;
+	fixed_t err_x;
+	fixed_t err_y;
+	fixed_t err_z;
+	int32_t err_angle;
+} rb_mobj_smooth_t;
 
 typedef struct rb_online_state_s
 {
 	dboolean speculating;
+	dboolean driving_camera0;
+	dboolean world_stalled;
+	dboolean in_online_step;
 	uint32_t spec_depth;            // Number of full-world speculative ticks currently ahead of T_conf
-	uint32_t tail_depth;            // Remaining high-ping tail ticks handed to cl_predict.c
+	uint32_t tail_depth;            // Remaining high-ping tail ticks handed to cl_predict.c (0 in Pure mode)
 	uint32_t pending_q_depth;       // Latest total pending local queue depth Q
 	tic_t confirmed_lt;             // leveltime of current confirmed restore point
 	tic_t spec_lt;                  // leveltime of current speculative head
+	tic_t last_finalized_lt;        // leveltime of last rendered camera/world tick
 	angle_t saved_localangle0;
 	size_t snap_lua_used_bytes;
 
@@ -69,14 +108,14 @@ typedef struct rb_online_state_s
 	// Dynamic CPU budget governor with affine cost model (1st tick fault burst vs steady next ticks)
 	uint32_t governed_cap;
 	dboolean governor_init;
-	uint32_t avg_first_tic_us;      // EMA of tick 0 (includes one-time dirty-page fault burst)
+	uint32_t avg_first_tic_us;      // EMA of tick 0 (includes any dirty-page fault burst)
 	uint32_t avg_next_tic_us;       // EMA of tick 1..N (true marginal cost per additional tick)
 	uint32_t avg_overhead_us;       // EMA of snap_us + restore_us
 	uint32_t last_frame_rb_us;
 	uint32_t over_budget_streak;
 	uint32_t under_budget_streak;
 
-	// Visual reconciliation smoothing (decays small camera delta after a remote-bump misprediction)
+	// Visual reconciliation smoothing (local kart + camera rigid lockstep across remote-bump corrections)
 	dboolean prev_disp_valid;
 	tic_t prev_disp_lt;
 	fixed_t prev_disp_x;
@@ -84,10 +123,24 @@ typedef struct rb_online_state_s
 	fixed_t prev_disp_z;
 	angle_t prev_disp_angle;
 
+	dboolean reconcile_shifted;
+	fixed_t raw_shift_x;
+	fixed_t raw_shift_y;
+	fixed_t raw_shift_z;
+	angle_t raw_shift_angle;
+
 	fixed_t smooth_err_x;
 	fixed_t smooth_err_y;
 	fixed_t smooth_err_z;
 	int32_t smooth_err_angle;
+
+	// Render-only visual smoothing for nearby rival karts and moving/synced items (zero gameplay mutation)
+	rb_mobj_smooth_t mobj_smooth[RB_MOBJ_SMOOTH_SLOTS];
+	uint32_t active_mobj_smooth_count;
+
+	// Zero-delay speculative local audio deduplication ring
+	rb_snd_dedup_t snd_dedup[RB_SND_DEDUP_SLOTS];
+	uint32_t snd_dedup_pos;
 
 	// Telemetry
 	uint32_t total_rollbacks;
@@ -97,6 +150,9 @@ typedef struct rb_online_state_s
 	uint32_t total_deadline_breaks;
 	uint32_t total_stall_pauses;
 	uint32_t total_reconciles;
+	uint32_t total_mobj_reconciles;
+	uint32_t total_snd_spec_played;
+	uint32_t total_snd_deduped;
 	fixed_t max_reconcile_xy;
 	tic_t last_debug_log_lt;
 } rb_online_state_t;
@@ -141,12 +197,305 @@ dboolean RB_OnlineIsEnabled(void)
 	return (cv_rb_online.value != 0);
 }
 
+dboolean RB_OnlineIsDrivingCamera0(void)
+{
+	return rb_on.driving_camera0;
+}
+
+dboolean RB_OnlineIsWorldStalled(void)
+{
+	return (rb_on.speculating && rb_on.world_stalled);
+}
+
+// =========================================================================
+// Zero-Delay Speculative Local Sound Deduplication
+// =========================================================================
+
+static dboolean RB_OnlineIsLocalOrNearbySoundOrigin(const void *origin_p)
+{
+	const mobj_t *local_mo;
+	const mobj_t *mo;
+
+	if (!playeringame[consoleplayer])
+		return false;
+	local_mo = players[consoleplayer].mo;
+	if (!local_mo || P_MobjWasRemoved(local_mo))
+		return false;
+
+	if (origin_p == (const void *)local_mo)
+		return true;
+
+	// Global/HUD cues (e.g. item roulette, countdown, lap cue)
+	if (origin_p == NULL)
+		return true;
+
+	// Only dereference origin_p as a mobj_t when it lives inside the hot arena
+	// (sector->soundorg lives in g_level_arena and is a degenmobj_t, not a full mobj_t).
+	if (!RB_HotArenaOwnsPtr(origin_p))
+		return false;
+
+	mo = (const mobj_t *)origin_p;
+	if (mo->target == local_mo)
+		return true;
+
+	if (abs(mo->x - local_mo->x) <= RB_ONLINE_SOUND_RADIUS
+		&& abs(mo->y - local_mo->y) <= RB_ONLINE_SOUND_RADIUS)
+		return true;
+
+	return false;
+}
+
+dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id)
+{
+	uintptr_t key = (uintptr_t)origin_p;
+	uint32_t i;
+
+	if (RB_IsSpeculative())
+	{
+		// Offline rollback tests (rb_world_test / rb_burst_bench / rb_selftest) stay 100% silent
+		if (!rb_on.in_online_step)
+			return true;
+
+		if (!RB_OnlineIsLocalOrNearbySoundOrigin(origin_p))
+			return true;
+
+		// Suppress replay echoes if this sound already fired for this (origin, sfx, leveltime +- 1)
+		for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
+		{
+			rb_snd_dedup_t *e = &rb_on.snd_dedup[i];
+			if (!e->active)
+				continue;
+			if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+			{
+				e->active = false;
+				continue;
+			}
+			if (e->origin_key == key && e->sfx_id == sfx_id
+				&& abs((int32_t)e->lt - (int32_t)leveltime) <= 1)
+			{
+				return true;
+			}
+		}
+
+		// Record first speculative play so subsequent replays and confirmed ticks don't double-fire it
+		{
+			rb_snd_dedup_t *slot = &rb_on.snd_dedup[rb_on.snd_dedup_pos];
+			rb_on.snd_dedup_pos = (rb_on.snd_dedup_pos + 1u) % RB_SND_DEDUP_SLOTS;
+			slot->origin_key = key;
+			slot->sfx_id = sfx_id;
+			slot->lt = leveltime;
+			slot->active = true;
+			slot->confirmed_consumed = false;
+			rb_on.total_snd_spec_played++;
+		}
+		return false;
+	}
+
+	// Confirmed tick: mute any sound we already played zero-delay during speculation
+	if (!dedicated && netgame && client && !server && rb_on.total_snd_spec_played > 0)
+	{
+		for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
+		{
+			rb_snd_dedup_t *e = &rb_on.snd_dedup[i];
+			if (!e->active)
+				continue;
+			if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+			{
+				e->active = false;
+				continue;
+			}
+			if (!e->confirmed_consumed && e->origin_key == key && e->sfx_id == sfx_id
+				&& abs((int32_t)e->lt - (int32_t)leveltime) <= 2)
+			{
+				e->confirmed_consumed = true;
+				rb_on.total_snd_deduped++;
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+// =========================================================================
+// Render-Only Rival Kart & Nearby Item Visual Error Smoothing
+// =========================================================================
+
+static rb_mobj_smooth_t *RB_OnlineFindOrAllocMobjSlot(const mobj_t *mo)
+{
+	uint32_t i;
+	rb_mobj_smooth_t *free_slot = NULL;
+
+	for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+	{
+		rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
+		if (s->mo == mo)
+			return s;
+		if (!free_slot && s->mo == NULL)
+			free_slot = s;
+	}
+	if (!free_slot)
+	{
+		// Reclaim a stale slot with zero active error
+		for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+		{
+			rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
+			if (!s->pre_valid && s->err_x == 0 && s->err_y == 0
+				&& s->err_z == 0 && s->err_angle == 0)
+			{
+				free_slot = s;
+				break;
+			}
+		}
+	}
+	if (free_slot)
+	{
+		memset(free_slot, 0, sizeof(*free_slot));
+		free_slot->mo = mo;
+	}
+	return free_slot;
+}
+
+static void RB_OnlineCaptureMobjSnapshot(void)
+{
+	const mobj_t *local_mo;
+	thinker_t *th;
+	uint32_t i;
+
+	for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+		rb_on.mobj_smooth[i].pre_valid = false;
+
+	if (!cv_rb_smooth.value || !playeringame[consoleplayer])
+		return;
+	local_mo = players[consoleplayer].mo;
+	if (!local_mo || P_MobjWasRemoved(local_mo))
+		return;
+
+	// 1. Always track all active rival player karts first
+	for (i = 0; i < MAXPLAYERS; i++)
+	{
+		const mobj_t *mo;
+		rb_mobj_smooth_t *s;
+
+		if ((int32_t)i == consoleplayer || !playeringame[i] || players[i].spectator)
+			continue;
+		mo = players[i].mo;
+		if (!mo || P_MobjWasRemoved(mo))
+			continue;
+
+		s = RB_OnlineFindOrAllocMobjSlot(mo);
+		if (s)
+		{
+			s->pre_valid = true;
+			s->pre_lt = leveltime;
+			s->pre_x = mo->x;
+			s->pre_y = mo->y;
+			s->pre_z = mo->z;
+			s->pre_angle = mo->player ? mo->player->drawangle : mo->angle;
+		}
+	}
+
+	// 2. Track nearby moving/owned synced objects (covers vanilla & custom BLua items/projectiles generally)
+	for (th = thlist[THINK_MOBJ].next; th != &thlist[THINK_MOBJ]; th = th->next)
+	{
+		const mobj_t *mo;
+		rb_mobj_smooth_t *s;
+
+		if (th->function == (actionf_p1)P_RemoveThinkerDelayed)
+			continue;
+		mo = (const mobj_t *)th;
+		if (mo == local_mo || mo->player != NULL || P_MobjWasRemoved(mo))
+			continue;
+		if (!MobjIsNetSynced((mobj_t *)th))
+			continue;
+		if (!(mo->flags & MF_MISSILE) && mo->momx == 0 && mo->momy == 0 && mo->momz == 0 && mo->target == NULL)
+			continue;
+		if (abs(mo->x - local_mo->x) > RB_ONLINE_MOBJ_RADIUS
+			|| abs(mo->y - local_mo->y) > RB_ONLINE_MOBJ_RADIUS)
+			continue;
+
+		s = RB_OnlineFindOrAllocMobjSlot(mo);
+		if (!s)
+			break;
+		s->pre_valid = true;
+		s->pre_lt = leveltime;
+		s->pre_x = mo->x;
+		s->pre_y = mo->y;
+		s->pre_z = mo->z;
+		s->pre_angle = mo->angle;
+	}
+}
+
+static void RB_OnlineReconcileMobjs(void)
+{
+	uint32_t i, active_cnt = 0;
+
+	if (!cv_rb_smooth.value || rb_on.tail_depth > 0)
+		return;
+
+	for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+	{
+		rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
+		const mobj_t *mo = s->mo;
+
+		if (!mo)
+			continue;
+
+		// Validate pointer is still a live mobj inside g_hot_arena
+		if (!RB_HotArenaOwnsPtr(mo)
+			|| mo->thinker.function == (actionf_p1)P_RemoveThinkerDelayed
+			|| P_MobjWasRemoved(mo))
+		{
+			memset(s, 0, sizeof(*s));
+			continue;
+		}
+
+		if (s->pre_valid && s->pre_lt == leveltime)
+		{
+			angle_t cur_ang = mo->player ? mo->player->drawangle : mo->angle;
+			fixed_t dx = (s->pre_x + s->err_x) - mo->x;
+			fixed_t dy = (s->pre_y + s->err_y) - mo->y;
+			fixed_t dz = (s->pre_z + s->err_z) - mo->z;
+			int32_t dang = (int32_t)((s->pre_angle + (angle_t)s->err_angle) - cur_ang);
+			fixed_t dist = R_PointToDist2(dx, dy, 0, 0);
+
+			s->pre_valid = false;
+			if (dist > RB_ONLINE_MAX_SMOOTH_DIST || abs(dz) > RB_ONLINE_MAX_SMOOTH_DIST)
+			{
+				s->err_x = 0;
+				s->err_y = 0;
+				s->err_z = 0;
+				s->err_angle = 0;
+			}
+			else if (dist > FRACUNIT / 2 || abs(dz) > FRACUNIT / 2 || abs(dang) > (int32_t)(ANG1 / 2))
+			{
+				s->err_x = dx;
+				s->err_y = dy;
+				s->err_z = dz;
+				s->err_angle = dang;
+				rb_on.total_mobj_reconciles++;
+			}
+		}
+
+		if (s->err_x != 0 || s->err_y != 0 || s->err_z != 0 || s->err_angle != 0)
+			active_cnt++;
+		else if (!s->pre_valid)
+			s->mo = NULL;
+	}
+
+	rb_on.active_mobj_smooth_count = active_cnt;
+}
+
+// =========================================================================
+// Restore / Reset / Confirmed Tic Tracking
+// =========================================================================
+
 void RB_OnlineRestoreToConfirmed(void)
 {
 	if (!rb_on.speculating)
 		return;
 
-	// Remember pre-rollback rendered kart position so a small misprediction can smooth cleanly
+	// Remember pre-rollback rendered local kart + rival/item positions at leveltime
 	if (playeringame[consoleplayer] && players[consoleplayer].mo
 		&& !P_MobjWasRemoved(players[consoleplayer].mo))
 	{
@@ -157,6 +506,7 @@ void RB_OnlineRestoreToConfirmed(void)
 		rb_on.prev_disp_y = mo->y;
 		rb_on.prev_disp_z = mo->z;
 		rb_on.prev_disp_angle = mo->angle;
+		RB_OnlineCaptureMobjSnapshot();
 	}
 	else
 	{
@@ -220,6 +570,10 @@ void RB_OnlineOnConfirmedTic(tic_t executed_tic)
 	}
 }
 
+// =========================================================================
+// Affine CPU Budget Governor & Speculative Stepper
+// =========================================================================
+
 static void RB_OnlineUpdateGovernor(void)
 {
 	uint32_t budget_us = (uint32_t)cv_rb_budget_ms.value * 1000u;
@@ -230,15 +584,15 @@ static void RB_OnlineUpdateGovernor(void)
 	{
 		uint32_t base_tic = RB_GetAvgTicTimeUs();
 		if (base_tic < 250u) base_tic = 600u;
-		rb_on.avg_first_tic_us = base_tic + 800u;
+		rb_on.avg_first_tic_us = base_tic + 300u;
 		rb_on.avg_next_tic_us = base_tic;
-		rb_on.avg_overhead_us = 800u;
+		rb_on.avg_overhead_us = 400u;
 		rb_on.governed_cap = max_d;
 		rb_on.governor_init = true;
 	}
 
-	first_us = (rb_on.avg_first_tic_us > 200u) ? rb_on.avg_first_tic_us : 200u;
-	next_us = (rb_on.avg_next_tic_us > 150u) ? rb_on.avg_next_tic_us : 150u;
+	first_us = (rb_on.avg_first_tic_us > 150u) ? rb_on.avg_first_tic_us : 150u;
+	next_us = (rb_on.avg_next_tic_us > 120u) ? rb_on.avg_next_tic_us : 120u;
 	oh_us = rb_on.avg_overhead_us;
 	first_cost = oh_us + first_us;
 
@@ -342,19 +696,20 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 		}
 	}
 
-	// On the final tick before rendering, capture old_x/oldview interpolation baselines
+	// On the final tick before rendering, capture old_x / level interpolator baselines
 	if (is_final_render_tic)
 	{
 		RB_SetSpeculative(false);
-		R_UpdateViewInterpolation();
 		R_UpdateMobjInterpolators();
 		R_UpdateLevelInterpolators();
 	}
 
 	t0 = I_GetPreciseTime();
+	rb_on.in_online_step = true;
 	RB_SetSpeculative(true);
 	P_Ticker(true);
 	RB_SetSpeculative(false);
+	rb_on.in_online_step = false;
 	dt_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t0);
 
 	rb_on.total_spec_ticks++;
@@ -364,6 +719,9 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 			rb_on.avg_first_tic_us = dt_us;
 		else
 			rb_on.avg_first_tic_us = (rb_on.avg_first_tic_us * 7u + dt_us) / 8u;
+		// Prevent a transient spike from pinning avg_next_tic_us high while cap is clamped to 1
+		if (rb_on.governed_cap <= 1u && rb_on.avg_next_tic_us > rb_on.avg_first_tic_us)
+			rb_on.avg_next_tic_us = (rb_on.avg_next_tic_us * 7u + dt_us) / 8u;
 	}
 	else
 	{
@@ -374,7 +732,67 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 	}
 }
 
-static void RB_OnlineFinalizeRenderView(void)
+static void RB_OnlineReconcileAtCurrentTic(void)
+{
+	const mobj_t *mo;
+	fixed_t dx, dy, dz, dist;
+	int32_t dang;
+
+	if (!rb_on.prev_disp_valid || leveltime != rb_on.prev_disp_lt)
+		return;
+
+	rb_on.prev_disp_valid = false;
+	rb_on.reconcile_shifted = false;
+
+	if (!cv_rb_smooth.value || rb_on.tail_depth > 0)
+	{
+		rb_on.smooth_err_x = 0;
+		rb_on.smooth_err_y = 0;
+		rb_on.smooth_err_z = 0;
+		rb_on.smooth_err_angle = 0;
+		return;
+	}
+
+	if (playeringame[consoleplayer] && players[consoleplayer].mo
+		&& !P_MobjWasRemoved(players[consoleplayer].mo))
+	{
+		mo = players[consoleplayer].mo;
+		dx = (rb_on.prev_disp_x + rb_on.smooth_err_x) - mo->x;
+		dy = (rb_on.prev_disp_y + rb_on.smooth_err_y) - mo->y;
+		dz = (rb_on.prev_disp_z + rb_on.smooth_err_z) - mo->z;
+		dang = (int32_t)((rb_on.prev_disp_angle + (angle_t)rb_on.smooth_err_angle) - mo->angle);
+		dist = R_PointToDist2(dx, dy, 0, 0);
+
+		if (dist > RB_ONLINE_MAX_SMOOTH_DIST || abs(dz) > RB_ONLINE_MAX_SMOOTH_DIST)
+		{
+			rb_on.smooth_err_x = 0;
+			rb_on.smooth_err_y = 0;
+			rb_on.smooth_err_z = 0;
+			rb_on.smooth_err_angle = 0;
+		}
+		else if (dist > FRACUNIT / 2 || abs(dz) > FRACUNIT / 2 || abs(dang) > (int32_t)(ANG1 / 2))
+		{
+			// Shift pview_old by the raw base-world delta (new - prev) so pview_old + new_err == old_display
+			rb_on.raw_shift_x = mo->x - rb_on.prev_disp_x;
+			rb_on.raw_shift_y = mo->y - rb_on.prev_disp_y;
+			rb_on.raw_shift_z = mo->z - rb_on.prev_disp_z;
+			rb_on.raw_shift_angle = mo->angle - rb_on.prev_disp_angle;
+			rb_on.reconcile_shifted = true;
+
+			rb_on.smooth_err_x = dx;
+			rb_on.smooth_err_y = dy;
+			rb_on.smooth_err_z = dz;
+			rb_on.smooth_err_angle = dang;
+			rb_on.total_reconciles++;
+			if (dist > rb_on.max_reconcile_xy)
+				rb_on.max_reconcile_xy = dist;
+		}
+	}
+
+	RB_OnlineReconcileMobjs();
+}
+
+static void RB_OnlineFinalizeRenderView(dboolean advance_view_interp)
 {
 	if (!playeringame[consoleplayer] || !players[consoleplayer].mo
 		|| P_MobjWasRemoved(players[consoleplayer].mo))
@@ -382,8 +800,18 @@ static void RB_OnlineFinalizeRenderView(void)
 
 	localangle[0] = players[consoleplayer].mo->angle;
 
-	if (camera[0].chase)
-		P_MoveChaseCamera(&players[consoleplayer], &camera[0], false);
+	if (advance_view_interp)
+	{
+		R_UpdateViewInterpolationSingle(0);
+		if (rb_on.reconcile_shifted)
+		{
+			R_RelativeTeleportViewInterpolation(0,
+				rb_on.raw_shift_x, rb_on.raw_shift_y, rb_on.raw_shift_z, rb_on.raw_shift_angle);
+			rb_on.reconcile_shifted = false;
+		}
+		if (camera[0].chase)
+			P_MoveChaseCamera(&players[consoleplayer], &camera[0], false);
+	}
 
 	if (rendermode != render_none)
 	{
@@ -392,62 +820,13 @@ static void RB_OnlineFinalizeRenderView(void)
 			R_SkyboxFrame(0);
 		R_SetupFrame(0, skybox);
 	}
-}
-
-static void RB_OnlineReconcileVisualOffset(void)
-{
-	const mobj_t *mo;
-	fixed_t dx, dy, dz, dist;
-	int32_t dang;
-
-	if (!cv_rb_smooth.value || !rb_on.prev_disp_valid || rb_on.tail_depth > 0)
-	{
-		rb_on.smooth_err_x = 0;
-		rb_on.smooth_err_y = 0;
-		rb_on.smooth_err_z = 0;
-		rb_on.smooth_err_angle = 0;
-		return;
-	}
-
-	if (!playeringame[consoleplayer] || !players[consoleplayer].mo
-		|| P_MobjWasRemoved(players[consoleplayer].mo))
-		return;
-
-	// Only reconcile when comparing the same (or adjacent) simulated leveltime
-	if (leveltime != rb_on.prev_disp_lt)
-		return;
-
-	mo = players[consoleplayer].mo;
-	dx = (rb_on.prev_disp_x + rb_on.smooth_err_x) - mo->x;
-	dy = (rb_on.prev_disp_y + rb_on.smooth_err_y) - mo->y;
-	dz = (rb_on.prev_disp_z + rb_on.smooth_err_z) - mo->z;
-	dang = (int32_t)((rb_on.prev_disp_angle + (angle_t)rb_on.smooth_err_angle) - mo->angle);
-	dist = R_PointToDist2(dx, dy, 0, 0);
-
-	if (dist > RB_ONLINE_MAX_SMOOTH_DIST || abs(dz) > RB_ONLINE_MAX_SMOOTH_DIST)
-	{
-		rb_on.smooth_err_x = 0;
-		rb_on.smooth_err_y = 0;
-		rb_on.smooth_err_z = 0;
-		rb_on.smooth_err_angle = 0;
-		return;
-	}
-
-	if (dist > FRACUNIT / 2 || abs(dz) > FRACUNIT / 2 || abs(dang) > (int32_t)(ANG1 / 2))
-	{
-		rb_on.smooth_err_x = dx;
-		rb_on.smooth_err_y = dy;
-		rb_on.smooth_err_z = dz;
-		rb_on.smooth_err_angle = dang;
-		rb_on.total_reconciles++;
-		if (dist > rb_on.max_reconcile_xy)
-			rb_on.max_reconcile_xy = dist;
-	}
+	rb_on.last_finalized_lt = leveltime;
 }
 
 void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
 {
-	double dt, decay;
+	double dt, decay, mobj_decay;
+	uint32_t i, active_cnt = 0;
 
 	if (!rb_on.speculating || rb_on.tail_depth > 0)
 	{
@@ -455,12 +834,13 @@ void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
 		rb_on.smooth_err_y = 0;
 		rb_on.smooth_err_z = 0;
 		rb_on.smooth_err_angle = 0;
+		if (rb_on.active_mobj_smooth_count > 0)
+		{
+			memset(rb_on.mobj_smooth, 0, sizeof(rb_on.mobj_smooth));
+			rb_on.active_mobj_smooth_count = 0;
+		}
 		return;
 	}
-
-	if (rb_on.smooth_err_x == 0 && rb_on.smooth_err_y == 0
-		&& rb_on.smooth_err_z == 0 && rb_on.smooth_err_angle == 0)
-		return;
 
 	dt = (double)deltatics_fixed / (double)FRACUNIT;
 	if (dt <= 0.0)
@@ -468,17 +848,51 @@ void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed)
 	if (dt > 4.0)
 		dt = 4.0;
 
-	// Smooth exponential blend (~75ms half-life) so small remote-bump corrections glide without snapping
-	decay = pow(0.60, dt);
-	rb_on.smooth_err_x = (fixed_t)((double)rb_on.smooth_err_x * decay);
-	rb_on.smooth_err_y = (fixed_t)((double)rb_on.smooth_err_y * decay);
-	rb_on.smooth_err_z = (fixed_t)((double)rb_on.smooth_err_z * decay);
-	rb_on.smooth_err_angle = (int32_t)((double)rb_on.smooth_err_angle * decay);
+	if (rb_on.smooth_err_x != 0 || rb_on.smooth_err_y != 0
+		|| rb_on.smooth_err_z != 0 || rb_on.smooth_err_angle != 0)
+	{
+		// Smooth exponential blend (~75ms half-life) for local kart + camera
+		decay = pow(0.60, dt);
+		rb_on.smooth_err_x = (fixed_t)((double)rb_on.smooth_err_x * decay);
+		rb_on.smooth_err_y = (fixed_t)((double)rb_on.smooth_err_y * decay);
+		rb_on.smooth_err_z = (fixed_t)((double)rb_on.smooth_err_z * decay);
+		rb_on.smooth_err_angle = (int32_t)((double)rb_on.smooth_err_angle * decay);
 
-	if (abs(rb_on.smooth_err_x) < FRACUNIT / 4) rb_on.smooth_err_x = 0;
-	if (abs(rb_on.smooth_err_y) < FRACUNIT / 4) rb_on.smooth_err_y = 0;
-	if (abs(rb_on.smooth_err_z) < FRACUNIT / 4) rb_on.smooth_err_z = 0;
-	if (abs(rb_on.smooth_err_angle) < (int32_t)(ANG1 / 4)) rb_on.smooth_err_angle = 0;
+		if (abs(rb_on.smooth_err_x) < FRACUNIT / 4) rb_on.smooth_err_x = 0;
+		if (abs(rb_on.smooth_err_y) < FRACUNIT / 4) rb_on.smooth_err_y = 0;
+		if (abs(rb_on.smooth_err_z) < FRACUNIT / 4) rb_on.smooth_err_z = 0;
+		if (abs(rb_on.smooth_err_angle) < (int32_t)(ANG1 / 4)) rb_on.smooth_err_angle = 0;
+	}
+
+	if (rb_on.active_mobj_smooth_count > 0)
+	{
+		// Smooth exponential blend (~80ms half-life) for nearby rival karts & items
+		mobj_decay = pow(0.58, dt);
+		for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+		{
+			rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
+			if (!s->mo)
+				continue;
+			if (s->err_x == 0 && s->err_y == 0 && s->err_z == 0 && s->err_angle == 0)
+				continue;
+
+			s->err_x = (fixed_t)((double)s->err_x * mobj_decay);
+			s->err_y = (fixed_t)((double)s->err_y * mobj_decay);
+			s->err_z = (fixed_t)((double)s->err_z * mobj_decay);
+			s->err_angle = (int32_t)((double)s->err_angle * mobj_decay);
+
+			if (abs(s->err_x) < FRACUNIT / 4) s->err_x = 0;
+			if (abs(s->err_y) < FRACUNIT / 4) s->err_y = 0;
+			if (abs(s->err_z) < FRACUNIT / 4) s->err_z = 0;
+			if (abs(s->err_angle) < (int32_t)(ANG1 / 4)) s->err_angle = 0;
+
+			if (s->err_x != 0 || s->err_y != 0 || s->err_z != 0 || s->err_angle != 0)
+				active_cnt++;
+			else if (!s->pre_valid)
+				s->mo = NULL;
+		}
+		rb_on.active_mobj_smooth_count = active_cnt;
+	}
 }
 
 void RB_OnlineGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang)
@@ -497,13 +911,56 @@ void RB_OnlineGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fix
 	if (oang) *oang = rb_on.smooth_err_angle;
 }
 
+dboolean RB_OnlineGetSmoothMobjOffset(const void *mo_p, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang)
+{
+	const mobj_t *mo = (const mobj_t *)mo_p;
+	uint32_t i;
+
+	if (!mo || !rb_on.speculating || rb_on.tail_depth > 0 || !cv_rb_smooth.value)
+		return false;
+
+	// Local kart moves in 100% rigid lockstep with the smoothed Player 1 camera
+	if (playeringame[consoleplayer] && mo == players[consoleplayer].mo)
+	{
+		if (rb_on.smooth_err_x == 0 && rb_on.smooth_err_y == 0
+			&& rb_on.smooth_err_z == 0 && rb_on.smooth_err_angle == 0)
+			return false;
+		if (ox) *ox = rb_on.smooth_err_x;
+		if (oy) *oy = rb_on.smooth_err_y;
+		if (oz) *oz = rb_on.smooth_err_z;
+		if (oang) *oang = rb_on.smooth_err_angle;
+		return true;
+	}
+
+	if (rb_on.active_mobj_smooth_count == 0)
+		return false;
+
+	for (i = 0; i < RB_MOBJ_SMOOTH_SLOTS; i++)
+	{
+		const rb_mobj_smooth_t *s = &rb_on.mobj_smooth[i];
+		if (s->mo == mo)
+		{
+			if (s->err_x == 0 && s->err_y == 0 && s->err_z == 0 && s->err_angle == 0)
+				return false;
+			if (ox) *ox = s->err_x;
+			if (oy) *oy = s->err_y;
+			if (oz) *oz = s->err_z;
+			if (oang) *oang = s->err_angle;
+			return true;
+		}
+	}
+
+	return false;
+}
+
 static void RB_OnlinePrintStatus(const char *tag)
 {
 	rb_world_snap_stats_t sst;
 	RB_WorldGetSnapStats(&sst);
 
-	CONS_Printf("[%s] active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u rec=%u maxrec=%d lvl_kb=%u lua_kb=%u\n",
+	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u rec=%u mrec=%u maxrec=%d snd_sp=%u snd_dd=%u map_kb=%u hot_kb=%u lua_kb=%u\n",
 		tag,
+		(cv_rb_tail_mode.value == 0) ? "Pure" : "Hybrid",
 		rb_on.speculating ? 1u : 0u,
 		rb_on.confirmed_lt,
 		rb_on.spec_lt,
@@ -523,14 +980,19 @@ static void RB_OnlinePrintStatus(const char *tag)
 		rb_on.total_deadline_breaks,
 		rb_on.total_stall_pauses,
 		rb_on.total_reconciles,
+		rb_on.total_mobj_reconciles,
 		rb_on.max_reconcile_xy >> FRACBITS,
+		rb_on.total_snd_spec_played,
+		rb_on.total_snd_deduped,
 		sst.last_lvl_dirty_kb,
+		sst.last_hot_dirty_kb,
 		sst.last_lua_dirty_kb);
 }
 
 void RB_OnlineAfterLocalTic(tic_t realtics)
 {
 	cl_pred_cmd_t pending[CLPRED_QUEUE_CAP];
+	const dboolean pure_mode = (cv_rb_tail_mode.value == 0);
 	uint32_t q_len, max_horizon, target_horizon, desired_full, k;
 	uint32_t confirmed_now = rb_on.confirmed_this_frame;
 	precise_t t_frame0;
@@ -541,6 +1003,12 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 	{
 		if (rb_on.speculating)
 			RB_OnlineRestoreToConfirmed();
+		if (rb_on.driving_camera0)
+		{
+			RB_OnlineFinalizeRenderView(true);
+			rb_on.driving_camera0 = false;
+		}
+		rb_on.world_stalled = false;
 		rb_on.tail_depth = 0;
 		rb_on.pending_q_depth = 0;
 		CL_PredSetRollbackTail(0, false);
@@ -559,15 +1027,23 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 				|| (lst.used_bytes > rb_on.snap_lua_used_bytes + RB_ONLINE_LUA_GROWTH_LIMIT))
 			{
 				RB_OnlineRestoreToConfirmed();
+				if (rb_on.driving_camera0)
+				{
+					RB_OnlineFinalizeRenderView(false);
+					rb_on.driving_camera0 = false;
+				}
+				rb_on.world_stalled = false;
 				rb_on.total_stall_pauses++;
 				rb_on.tail_depth = 0;
-				CL_PredSetRollbackTail(0, false);
+				CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 				return;
 			}
 		}
 		else if (rb_on.ticks_without_confirm > RB_ONLINE_STALL_TICS)
 		{
-			CL_PredSetRollbackTail(0, false);
+			rb_on.driving_camera0 = false;
+			rb_on.world_stalled = false;
+			CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 			return;
 		}
 	}
@@ -585,9 +1061,15 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 	{
 		if (rb_on.speculating)
 			RB_OnlineRestoreToConfirmed();
-		rb_on.tail_depth = target_horizon;
+		if (rb_on.driving_camera0)
+		{
+			RB_OnlineFinalizeRenderView(true);
+			rb_on.driving_camera0 = false;
+		}
+		rb_on.world_stalled = false;
+		rb_on.tail_depth = pure_mode ? 0 : target_horizon;
 		rb_on.last_frame_rb_us = 0;
-		CL_PredSetRollbackTail(0, false);
+		CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 		return;
 	}
 
@@ -614,17 +1096,29 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 				rb_on.total_inc_ticks++;
 			}
 			rb_on.spec_lt = leveltime;
-			rb_on.tail_depth = (target_horizon > rb_on.spec_depth) ? (target_horizon - rb_on.spec_depth) : 0;
+			rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > rb_on.spec_depth) ? (target_horizon - rb_on.spec_depth) : 0);
 			if (rb_on.tail_depth == 0)
-				RB_OnlineFinalizeRenderView();
+			{
+				dboolean advanced = (rb_on.spec_lt != rb_on.last_finalized_lt);
+				rb_on.world_stalled = !advanced;
+				rb_on.driving_camera0 = true;
+				RB_OnlineFinalizeRenderView(advanced);
+			}
+			else
+			{
+				rb_on.driving_camera0 = false;
+				rb_on.world_stalled = false;
+			}
 			rb_on.last_frame_rb_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0);
 		}
 		else
 		{
-			rb_on.tail_depth = (target_horizon > rb_on.spec_depth) ? (target_horizon - rb_on.spec_depth) : 0;
+			rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > rb_on.spec_depth) ? (target_horizon - rb_on.spec_depth) : 0);
+			rb_on.world_stalled = (rb_on.tail_depth == 0);
 			rb_on.last_frame_rb_us = 0;
 		}
-		CL_PredSetRollbackTail(rb_on.spec_depth, rb_on.spec_depth > 0);
+		CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : rb_on.spec_depth,
+			pure_mode || rb_on.spec_depth > 0);
 	}
 	else
 	{
@@ -648,10 +1142,23 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 
 		if (!RB_WorldSnapshotBegin())
 		{
-			rb_on.tail_depth = target_horizon;
-			CL_PredSetRollbackTail(0, false);
+			if (rb_on.driving_camera0)
+			{
+				RB_OnlineFinalizeRenderView(true);
+				rb_on.driving_camera0 = false;
+			}
+			rb_on.world_stalled = false;
+			rb_on.tail_depth = pure_mode ? 0 : target_horizon;
+			CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 			return;
 		}
+
+		// Set tail_depth ahead of reconciliation so Pure mode always enables local/rival smoothing
+		rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > desired_full) ? (target_horizon - desired_full) : 0);
+		rb_on.reconcile_shifted = false;
+
+		// Check if T_conf itself equals the previous displayed tick (e.g. burst drained queue to 0)
+		RB_OnlineReconcileAtCurrentTic();
 
 		for (k = 0; k < desired_full; k++)
 		{
@@ -663,12 +1170,16 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 			}
 			RB_OnlineStepOneSpecTic(&pending[k].cmd, k, is_last);
 			simulated = k + 1u;
+
+			// Exact same-tick reconciliation: compare pre-rollback pose at prev_disp_lt with new world at prev_disp_lt!
+			if (rb_on.prev_disp_valid && leveltime == rb_on.prev_disp_lt)
+				RB_OnlineReconcileAtCurrentTic();
 		}
 
 		rb_on.speculating = (simulated > 0);
 		rb_on.spec_depth = simulated;
 		rb_on.spec_lt = leveltime;
-		rb_on.tail_depth = (target_horizon > simulated) ? (target_horizon - simulated) : 0;
+		rb_on.tail_depth = pure_mode ? 0 : ((target_horizon > simulated) ? (target_horizon - simulated) : 0);
 		rb_on.total_rollbacks++;
 		rb_on.last_frame_rb_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t_frame0);
 
@@ -676,15 +1187,28 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		{
 			if (rb_on.tail_depth == 0)
 			{
-				RB_OnlineReconcileVisualOffset();
-				RB_OnlineFinalizeRenderView();
+				dboolean advanced = (rb_on.spec_lt != rb_on.last_finalized_lt);
+				rb_on.world_stalled = !advanced;
+				rb_on.driving_camera0 = true;
+				RB_OnlineFinalizeRenderView(advanced);
 			}
-			CL_PredSetRollbackTail(simulated, true);
+			else
+			{
+				rb_on.driving_camera0 = false;
+				rb_on.world_stalled = false;
+			}
+			CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : simulated, true);
 		}
 		else
 		{
 			RB_WorldSnapshotDiscard();
-			CL_PredSetRollbackTail(0, false);
+			if (rb_on.driving_camera0)
+			{
+				RB_OnlineFinalizeRenderView(true);
+				rb_on.driving_camera0 = false;
+			}
+			rb_on.world_stalled = false;
+			CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
 		}
 	}
 
@@ -704,6 +1228,7 @@ static void Command_RBStatus_f(void)
 void RB_OnlineRegisterVars(void)
 {
 	CV_RegisterVar(&cv_rb_online);
+	CV_RegisterVar(&cv_rb_tail_mode);
 	CV_RegisterVar(&cv_rb_budget_ms);
 	CV_RegisterVar(&cv_rb_max_depth);
 	CV_RegisterVar(&cv_rb_smooth);

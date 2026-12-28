@@ -403,7 +403,7 @@ dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 	uint64_t h_mob = RB_Fnv1aInit();
 	uint64_t h_save = 0;
 	uint64_t h_all = RB_Fnv1aInit();
-	rb_arena_stats_t lua_st, lvl_st;
+	rb_arena_stats_t lua_st, lvl_st, hot_st;
 	int32_t i;
 	thinker_t *th;
 
@@ -530,8 +530,9 @@ dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 		}
 	}
 
-	// 5. Live memory footprint (including BOTH contiguous rollback arenas)
+	// 5. Live memory footprint (including ALL THREE contiguous rollback arenas)
 	out->pu_level_kb = (uint32_t)(Z_TagUsage(PU_LEVEL) / 1024);
+	out->pu_level_hot_kb = (uint32_t)(Z_TagUsage(PU_LEVEL_HOT) / 1024);
 	out->pu_level_render_kb = (uint32_t)(Z_TagUsage(PU_LEVEL_RENDER) / 1024);
 	out->pu_lua_kb = (uint32_t)(Z_TagUsage(PU_LUA) / 1024);
 	out->lua_vm_kb = gL ? (uint32_t)lua_gc(gL, LUA_GCCOUNT, 0) : 0;
@@ -547,6 +548,12 @@ dboolean RB_ComputeWorldHash(rb_world_hash_t *out, dboolean include_savegame)
 	out->level_arena_commit_kb = (uint32_t)(lvl_st.committed_bytes / 1024u);
 	out->level_arena_live_kb = (uint32_t)(lvl_st.live_alloc_bytes / 1024u);
 	out->level_arena_allocs = lvl_st.live_alloc_count;
+
+	RB_HotGetArenaStats(&hot_st);
+	out->hot_arena_used_kb = (uint32_t)(hot_st.used_bytes / 1024u);
+	out->hot_arena_commit_kb = (uint32_t)(hot_st.committed_bytes / 1024u);
+	out->hot_arena_live_kb = (uint32_t)(hot_st.live_alloc_bytes / 1024u);
+	out->hot_arena_allocs = hot_st.live_alloc_count;
 
 	out->rng_hash = h_rng;
 	out->players_hash = h_plr;
@@ -580,10 +587,11 @@ static void RB_PrintSnapshotReport(const char *tag, const rb_world_hash_t *wh)
 		(unsigned long long)wh->save_hash,
 		wh->save_bytes, wh->save_us, wh->rng_mutated_by_save ? 1u : 0u);
 
-	CONS_Printf("[%s_MEM] players=%u mobjs=%u/%u pu_level=%uKB pu_render=%uKB lua_vm=%uKB lvl_arena(used=%uKB live=%uKB allocs=%u) lua_arena(used=%uKB live=%uKB allocs=%u)\n",
+	CONS_Printf("[%s_MEM] players=%u mobjs=%u/%u pu_map=%uKB pu_hot=%uKB pu_render=%uKB lua_vm=%uKB map_arena(used=%uKB live=%uKB allocs=%u) hot_arena(used=%uKB live=%uKB allocs=%u) lua_arena(used=%uKB live=%uKB allocs=%u)\n",
 		tag, wh->active_players, wh->mobjs_synced, wh->mobjs_total,
-		wh->pu_level_kb, wh->pu_level_render_kb, wh->lua_vm_kb,
+		wh->pu_level_kb, wh->pu_level_hot_kb, wh->pu_level_render_kb, wh->lua_vm_kb,
 		wh->level_arena_used_kb, wh->level_arena_live_kb, wh->level_arena_allocs,
+		wh->hot_arena_used_kb, wh->hot_arena_live_kb, wh->hot_arena_allocs,
 		wh->lua_arena_used_kb, wh->lua_arena_live_kb, wh->lua_arena_allocs);
 
 	CONS_Printf("[%s_PERF] tic_us(avg=%u p95=%u max=%u) plr=%u bot=%u thk=%u acs=%u lua(pre=%u thk=%u pst=%u mob=%u) budget8ms_tics=%u\n",
@@ -836,15 +844,16 @@ static dboolean RB_RunLuaTestMode(rb_arena_mode_t mode, uint32_t iters)
 
 		if (post_hash != pre_hash || post_bytes != pre_bytes)
 		{
-			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ARENA MISMATCH: pre=%016llx(%zuB) post=%016llx(%zuB)\n",
-				mode_name, i, (unsigned long long)pre_hash, pre_bytes, (unsigned long long)post_hash, post_bytes);
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ARENA MISMATCH: pre=%016llx(%lluB) post=%016llx(%lluB)\n",
+				mode_name, i, (unsigned long long)pre_hash, (unsigned long long)pre_bytes,
+				(unsigned long long)post_hash, (unsigned long long)post_bytes);
 			iter_ok = false;
 		}
 		if (post_st.live_alloc_bytes != pre_st.live_alloc_bytes || post_st.live_alloc_count != pre_st.live_alloc_count)
 		{
-			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ALLOC MISMATCH: pre=%zuB/%u post=%zuB/%u\n",
-				mode_name, i, pre_st.live_alloc_bytes, pre_st.live_alloc_count,
-				post_st.live_alloc_bytes, post_st.live_alloc_count);
+			CONS_Alert(CONS_ERROR, "[RB_LUA_TEST] mode=%s iter=%u ALLOC MISMATCH: pre=%lluB/%u post=%lluB/%u\n",
+				mode_name, i, (unsigned long long)pre_st.live_alloc_bytes, pre_st.live_alloc_count,
+				(unsigned long long)post_st.live_alloc_bytes, post_st.live_alloc_count);
 			iter_ok = false;
 		}
 		if (post_top != pre_top || post_gckb != pre_gckb || post_gcb != pre_gcb)
@@ -1007,10 +1016,11 @@ static dboolean RB_RunWorldTestMode(rb_arena_mode_t mode, uint32_t depth, uint32
 	uint32_t passed = 0, failed = 0;
 	uint64_t sum_snap = 0, sum_rest = 0, sum_sim = 0;
 	uint32_t max_snap = 0, max_rest = 0, max_sim = 0;
-	uint64_t sum_lvl_dirty = 0, sum_lua_dirty = 0;
-	uint32_t max_lvl_dirty = 0, max_lua_dirty = 0;
+	uint64_t sum_lvl_dirty = 0, sum_hot_dirty = 0, sum_lua_dirty = 0;
+	uint32_t max_lvl_dirty = 0, max_hot_dirty = 0, max_lua_dirty = 0;
 	uint32_t last_acs_bytes = 0;
-	rb_arena_stats_t lvl_st, lua_st;
+	dboolean last_hot_fc = false, last_lua_fc = false;
+	rb_arena_stats_t lvl_st, hot_st, lua_st;
 
 	if (depth < 1) depth = 1;
 	if (depth > RB_MAX_TEST_DEPTH) depth = RB_MAX_TEST_DEPTH;
@@ -1072,23 +1082,29 @@ static dboolean RB_RunWorldTestMode(rb_arena_mode_t mode, uint32_t depth, uint32
 		RB_WorldGetSnapStats(&sst);
 		sum_rest += sst.last_restore_us;
 		sum_lvl_dirty += sst.last_lvl_dirty_pages;
+		sum_hot_dirty += sst.last_hot_dirty_pages;
 		sum_lua_dirty += sst.last_lua_dirty_pages;
+		last_hot_fc = sst.hot_used_fullcopy;
+		last_lua_fc = sst.lua_used_fullcopy;
 		if (sst.last_restore_us > max_rest) max_rest = sst.last_restore_us;
 		if (sst.last_lvl_dirty_pages > max_lvl_dirty) max_lvl_dirty = sst.last_lvl_dirty_pages;
+		if (sst.last_hot_dirty_pages > max_hot_dirty) max_hot_dirty = sst.last_hot_dirty_pages;
 		if (sst.last_lua_dirty_pages > max_lua_dirty) max_lua_dirty = sst.last_lua_dirty_pages;
 
 		p1_lvl_h = RB_LevelArenaHashBytes(&p1_lvl_b);
 		p1_lua_h = RB_LuaArenaHashBytes(&p1_lua_b);
 		if (p1_lvl_h != pre_lvl_h || p1_lvl_b != pre_lvl_b)
 		{
-			CONS_Alert(CONS_ERROR, "[%s] mode=%s iter=%u LEVEL ARENA RESTORE MISMATCH: pre=%016llx(%zuB) post=%016llx(%zuB)\n",
-				log_tag, mode_name, iter, (unsigned long long)pre_lvl_h, pre_lvl_b, (unsigned long long)p1_lvl_h, p1_lvl_b);
+			CONS_Alert(CONS_ERROR, "[%s] mode=%s iter=%u LEVEL ARENA RESTORE MISMATCH: pre=%016llx(%lluB) post=%016llx(%lluB)\n",
+				log_tag, mode_name, iter, (unsigned long long)pre_lvl_h, (unsigned long long)pre_lvl_b,
+				(unsigned long long)p1_lvl_h, (unsigned long long)p1_lvl_b);
 			iter_ok = false;
 		}
 		if (p1_lua_h != pre_lua_h || p1_lua_b != pre_lua_b)
 		{
-			CONS_Alert(CONS_ERROR, "[%s] mode=%s iter=%u LUA ARENA RESTORE MISMATCH: pre=%016llx(%zuB) post=%016llx(%zuB)\n",
-				log_tag, mode_name, iter, (unsigned long long)pre_lua_h, pre_lua_b, (unsigned long long)p1_lua_h, p1_lua_b);
+			CONS_Alert(CONS_ERROR, "[%s] mode=%s iter=%u LUA ARENA RESTORE MISMATCH: pre=%016llx(%lluB) post=%016llx(%lluB)\n",
+				log_tag, mode_name, iter, (unsigned long long)pre_lua_h, (unsigned long long)pre_lua_b,
+				(unsigned long long)p1_lua_h, (unsigned long long)p1_lua_b);
 			iter_ok = false;
 		}
 
@@ -1162,9 +1178,10 @@ static dboolean RB_RunWorldTestMode(rb_arena_mode_t mode, uint32_t depth, uint32
 	}
 
 	RB_LevelGetArenaStats(&lvl_st);
+	RB_HotGetArenaStats(&hot_st);
 	RB_LuaGetArenaStats(&lua_st);
 
-	CONS_Printf("[%s] mode=%s depth=%u pass=%u/%u fail=%u snap_us(avg=%u max=%u) restore_us(avg=%u max=%u) sim_us(avg=%u max=%u per_tic=%u) lvl_dirty(avg=%up/%uKB max=%up/%uKB) lua_dirty(avg=%up/%uKB max=%up/%uKB) arenas(lvl=%uKB lua=%uKB) acs=%uB\n",
+	CONS_Printf("[%s] mode=%s depth=%u pass=%u/%u fail=%u snap_us(avg=%u max=%u) restore_us(avg=%u max=%u) sim_us(avg=%u max=%u per_tic=%u) map_dirty(avg=%up/%uKB max=%up/%uKB) hot_dirty(avg=%up/%uKB %s) lua_dirty(avg=%up/%uKB %s) arenas(map=%uKB hot=%uKB lua=%uKB) acs=%uB\n",
 		log_tag, mode_name, depth, passed, iters, failed,
 		iters ? (uint32_t)(sum_snap / iters) : 0u, max_snap,
 		iters ? (uint32_t)(sum_rest / iters) : 0u, max_rest,
@@ -1173,10 +1190,14 @@ static dboolean RB_RunWorldTestMode(rb_arena_mode_t mode, uint32_t depth, uint32
 		iters ? (uint32_t)(sum_lvl_dirty / iters) : 0u,
 		iters ? (uint32_t)((sum_lvl_dirty / iters) * 4u) : 0u,
 		max_lvl_dirty, max_lvl_dirty * 4u,
+		iters ? (uint32_t)(sum_hot_dirty / iters) : 0u,
+		iters ? (uint32_t)((sum_hot_dirty / iters) * 4u) : 0u,
+		last_hot_fc ? "FC" : "PF",
 		iters ? (uint32_t)(sum_lua_dirty / iters) : 0u,
 		iters ? (uint32_t)((sum_lua_dirty / iters) * 4u) : 0u,
-		max_lua_dirty, max_lua_dirty * 4u,
+		last_lua_fc ? "FC" : "PF",
 		(uint32_t)(lvl_st.used_bytes / 1024u),
+		(uint32_t)(hot_st.used_bytes / 1024u),
 		(uint32_t)(lua_st.used_bytes / 1024u),
 		last_acs_bytes);
 

@@ -660,7 +660,7 @@ static void HWR_Subsector(size_t num)
 	{
 		if (gl_frontsector->floorpic != skyflatnum)
 		{
-			if (sub->validcount != validcount)
+			if (SUBSECTOR_VC(sub) != validcount)
 			{
 				HWR_GetLevelFlat(&levelflats[gl_frontsector->floorpic], R_NoEncore(gl_frontsector, &levelflats[gl_frontsector->floorpic], false));
 				HWR_RenderPlane(sub, &extrasubsectors[num], false,
@@ -677,7 +677,7 @@ static void HWR_Subsector(size_t num)
 	{
 		if (gl_frontsector->ceilingpic != skyflatnum)
 		{
-			if (sub->validcount != validcount)
+			if (SUBSECTOR_VC(sub) != validcount)
 			{
 				HWR_GetLevelFlat(&levelflats[gl_frontsector->ceilingpic], R_NoEncore(gl_frontsector, &levelflats[gl_frontsector->ceilingpic], true));
 				HWR_RenderPlane(sub, &extrasubsectors[num], true,
@@ -704,7 +704,7 @@ static void HWR_Subsector(size_t num)
 
 			if (!(rover->fofflags & FOF_EXISTS) || !(rover->fofflags & FOF_RENDERPLANES))
 				continue;
-			if (sub->validcount == validcount)
+			if (SUBSECTOR_VC(sub) == validcount)
 				continue;
 
 			if (centerHeight <= locCeilingHeight &&
@@ -824,7 +824,7 @@ static void HWR_Subsector(size_t num)
 		// Draw polyobject lines.
 		HWR_AddPolyObjectSegs();
 
-		if (sub->validcount != validcount) // This validcount situation seems to let us know that the floors have already been drawn.
+		if (SUBSECTOR_VC(sub) != validcount) // This validcount situation seems to let us know that the floors have already been drawn.
 		{
 			// Draw polyobject planes
 			HWR_AddPolyObjectPlanes();
@@ -837,7 +837,7 @@ static void HWR_Subsector(size_t num)
 // hurdler: faux: on ajoute seulement les sprites, le murs sont trac� d'abord
 	if (line)
 	{
-		if (sub->sector->validcount != validcount)
+		if (SECTOR_VC(sub->sector) != validcount)
 		{
 			// draw sprites first, coz they are clipped to the solidsegs of
 			// subsectors more 'in front'
@@ -850,7 +850,7 @@ static void HWR_Subsector(size_t num)
 		//         if it's not done, the sprite is drawn more than once,
 		//         what looks really bad with translucency or dynamic light,
 		//         without talking about the overdraw of course.
-		sub->sector->validcount = validcount;/// \todo fix that in a better way
+		SECTOR_VC(sub->sector) = validcount;/// \todo fix that in a better way
 
 		while (count--)
 		{
@@ -860,7 +860,7 @@ static void HWR_Subsector(size_t num)
 		}
 	}
 
-	sub->validcount = validcount;
+	SUBSECTOR_VC(sub) = validcount;
 }
 
 //

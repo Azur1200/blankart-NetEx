@@ -552,8 +552,8 @@ void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, int32_t volu
 	if (sfx_id == sfx_None)
 		return;
 
-	// [Rollback] Suppress irreversible audio triggers during speculative rollback/replay ticks
-	if (RB_IsSpeculative())
+	// [Rollback] Play local/nearby speculative sounds once at zero delay; suppress replay & confirmed duplicates
+	if (RB_OnlineFilterSound(origin_p, (int32_t)sfx_id))
 		return;
 
 	// [Netcode] Central dynamic sound filter: capture predicted sounds once, mute delayed server duplicates

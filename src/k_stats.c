@@ -4,12 +4,13 @@
 #include "byteptr.h"
 #include "z_zone.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 
 kartstats_t kartstats = {0};
 
 void K_StatTicker(void)
 {
-	if (demo.playback)
+	if (demo.playback || P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	maprecord_t *record = G_AllocateMapRecord(G_BuildMapName(gamemap));
@@ -51,8 +52,8 @@ void K_StatTicker(void)
 
 void K_StatPlayerHit(player_t *victim, player_t *source)
 {
-	// [Netcode] Do not count predicted hits in permanent player stats
-	if (demo.playback || P_IsPredicting())
+	// [Netcode] Do not count predicted or speculative hits in permanent player stats
+	if (demo.playback || P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	if (victim == &players[consoleplayer])
@@ -66,8 +67,8 @@ void K_StatPlayerHit(player_t *victim, player_t *source)
 
 void K_StatPlayerSink(player_t *victim, player_t *source)
 {
-	// [Netcode] Do not count predicted kitchen sink hits in permanent player stats
-	if (demo.playback || P_IsPredicting())
+	// [Netcode] Do not count predicted or speculative kitchen sink hits in permanent player stats
+	if (demo.playback || P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	if (victim == &players[consoleplayer])
@@ -78,7 +79,7 @@ void K_StatPlayerSink(player_t *victim, player_t *source)
 
 void K_StatRound(void)
 {
-	if (demo.playback)
+	if (demo.playback || P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	maprecord_t *record = G_AllocateMapRecord(G_BuildMapName(gamemap));

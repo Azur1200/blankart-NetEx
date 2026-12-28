@@ -243,8 +243,8 @@ void R_UpdateViewInterpolation(void)
 
 	for (i = 0; i < MAXSPLITSCREENPLAYERS; i++)
 	{
-		// [Netcode] Don't double-update Player 1's view here while prediction is updating it every local tick
-		if (i == 0 && CL_PredIsDrivingCamera0())
+		// [Netcode] Don't double-update Player 1's view here while prediction or rollback is driving it every local tick
+		if (i == 0 && (CL_PredIsDrivingCamera0() || RB_OnlineIsDrivingCamera0()))
 			continue;
 
 		pview_old[i] = pview_new[i];
@@ -374,6 +374,19 @@ void R_InterpolateMobjState(mobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
 			CL_PredTransformAttachedState(mobj, frac, out);
 		else if (CL_PredShouldExtrapItem(mobj))
 			CL_PredApplyExtrapItemState(mobj, frac, out);
+		else
+		{
+			fixed_t rx = 0, ry = 0, rz = 0;
+			int32_t rang = 0;
+			if (RB_OnlineGetSmoothMobjOffset(mobj, &rx, &ry, &rz, &rang))
+			{
+				out->x += rx;
+				out->y += ry;
+				out->z += rz;
+				out->angle += (angle_t)rang;
+				out->subsector = R_PointInSubsectorFast(out->x, out->y);
+			}
+		}
 		return;
 	}
 
@@ -434,6 +447,19 @@ void R_InterpolateMobjState(mobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
 		CL_PredTransformAttachedState(mobj, frac, out);
 	else if (CL_PredShouldExtrapItem(mobj))
 		CL_PredApplyExtrapItemState(mobj, frac, out);
+	else
+	{
+		fixed_t rx = 0, ry = 0, rz = 0;
+		int32_t rang = 0;
+		if (RB_OnlineGetSmoothMobjOffset(mobj, &rx, &ry, &rz, &rang))
+		{
+			out->x += rx;
+			out->y += ry;
+			out->z += rz;
+			out->angle += (angle_t)rang;
+			out->subsector = R_PointInSubsectorFast(out->x, out->y);
+		}
+	}
 }
 
 void R_InterpolatePrecipMobjState(precipmobj_t *mobj, fixed_t frac, interpmobjstate_t *out)
@@ -490,7 +516,7 @@ static void AddInterpolator(levelinterpolator_t* interpolator)
 		levelinterpolators = Z_Realloc(
 			(void*) levelinterpolators,
 			sizeof(levelinterpolator_t*) * levelinterpolators_size,
-			PU_LEVEL,
+			PU_LEVEL_HOT,
 			NULL
 		);
 	}
@@ -502,7 +528,7 @@ static void AddInterpolator(levelinterpolator_t* interpolator)
 static levelinterpolator_t *CreateInterpolator(levelinterpolator_type_e type, thinker_t *thinker)
 {
 	levelinterpolator_t *ret = (levelinterpolator_t*) Z_Calloc(
-		sizeof(levelinterpolator_t), PU_LEVEL, NULL
+		sizeof(levelinterpolator_t), PU_LEVEL_HOT, NULL
 	);
 
 	ret->type = type;
@@ -559,8 +585,8 @@ void R_CreateInterpolator_Polyobj(thinker_t *thinker, polyobj_t *polyobj)
 	interp->polyobj.polyobj = polyobj;
 	interp->polyobj.vertices_size = polyobj->numVertices;
 
-	interp->polyobj.oldvertices = Z_Calloc(sizeof(fixed_t) * 2 * polyobj->numVertices, PU_LEVEL, NULL);
-	interp->polyobj.bakvertices = Z_Calloc(sizeof(fixed_t) * 2 * polyobj->numVertices, PU_LEVEL, NULL);
+	interp->polyobj.oldvertices = Z_Calloc(sizeof(fixed_t) * 2 * polyobj->numVertices, PU_LEVEL_HOT, NULL);
+	interp->polyobj.bakvertices = Z_Calloc(sizeof(fixed_t) * 2 * polyobj->numVertices, PU_LEVEL_HOT, NULL);
 	for (size_t i = 0; i < polyobj->numVertices; i++)
 	{
 		interp->polyobj.oldvertices[i * 2    ] = interp->polyobj.bakvertices[i * 2    ] = polyobj->vertices[i]->x;
@@ -841,7 +867,7 @@ void R_AddMobjInterpolator(mobj_t *mobj)
 		interpolated_mobjs = Z_Realloc(
 			interpolated_mobjs,
 			sizeof(mobj_t *) * interpolated_mobjs_capacity,
-			PU_LEVEL,
+			PU_LEVEL_HOT,
 			NULL
 		);
 	}

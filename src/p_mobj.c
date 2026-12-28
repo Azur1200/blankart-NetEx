@@ -108,7 +108,7 @@ void P_RunCachedActions(void)
 
 void P_AddCachedAction(mobj_t *mobj, int32_t statenum)
 {
-	actioncache_t *newaction = Z_Calloc(sizeof(actioncache_t), PU_LEVEL, NULL);
+	actioncache_t *newaction = Z_Calloc(sizeof(actioncache_t), PU_LEVEL_HOT, NULL);
 	newaction->mobj = mobj;
 	newaction->statenum = statenum;
 	actioncachehead.prev->next = newaction;
@@ -12618,7 +12618,7 @@ void *P_CreateFloorSpriteSlope(mobj_t *mobj)
 {
 	if (mobj->floorspriteslope)
 		Z_Free(mobj->floorspriteslope);
-	mobj->floorspriteslope = Z_Calloc(sizeof(pslope_t), PU_LEVEL, NULL);
+	mobj->floorspriteslope = Z_Calloc(sizeof(pslope_t), PU_LEVEL_HOT, NULL);
 	mobj->floorspriteslope->normal.z = FRACUNIT;
 	return (void *)mobj->floorspriteslope;
 }
@@ -14906,7 +14906,7 @@ void P_CopyMapThingBehaviorFieldsToMobj(const mapthing_t *mthing, mobj_t *mobj)
 			continue;
 		}
 
-		mobj->stringargs[arg] = Z_Realloc(mobj->stringargs[arg], len + 1, PU_LEVEL, NULL);
+		mobj->stringargs[arg] = Z_Realloc(mobj->stringargs[arg], len + 1, PU_LEVEL_HOT, NULL);
 		memcpy(mobj->stringargs[arg], mthing->stringargs[arg], len + 1);
 	}
 }
@@ -14938,7 +14938,7 @@ void P_CopyMapThingSpecialFieldsToMobj(const mapthing_t *mthing, mobj_t *mobj)
 			continue;
 		}
 
-		mobj->script_stringargs[arg] = Z_Realloc(mobj->script_stringargs[arg], len + 1, PU_LEVEL, NULL);
+		mobj->script_stringargs[arg] = Z_Realloc(mobj->script_stringargs[arg], len + 1, PU_LEVEL_HOT, NULL);
 		memcpy(mobj->script_stringargs[arg], mthing->script_stringargs[arg], len + 1);
 	}
 }
@@ -15304,7 +15304,7 @@ static void P_ParseItemTypes(char *itemstring, mobjtype_t *itemtypes, uint8_t *n
 	*numitemtypes = 0;
 	if (itemstring)
 	{
-		char *stringcopy = Z_Malloc(strlen(itemstring) + 1, PU_LEVEL, NULL);
+		char *stringcopy = Z_Malloc(strlen(itemstring) + 1, PU_LEVEL_HOT, NULL);
 		memcpy(stringcopy, itemstring, strlen(itemstring));
 		stringcopy[strlen(itemstring)] = '\0';
 

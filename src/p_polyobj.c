@@ -1349,11 +1349,14 @@ void Polyobj_InitLevel(void)
 		}
 	}
 
+	polyobj_validcount = NULL;
 	if (numPolyObjects)
 	{
 		// allocate the PolyObjects array
 		PolyObjects = Z_Calloc(numPolyObjects * sizeof(polyobj_t),
 													PU_LEVEL, NULL);
+		polyobj_validcount = Z_Calloc(numPolyObjects * sizeof(*polyobj_validcount),
+													PU_LEVEL_RENDER, NULL);
 
 		// setup hash fields
 		for (i = 0; i < numPolyObjects; ++i)
@@ -1405,8 +1408,8 @@ void Polyobj_InitLevel(void)
 			printf("\tline %d: %p\n", j, po->lines[j]);
 		printf("spawnSpot = (%d, %d)\n", po->spawnSpot.x >> FRACBITS, po->spawnSpot.y >> FRACBITS);
 		printf("centerPt = (%d, %d)\n", po->centerPt.x >> FRACBITS, po->centerPt.y >> FRACBITS);
-		printf("attached = %d, linked = %d, validcount = %d, isBad = %d\n",
-			po->attached, po->linked, po->validcount, po->isBad);
+		printf("attached = %d, linked = %d, validcount = %zu, isBad = %d\n",
+			po->attached, po->linked, POLYOBJ_VC(po), po->isBad);
 		printf("blockbox: [%d, %d, %d, %d]\n",
 			po->blockbox[BOXLEFT], po->blockbox[BOXRIGHT], po->blockbox[BOXBOTTOM],
 			po->blockbox[BOXTOP]);

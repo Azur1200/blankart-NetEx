@@ -1135,7 +1135,7 @@ static blocknode_t *P_CreateBlockNode(mobj_t *thing, int x, int y)
 		freeblocks = block->bnext;
 	}
 	else
-		block = Z_Malloc(sizeof(blocknode_t), PU_LEVEL, NULL);
+		block = Z_Malloc(sizeof(blocknode_t), PU_LEVEL_HOT, NULL);
 
 	block->blockindex = x + y*bmapwidth;
 	block->mobj.mobj = thing;
@@ -1456,19 +1456,19 @@ dboolean P_BlockLinesIterator(int32_t x, int32_t y, BlockItReturn_t (*func)(line
 	{
 		polyobj_t *po = plink->po;
 
-		if (po->validcount != validcount) // if polyobj hasn't been checked
+		if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 		{
 			size_t i;
-			po->validcount = validcount;
+			POLYOBJ_VC(po) = validcount;
 
 			for (i = 0; i < po->numLines; ++i)
 			{
 				BlockItReturn_t ret = BMIT_CONTINUE;
 
-				if (po->lines[i]->validcount == validcount) // line has been checked
+				if (LINE_VC(po->lines[i]) == validcount) // line has been checked
 					continue;
 
-				po->lines[i]->validcount = validcount;
+				LINE_VC(po->lines[i]) = validcount;
 				ret = func(po->lines[i]);
 
 				if (ret == BMIT_ABORT)
@@ -1493,10 +1493,10 @@ dboolean P_BlockLinesIterator(int32_t x, int32_t y, BlockItReturn_t (*func)(line
 
 		ld = &lines[*list];
 
-		if (ld->validcount == validcount)
+		if (LINE_VC(ld) == validcount)
 			continue; // Line has already been checked.
 
-		ld->validcount = validcount;
+		LINE_VC(ld) = validcount;
 		ret = func(ld);
 
 		if (ret == BMIT_ABORT)
@@ -1612,7 +1612,7 @@ bthingit_t *P_NewBlockThingsIterator(int x1, int y1, int x2, int y2)
 		freeiters = it->freechain;
 	}
 	else
-		it = Z_Calloc(sizeof(bthingit_t), PU_LEVEL, NULL);
+		it = Z_Calloc(sizeof(bthingit_t), PU_LEVEL_HOT, NULL);
 
 	it->x1 = x1;
 	it->y1 = y1;
@@ -1696,12 +1696,12 @@ mobj_t *P_BlockThingsIteratorNext(bthingit_t *it, dboolean centeronly)
 							if (!it->dynhash)
 							{
 								it->dynhashcapacity = 50;
-								Z_Calloc(it->dynhashcapacity * sizeof(*it->dynhash), PU_LEVEL, &it->dynhash);
+								Z_Calloc(it->dynhashcapacity * sizeof(*it->dynhash), PU_LEVEL_HOT, &it->dynhash);
 							}
 							if (it->dynhashcount == it->dynhashcapacity)
 							{
 								it->dynhashcapacity *= 2;
-								it->dynhash = Z_Realloc(it->dynhash, it->dynhashcapacity * sizeof(*it->dynhash), PU_LEVEL, &it->dynhash);
+								it->dynhash = Z_Realloc(it->dynhash, it->dynhashcapacity * sizeof(*it->dynhash), PU_LEVEL_HOT, &it->dynhash);
 							}
 							i = (int)it->dynhashcount;
 							it->dynhashcount++;

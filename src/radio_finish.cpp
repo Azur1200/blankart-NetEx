@@ -20,6 +20,7 @@
 #include "v_video.h"
 #include "p_local.h"
 #include "radio_finish.h"
+#include "rb_rollback.h"
 #include "r_fps.h" // Z_Realloc
 
 consvar_t cv_show_riders_finish_ticker = CVAR_INIT ("ridersfinishticker", "On", CV_SAVE|CV_CALL|CV_NOINIT, CV_OnOff, KartFinishLineTicker_OnChange);
@@ -57,6 +58,8 @@ void RR_resetRidersFinishTicker(void)
 
 void RR_addPlayerToFinshTicker(player_t *player)
 {
+	if (RB_IsSpeculative())
+		return;
 	// https://www.mathsisfun.com/numbers/cardinal-ordinal-chart.html
 	auto position_string = [](uint8_t position) -> std::string
 	{

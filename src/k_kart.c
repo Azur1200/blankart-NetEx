@@ -1432,6 +1432,22 @@ void K_ResetNewKartCollisionLuaBlock(void)
 	memset(newcol_lua_blocked_mask, 0, sizeof(newcol_lua_blocked_mask));
 }
 
+void K_RB_SaveNewColState(uint32_t out_overlap[MAXPLAYERS], uint32_t out_lua_blocked[MAXPLAYERS])
+{
+	if (out_overlap)
+		memcpy(out_overlap, newcol_overlap_mask, sizeof(newcol_overlap_mask));
+	if (out_lua_blocked)
+		memcpy(out_lua_blocked, newcol_lua_blocked_mask, sizeof(newcol_lua_blocked_mask));
+}
+
+void K_RB_RestoreNewColState(const uint32_t in_overlap[MAXPLAYERS], const uint32_t in_lua_blocked[MAXPLAYERS])
+{
+	if (in_overlap)
+		memcpy(newcol_overlap_mask, in_overlap, sizeof(newcol_overlap_mask));
+	if (in_lua_blocked)
+		memcpy(newcol_lua_blocked_mask, in_lua_blocked, sizeof(newcol_lua_blocked_mask));
+}
+
 // [Netcode] Marks two players as non-colliding for this tic after a Lua hook returns false
 void K_MarkNewKartCollisionLuaBlocked(const player_t *p1, const player_t *p2)
 {
@@ -10623,11 +10639,11 @@ dboolean K_SafeRespawnPositionEx(fixed_t x, fixed_t y, fixed_t z, dboolean flip)
 					{
 						polyobj_t *po = plink->po;
 
-						if (po->validcount != validcount) // if polyobj hasn't been checked
+						if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 						{
 							sector_t *polysec;
 
-							po->validcount = validcount;
+							POLYOBJ_VC(po) = validcount;
 
 							if (!P_BBoxInsidePolyobj(po, g_tm.bbox)
 								|| !(po->flags & POF_SOLID))

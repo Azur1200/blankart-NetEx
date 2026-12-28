@@ -4049,11 +4049,11 @@ void R_AddSprites(sector_t *sec, int32_t lightlevel)
 	// A sector might have been split into several
 	//  subsectors during BSP building.
 	// Thus we check whether its already added.
-	if (sec->validcount == validcount)
+	if (SECTOR_VC(sec) == validcount)
 		return;
 
 	// Well, now it will be done.
-	sec->validcount = validcount;
+	SECTOR_VC(sec) = validcount;
 
 	if (!sec->numlights)
 	{

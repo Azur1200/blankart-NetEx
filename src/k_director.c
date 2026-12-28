@@ -21,6 +21,7 @@
 #include "p_local.h"
 #include "st_stuff.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 
 #include "r_fps.h"
 
@@ -280,8 +281,8 @@ static void K_DirectorSwitchRandom(void)
 
 void K_DirectorFollowAttack(player_t *player, mobj_t *inflictor, mobj_t *source)
 {
-	// [Netcode] Do not let local prediction change the spectator camera director
-	if (P_IsPredicting() || !K_DirectorIsEnabled())
+	// [Netcode] Do not let local prediction or speculative rollback change the spectator camera director
+	if (P_IsPredicting() || RB_IsSpeculative() || !K_DirectorIsEnabled())
 	{
 		return;
 	}

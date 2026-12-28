@@ -24,6 +24,7 @@
 
 #include "k_bot.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 
 #include "cxxutil.hpp"
 
@@ -127,8 +128,8 @@ static std::vector<messagestate_t> messagestates{MAXSPLITSCREENPLAYERS};
 
 void K_AddMessage(const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
-	// [Netcode] Skip adding HUD banner messages during local prediction
-	if (P_IsPredicting())
+	// [Netcode] Skip adding HUD banner messages during local prediction or speculative rollback
+	if (P_IsPredicting() || RB_IsSpeculative())
 		return;
 	for (auto &state : messagestates)
 	{
@@ -154,8 +155,8 @@ void K_ClearPersistentMessages()
 // Return value can be used for "paired" splitscreen messages, true = was displayed
 void K_AddMessageForPlayer(player_t *player, const char *msg, dboolean interrupt, dboolean persist, dboolean hidebackground)
 {
-	// [Netcode] Skip per-player HUD banner messages during local prediction
-	if (!player || P_IsPredicting())
+	// [Netcode] Skip per-player HUD banner messages during local prediction or speculative rollback
+	if (!player || P_IsPredicting() || RB_IsSpeculative())
 		return;
 
 	if (player && !P_IsDisplayPlayer(player))

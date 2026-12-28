@@ -24,6 +24,7 @@
 #include "m_emotes.h"
 
 #include "d_clisrv.h"
+#include "rb_rollback.h"
 
 #include "g_game.h"
 #include "g_input.h"
@@ -407,6 +408,8 @@ static void HU_removeChatText_Log(void)
 
 void HU_AddChatText(const char *text, dboolean playsound)
 {
+	if (RB_IsSpeculative())
+		return;
 	if (playsound && cv_consolechat.value != 2)	// Don't play the sound if we're using hidden chat.
 		S_StartSound(NULL, sfx_radio);
 	// reguardless of our preferences, put all of this in the chat buffer in case we decide to change from oldchat mid-game.

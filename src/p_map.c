@@ -2904,13 +2904,13 @@ dboolean P_CheckPosition(mobj_t *thing, fixed_t x, fixed_t y, TryMoveResult_t *r
 				{
 					polyobj_t *po = plink->po;
 
-					if (po->validcount != validcount) // if polyobj hasn't been checked
+					if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 					{
 						sector_t *polysec;
 						fixed_t delta1, delta2;
 						fixed_t polytop, polybottom;
 
-						po->validcount = validcount;
+						POLYOBJ_VC(po) = validcount;
 
 						if (!P_BBoxInsidePolyobj(po, g_tm.bbox)
 							|| !(po->flags & POF_SOLID))
@@ -3324,13 +3324,13 @@ dboolean P_CheckCameraPosition(fixed_t x, fixed_t y, camera_t *thiscam)
 				{
 					polyobj_t *po = plink->po;
 
-					if (po->validcount != validcount) // if polyobj hasn't been checked
+					if (POLYOBJ_VC(po) != validcount) // if polyobj hasn't been checked
 					{
 						sector_t *polysec;
 						fixed_t delta1, delta2, thingtop;
 						fixed_t polytop, polybottom;
 
-						po->validcount = validcount;
+						POLYOBJ_VC(po) = validcount;
 
 						if (!P_PointInsidePolyobj(po, x, y) || !(po->flags & POF_SOLID))
 						{
@@ -5497,14 +5497,14 @@ dboolean P_CheckSector(sector_t *sector, dboolean crunch)
 		if (sector->lines[i]->polyobj)
 		{
 			polyobj_t *po = sector->lines[i]->polyobj;
-			if (po->validcount == validcount)
+			if (POLYOBJ_VC(po) == validcount)
 				continue; // skip if already checked
 			if (!(po->flags & POF_SOLID))
 				continue;
 			if (po->lines[0]->backsector == sector) // Make sure you're currently checking the control sector
 			{
 				int32_t x, y;
-				po->validcount = validcount;
+				POLYOBJ_VC(po) = validcount;
 
 				for (y = po->blockbox[BOXBOTTOM]; y <= po->blockbox[BOXTOP]; ++y)
 				{
@@ -5609,14 +5609,14 @@ dboolean P_CheckSector(sector_t *sector, dboolean crunch)
 		if (sector->lines[i]->polyobj)
 		{
 			polyobj_t *po = sector->lines[i]->polyobj;
-			if (po->validcount == validcount)
+			if (POLYOBJ_VC(po) == validcount)
 				continue; // skip if already checked
 			if (!(po->flags & POF_SOLID))
 				continue;
 			if (po->lines[0]->backsector == sector) // Make sure you're currently checking the control sector
 			{
 				int32_t x, y;
-				po->validcount = validcount;
+				POLYOBJ_VC(po) = validcount;
 
 				for (y = po->blockbox[BOXBOTTOM]; y <= po->blockbox[BOXTOP]; ++y)
 				{
