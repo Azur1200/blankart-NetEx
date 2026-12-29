@@ -4148,6 +4148,16 @@ dboolean CL_PredConsumeSuppressedMineExplosionSound(const mobj_t *mo)
 
 dboolean CL_PredIsDrivingCamera0(void)
 {
+	// [Rollback] When true full-world rollback owns Player 1 (Pure mode or zero cl_predict tail),
+	// cl_predict.c must not claim camera 0, suppress confirmed P_RunChaseCameras/P_ForceLocalAngle,
+	// or activate CL_PredIsServerTicStalled().
+	if (RB_OnlineIsDrivingCamera0()
+		|| (RB_OnlineIsEnabled() && cv_rb_tail_mode.value == 0)
+		|| (cl_pred.rb_active && !cl_pred.shadow_valid))
+	{
+		return false;
+	}
+
 	if (!CL_PredIsEnabledInLevel() || cv_cl_movement_maxtics.value <= 0
 		|| !addedtogame || !playeringame[consoleplayer]
 		|| displayplayers[0] != consoleplayer || leveltime < 1)
