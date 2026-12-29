@@ -212,12 +212,15 @@ static int32_t S_getChannel(const void *origin, sfxinfo_t *sfxinfo, efx_t *efx)
 		}
 		else if (sfxinfo == channels[cnum].sfxinfo && sfxinfo->singularity == true)
 		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				return -1;
 			S_StopChannel(cnum);
 			break;
 		}
 		else if (origin && channels[cnum].origin == origin && channels[cnum].sfxinfo == sfxinfo && efx == channels[cnum].efx)
 		{
-			if (sfxinfo->flags & SF_NOINTERRUPT)
+			if ((sfxinfo->flags & SF_NOINTERRUPT)
+				|| RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
 				return -1;
 			else
 				S_StopChannel(cnum);
@@ -227,6 +230,8 @@ static int32_t S_getChannel(const void *origin, sfxinfo_t *sfxinfo, efx_t *efx)
 			&& channels[cnum].sfxinfo->name != sfxinfo->name
 			&& (channels[cnum].sfxinfo->flags & SF_TOTALLYSINGLE) && (sfxinfo->flags & SF_TOTALLYSINGLE))
 		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				return -1;
 			S_StopChannel(cnum);
 			break;
 		}
@@ -235,10 +240,14 @@ static int32_t S_getChannel(const void *origin, sfxinfo_t *sfxinfo, efx_t *efx)
 	// None available
 	if (cnum == numofchannels)
 	{
-		// Look for lower priority
+		// Look for lower priority (skip channels protected by rollback timeline ownership)
 		for (cnum = 0; cnum < numofchannels; cnum++)
+		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				continue;
 			if (channels[cnum].sfxinfo->priority <= sfxinfo->priority)
 				break;
+		}
 
 		if (cnum == numofchannels)
 		{
@@ -384,7 +393,8 @@ void S_StopSoundByID(void *origin, sfxenum_t sfx_id)
 {
 	int32_t cnum;
 
-	if (RB_IsSpeculative())
+	// [Rollback] Symmetrical speculative/confirmed stop filter (zero-delay stop, zero 1-RTT cutoff)
+	if (RB_OnlineFilterStopSound(origin, (int32_t)sfx_id))
 		return;
 
 	// [Netcode] Route shadow prediction sound stops through the central dynamic sound filter
@@ -405,6 +415,8 @@ void S_StopSoundByID(void *origin, sfxenum_t sfx_id)
 	{
 		if (channels[cnum].sfxinfo == &S_sfx[sfx_id] && channels[cnum].origin == origin)
 		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				continue;
 			S_StopChannel(cnum);
 		}
 	}
@@ -414,13 +426,15 @@ void S_StopSoundByNum(sfxenum_t sfxnum)
 {
 	int32_t cnum;
 
-	if (RB_IsSpeculative())
+	if (RB_OnlineFilterStopSound(NULL, (int32_t)sfxnum))
 		return;
 
 	for (cnum = 0; cnum < numofchannels; cnum++)
 	{
 		if (channels[cnum].sfxinfo == &S_sfx[sfxnum])
 		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				continue;
 			S_StopChannel(cnum);
 		}
 	}
@@ -745,6 +759,8 @@ void S_StartSoundAtVolumeEx(const void *origin_p, sfxenum_t sfx_id, int32_t volu
 		channels[cnum].sfxinfo = sfx;
 		channels[cnum].origin = origin;
 		channels[cnum].volume = initial_volume;
+		channels[cnum].rb_started_lt = leveltime;
+		channels[cnum].rb_started_spec = RB_IsSpeculative();
 
 		if (efx != NULL && efx->type != EFFECT_NONE)
 		{
@@ -777,8 +793,12 @@ void S_StopSound(void *origin)
 {
 	int32_t cnum;
 
-	// [Netcode] Never stop all real game channels during shadow prediction or rollback replays
-	if (P_IsPredicting() || RB_IsSpeculative())
+	// [Netcode] Never stop all real game channels during shadow prediction
+	if (P_IsPredicting())
+		return;
+
+	// [Rollback] Symmetrical stop filter (wildcard sfx_id = 0)
+	if (RB_OnlineFilterStopSound(origin, 0))
 		return;
 
 	// Sounds without origin can have multiple sources, they shouldn't
@@ -790,6 +810,8 @@ void S_StopSound(void *origin)
 	{
 		if (channels[cnum].sfxinfo && channels[cnum].origin == origin)
 		{
+			if (RB_OnlineIsChannelProtected(channels[cnum].rb_started_lt, channels[cnum].rb_started_spec))
+				continue;
 			S_StopChannel(cnum);
 		}
 	}
@@ -1125,6 +1147,8 @@ static void S_StopChannel(int32_t cnum)
 	c->duration = 0;
 	c->endtime = 0;
 	c->origin = NULL;
+	c->rb_started_lt = 0;
+	c->rb_started_spec = false;
 	I_DeleteEFX(c->efx);
 	c->efxtail = 0;
 	c->efx = NULL;

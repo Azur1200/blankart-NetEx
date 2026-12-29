@@ -141,9 +141,12 @@ typedef struct rb_online_state_s
 	rb_mobj_smooth_t mobj_smooth[RB_MOBJ_SMOOTH_SLOTS];
 	uint32_t active_mobj_smooth_count;
 
-	// Zero-delay speculative local audio deduplication ring
+	// Zero-delay speculative local audio deduplication rings (symmetrical starts + stops)
 	rb_snd_dedup_t snd_dedup[RB_SND_DEDUP_SLOTS];
 	uint32_t snd_dedup_pos;
+	rb_snd_dedup_t snd_stop_dedup[RB_SND_DEDUP_SLOTS];
+	uint32_t snd_stop_dedup_pos;
+	tic_t max_spec_lt_seen;
 
 	// Telemetry (including timeline monotonicity & camera-to-kart lockstep health)
 	uint32_t total_rollbacks;
@@ -156,6 +159,9 @@ typedef struct rb_online_state_s
 	uint32_t total_mobj_reconciles;
 	uint32_t total_snd_spec_played;
 	uint32_t total_snd_deduped;
+	uint32_t total_snd_stop_spec;
+	uint32_t total_snd_stop_deduped;
+	uint32_t total_snd_protected;
 	uint32_t total_lt_back;         // Must stay 0: frames where displayed leveltime moved backward
 	uint32_t total_lt_jump;         // Frames where displayed leveltime jumped > +1 tick in 1 frame
 	uint32_t total_lt_hold;         // Frames where displayed leveltime held (0-tick slip)
@@ -260,6 +266,8 @@ dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id)
 
 	if (RB_IsSpeculative())
 	{
+		dboolean is_new_frontier;
+
 		// Offline rollback tests (rb_world_test / rb_burst_bench / rb_selftest) stay 100% silent
 		if (!rb_on.in_online_step)
 			return true;
@@ -267,21 +275,30 @@ dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id)
 		if (!RB_OnlineIsLocalOrNearbySoundOrigin(origin_p))
 			return true;
 
-		// Suppress replay echoes if this sound already fired for this (origin, sfx, leveltime +- 1)
-		for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
+		if (rb_on.max_spec_lt_seen > leveltime + 40u)
+			rb_on.max_spec_lt_seen = 0;
+		is_new_frontier = (leveltime > rb_on.max_spec_lt_seen);
+
+		// Suppress replay echoes when re-simulating an already-visited tick (leveltime <= max_spec_lt_seen).
+		// On a brand-new frontier tick (leveltime > max_spec_lt_seen), always allow new sound events
+		// so back-to-back boosts/horns on consecutive ticks are never swallowed by the previous tick.
+		if (!is_new_frontier)
 		{
-			rb_snd_dedup_t *e = &rb_on.snd_dedup[i];
-			if (!e->active)
-				continue;
-			if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+			for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
 			{
-				e->active = false;
-				continue;
-			}
-			if (e->origin_key == key && e->sfx_id == sfx_id
-				&& abs((int32_t)e->lt - (int32_t)leveltime) <= 1)
-			{
-				return true;
+				rb_snd_dedup_t *e = &rb_on.snd_dedup[i];
+				if (!e->active)
+					continue;
+				if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+				{
+					e->active = false;
+					continue;
+				}
+				if (e->origin_key == key && e->sfx_id == sfx_id
+					&& abs((int32_t)e->lt - (int32_t)leveltime) <= 1)
+				{
+					return true;
+				}
 			}
 		}
 
@@ -322,6 +339,118 @@ dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id)
 		}
 	}
 
+	return false;
+}
+
+dboolean RB_OnlineFilterStopSound(const void *origin_p, int32_t sfx_id)
+{
+	uintptr_t key = (uintptr_t)origin_p;
+	uint32_t i;
+
+	if (RB_IsSpeculative())
+	{
+		dboolean is_new_frontier;
+
+		// Offline rollback tests stay completely silent / never touch live audio channels
+		if (!rb_on.in_online_step)
+			return true;
+
+		if (origin_p != NULL && !RB_OnlineIsLocalOrNearbySoundOrigin(origin_p))
+			return true;
+
+		if (rb_on.max_spec_lt_seen > leveltime + 40u)
+			rb_on.max_spec_lt_seen = 0;
+		is_new_frontier = (leveltime > rb_on.max_spec_lt_seen);
+
+		if (!is_new_frontier)
+		{
+			for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
+			{
+				rb_snd_dedup_t *e = &rb_on.snd_stop_dedup[i];
+				if (!e->active)
+					continue;
+				if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+				{
+					e->active = false;
+					continue;
+				}
+				if (e->origin_key == key && e->sfx_id == sfx_id
+					&& abs((int32_t)e->lt - (int32_t)leveltime) <= 1)
+				{
+					return true;
+				}
+			}
+		}
+
+		// Allow local/nearby stop to execute immediately (zero-delay drift/horn release & boost stacking)
+		{
+			rb_snd_dedup_t *slot = &rb_on.snd_stop_dedup[rb_on.snd_stop_dedup_pos];
+			rb_on.snd_stop_dedup_pos = (rb_on.snd_stop_dedup_pos + 1u) % RB_SND_DEDUP_SLOTS;
+			slot->origin_key = key;
+			slot->sfx_id = sfx_id;
+			slot->lt = leveltime;
+			slot->active = true;
+			slot->confirmed_consumed = false;
+			rb_on.total_snd_stop_spec++;
+		}
+		return false;
+	}
+
+	// Confirmed tick: suppress duplicate stop that already executed speculatively (prevents 1-RTT
+	// "stop-then-start" cutoffs on speed panels, sneakers, horn mods, and custom Lua abilities).
+	if (!dedicated && netgame && client && !server && rb_on.total_snd_stop_spec > 0)
+	{
+		for (i = 0; i < RB_SND_DEDUP_SLOTS; i++)
+		{
+			rb_snd_dedup_t *e = &rb_on.snd_stop_dedup[i];
+			if (!e->active)
+				continue;
+			if (e->lt + 40u < leveltime || leveltime + 40u < e->lt)
+			{
+				e->active = false;
+				continue;
+			}
+			if (!e->confirmed_consumed && e->origin_key == key && e->sfx_id == sfx_id
+				&& abs((int32_t)e->lt - (int32_t)leveltime) <= 2)
+			{
+				e->confirmed_consumed = true;
+				rb_on.total_snd_stop_deduped++;
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+dboolean RB_OnlineIsChannelProtected(tic_t started_lt, dboolean started_spec)
+{
+	if (!started_spec || dedicated || !netgame || !client || server || !cv_rb_online.value)
+		return false;
+	if (gamestate != GS_LEVEL)
+		return false;
+	// Guard against stale channels surviving a leveltime wrap/reset
+	if (started_lt > leveltime + 60u)
+		return false;
+
+	if (RB_IsSpeculative())
+	{
+		// Past replay ticks must never kill or evict a channel started at a later tick
+		if (started_lt > leveltime)
+		{
+			rb_on.total_snd_protected++;
+			return true;
+		}
+		return false;
+	}
+
+	// Confirmed ticks run 1 RTT in the past: protect channels started at the same event (+-2 tics)
+	// or at any later speculative tick (works identically at 120ms, 200ms, 300ms, and 400ms ping).
+	if (started_lt + 2u >= leveltime)
+	{
+		rb_on.total_snd_protected++;
+		return true;
+	}
 	return false;
 }
 
@@ -756,6 +885,8 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 
 	RB_SetSpeculative(false);
 	rb_on.in_online_step = false;
+	if (leveltime > rb_on.max_spec_lt_seen)
+		rb_on.max_spec_lt_seen = leveltime;
 	dt_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t0);
 
 	rb_on.total_spec_ticks++;
@@ -998,7 +1129,7 @@ static void RB_OnlinePrintStatus(const char *tag)
 	rb_world_snap_stats_t sst;
 	RB_WorldGetSnapStats(&sst);
 
-	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u lt(back=%u jump=%u hold=%u) cam_d=%d..%d rec=%u mrec=%u maxrec=%d snd_sp=%u snd_dd=%u map_kb=%u hot_kb=%u lua_kb=%u\n",
+	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u last_us=%u rb=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u lt(back=%u jump=%u hold=%u) cam_d=%d..%d rec=%u mrec=%u maxrec=%d snd(sp=%u dd=%u st=%u sdd=%u prot=%u) map_kb=%u hot_kb=%u lua_kb=%u\n",
 		tag,
 		(cv_rb_tail_mode.value == 0) ? "Pure" : "Hybrid",
 		rb_on.speculating ? 1u : 0u,
@@ -1029,6 +1160,9 @@ static void RB_OnlinePrintStatus(const char *tag)
 		rb_on.max_reconcile_xy >> FRACBITS,
 		rb_on.total_snd_spec_played,
 		rb_on.total_snd_deduped,
+		rb_on.total_snd_stop_spec,
+		rb_on.total_snd_stop_deduped,
+		rb_on.total_snd_protected,
 		sst.last_lvl_dirty_kb,
 		sst.last_hot_dirty_kb,
 		sst.last_lua_dirty_kb);

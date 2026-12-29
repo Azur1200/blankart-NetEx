@@ -96,6 +96,8 @@ dboolean RB_OnlineIsSpeculating(void);
 dboolean RB_OnlineIsDrivingCamera0(void);
 dboolean RB_OnlineIsWorldStalled(void);
 dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id);
+dboolean RB_OnlineFilterStopSound(const void *origin_p, int32_t sfx_id);
+dboolean RB_OnlineIsChannelProtected(tic_t started_lt, dboolean started_spec);
 void RB_OnlineRestoreToConfirmed(void);
 void RB_OnlineReset(void);
 void RB_OnlineOnConfirmedTic(tic_t executed_tic);

@@ -106,6 +106,10 @@ struct channel_t
 	// EFX
 	efx_t *efx;
 	float efxtail;
+
+	// [Rollback] Game tick when this channel started & whether it was triggered speculatively
+	tic_t rb_started_lt;
+	dboolean rb_started_spec;
 };
 
 struct caption_t {
