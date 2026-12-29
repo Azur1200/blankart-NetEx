@@ -216,6 +216,12 @@ struct nodekeepalive_pak
 } ATTRPACK;
 
 // [Netcode] Single unified client->server input packet (1P-4P splitscreen, compressed repeats, full 32-bit tics)
+// Upper 4 bits of num_players carry live rollback input delay status with 0 extra bytes:
+//   bit 7 (0x80): rollback input delay active/valid; bits 4..6 (0x70): delay value 0..7.
+#define CLIENTCMD_NUMPLAYERS_MASK  0x0Fu
+#define CLIENTCMD_RB_DELAY_VALID   0x80u
+#define CLIENTCMD_RB_DELAY_SHIFT   4u
+#define CLIENTCMD_RB_DELAY_MASK    0x07u
 #define CLIENTCMD_MAX_DATA (MAXSPLITSCREENPLAYERS * CLPRED_MAX_CMDS * (2 + sizeof(ticcmd_t)))
 struct clientcmd_pak
 {
@@ -223,7 +229,7 @@ struct clientcmd_pak
 	tic_t    resendfrom;   // Next tick the client still needs from the server
 	int16_t  checksum;     // Small 2-byte sync check (full details only sent if a desync actually happens)
 	uint32_t seq;          // Input number so the server can confirm exactly which input it ran
-	uint8_t  num_players;  // How many local splitscreen players are in this packet (1..4)
+	uint8_t  num_players;  // Lower 4 bits: local splitscreen players (1..4); upper 4 bits: rb_input_delay status
 	uint8_t  cmd_count;    // How many inputs are packed (newest first, plus older copies for packet-loss recovery)
 	uint8_t  data[CLIENTCMD_MAX_DATA]; // Compressed player inputs (only changed fields are sent)
 } ATTRPACK;
@@ -449,6 +455,8 @@ struct netinfo_pak
 	uint32_t pingtable[MAXPLAYERS+1];
 	uint32_t packetloss[MAXPLAYERS+1];
 	uint32_t delay[MAXPLAYERS+1];
+	uint8_t  rb_delay[MAXPLAYERS];   // bit 7 = active/valid, bits 0..2 = rb_input_delay (0..2)
+	uint32_t ping_warn_mask;         // bit i = player i triggered bad-connection warning this second
 } ATTRPACK;
 
 struct say_pak

@@ -133,6 +133,9 @@ static tic_t joindelay = 0;
 uint16_t pingmeasurecount = 1;
 uint32_t realpingtable[MAXPLAYERS]; //the base table of ping where an average will be sent to everyone.
 uint32_t playerpingtable[MAXPLAYERS]; //table of player latency values.
+static uint8_t player_rb_delay[MAXPLAYERS]; // bit 7 = rollback active, bits 0..2 = rb_input_delay (0..2)
+static int32_t pingtimeout[MAXPLAYERS];
+static tic_t pingwarn_next_tic[MAXPLAYERS];
 uint32_t playerpacketlosstable[MAXPLAYERS];
 uint32_t playerdelaytable[MAXPLAYERS]; // mindelay values.
 
@@ -3113,6 +3116,9 @@ void CL_RemovePlayer(int32_t playernum, kickreason_t reason)
 
 	// Reset player data
 	CL_ClearPlayer(playernum);
+	player_rb_delay[playernum] = 0;
+	pingtimeout[playernum] = 0;
+	pingwarn_next_tic[playernum] = 0;
 
 	// remove avatar of player
 	playeringame[playernum] = false;
@@ -4128,6 +4134,9 @@ void SV_ResetServer(void)
 	memset(playerpingtable, 0, sizeof playerpingtable);
 	memset(playerpacketlosstable, 0, sizeof playerpacketlosstable);
 	memset(playerdelaytable, 0, sizeof playerdelaytable);
+	memset(player_rb_delay, 0, sizeof player_rb_delay);
+	memset(pingtimeout, 0, sizeof pingtimeout);
+	memset(pingwarn_next_tic, 0, sizeof pingwarn_next_tic);
 
 	ClearAdminPlayers();
 	Schedule_Clear();
@@ -5590,7 +5599,10 @@ static void PT_ClientCmd(int8_t node, int32_t netconsole)
 		const clientcmd_pak *pak = &netbuffer->u.clientpak;
 		const uint8_t *in = pak->data;
 		const uint8_t *end = (const uint8_t *)netbuffer + doomcom->datalength;
-		uint8_t num_players = pak->num_players;
+		uint8_t num_players = pak->num_players & CLIENTCMD_NUMPLAYERS_MASK;
+		uint8_t rb_delay_bits = (pak->num_players & CLIENTCMD_RB_DELAY_VALID)
+			? (uint8_t)(CLIENTCMD_RB_DELAY_VALID | ((pak->num_players >> CLIENTCMD_RB_DELAY_SHIFT) & CLIENTCMD_RB_DELAY_MASK))
+			: 0u;
 		uint8_t cmd_count = pak->cmd_count;
 		int16_t client_checksum = LSBF_SHORT(pak->checksum);
 		uint32_t seq = LSBF_LONG(pak->seq);
@@ -5634,6 +5646,9 @@ static void PT_ClientCmd(int8_t node, int32_t netconsole)
 		pslots[1] = nodetoplayer2[node];
 		pslots[2] = nodetoplayer3[node];
 		pslots[3] = nodetoplayer4[node];
+
+		if (netconsole >= 0 && netconsole < MAXPLAYERS)
+			player_rb_delay[netconsole] = rb_delay_bits;
 
 		for (p = 0; p < num_players; p++)
 		{
@@ -6073,6 +6088,38 @@ static void PT_ServerTics(int8_t node, int32_t netconsole)
 	}
 }
 
+static void D_ShowBadConnectionWarning(int32_t pnum, uint32_t frames, uint8_t rb_delay_bits)
+{
+	uint32_t ms;
+	const char *msg;
+
+	if (pnum < 0 || pnum >= MAXPLAYERS || !playeringame[pnum])
+		return;
+
+	ms = (uint32_t)(frames * (1000.00f / TICRATE));
+	if (rb_delay_bits & CLIENTCMD_RB_DELAY_VALID)
+	{
+		uint32_t in_delay = (uint32_t)(rb_delay_bits & CLIENTCMD_RB_DELAY_MASK);
+		msg = va("%s has a shit connection (D%u)D%u %ums",
+			player_names[pnum], (unsigned)in_delay, (unsigned)frames, (unsigned)ms);
+	}
+	else
+	{
+		msg = va("%s has a shit connection D%u %ums",
+			player_names[pnum], (unsigned)frames, (unsigned)ms);
+	}
+
+	if (dedicated)
+	{
+		CON_LogMessage(msg);
+		CON_LogMessage("\n");
+	}
+	else
+	{
+		HU_AddChatText(msg, false);
+	}
+}
+
 static void PT_Ping(int8_t node, int32_t netconsole)
 {
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
@@ -6090,6 +6137,9 @@ static void PT_Ping(int8_t node, int32_t netconsole)
 	if (client)
 	{
 		uint8_t i;
+		const dboolean has_ext = ((size_t)doomcom->datalength >= BASEPACKETSIZE + sizeof(netinfo_pak));
+		uint32_t warn_mask = has_ext ? (uint32_t)LSBF_LONG(netbuffer->u.netinfo.ping_warn_mask) : 0u;
+
 		for (i = 0; i < MAXPLAYERS; i++)
 		{
 			if (playeringame[i])
@@ -6097,10 +6147,24 @@ static void PT_Ping(int8_t node, int32_t netconsole)
 				playerpingtable[i] = (tic_t)netbuffer->u.netinfo.pingtable[i];
 				playerpacketlosstable[i] = netbuffer->u.netinfo.packetloss[i];
 				playerdelaytable[i] = netbuffer->u.netinfo.delay[i];
+				if (has_ext)
+					player_rb_delay[i] = netbuffer->u.netinfo.rb_delay[i];
 			}
 		}
 
 		servermaxping = (tic_t)netbuffer->u.netinfo.pingtable[MAXPLAYERS];
+
+		if (warn_mask != 0)
+		{
+			for (i = 0; i < MAXPLAYERS; i++)
+			{
+				if ((warn_mask & (1u << i)) && playeringame[i])
+				{
+					uint32_t frames = max(playerpingtable[i], playerdelaytable[i]);
+					D_ShowBadConnectionWarning(i, frames, has_ext ? player_rb_delay[i] : 0u);
+				}
+			}
+		}
 	}
 }
 
@@ -7207,7 +7271,17 @@ static void CL_SendClientCmd(void)
 		pak->resendfrom = LSBF_LONG(neededtic);
 		pak->checksum = LSBF_SHORT(consistancy[gametic % BACKUPTICS].checksum);
 		pak->seq = LSBF_LONG(head_seq);
-		pak->num_players = num_players;
+		pak->num_players = num_players & CLIENTCMD_NUMPLAYERS_MASK;
+		if (client && !splitscreen)
+		{
+			uint32_t rb_delay_val = 0;
+			if (RB_OnlineGetActiveInputDelay(&rb_delay_val))
+			{
+				if (rb_delay_val > CLIENTCMD_RB_DELAY_MASK)
+					rb_delay_val = CLIENTCMD_RB_DELAY_MASK;
+				pak->num_players |= (uint8_t)(CLIENTCMD_RB_DELAY_VALID | (rb_delay_val << CLIENTCMD_RB_DELAY_SHIFT));
+			}
+		}
 		pak->cmd_count = cmd_count;
 
 		for (p = 0; p < num_players; p++)
@@ -7702,13 +7776,12 @@ dboolean TryRunTics(tic_t realtics)
 	If they're not lagging, decrement the timer by 1. Of course, reset all of this if they leave.
 */
 
-static int32_t pingtimeout[MAXPLAYERS];
-
 static inline void PingUpdate(void)
 {
 	int32_t i;
 	dboolean laggers[MAXPLAYERS];
 	uint8_t numlaggers = 0;
+	uint32_t warn_mask = 0;
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
 	memset(laggers, 0, sizeof(dboolean) * MAXPLAYERS);
 
@@ -7717,6 +7790,9 @@ static inline void PingUpdate(void)
 	//check for ping limit breakage.
 	if (cv_maxping.value)
 	{
+		const int32_t warn_thresh = max(1, (cv_pingtimeout.value + 1) / 2);
+		const tic_t nowtic = I_GetTime();
+
 		for (i = 1; i < MAXPLAYERS; i++)
 		{
 			if (playeringame[i]
@@ -7744,7 +7820,14 @@ static inline void PingUpdate(void)
 					if (pingtimeout[i] > cv_pingtimeout.value)
 					{
 						pingtimeout[i] = 0;
+						pingwarn_next_tic[i] = 0;
 						SendKick(i, KICK_MSG_PING_HIGH);
+					}
+					else if (pingtimeout[i] >= warn_thresh && nowtic >= pingwarn_next_tic[i])
+					{
+						// Option A: warn at 50% of maxdelaytimeout with a real 5-second cooldown
+						warn_mask |= (1u << (uint32_t)i);
+						pingwarn_next_tic[i] = nowtic + (5 * TICRATE);
 					}
 				}
 				/*
@@ -7786,6 +7869,22 @@ static inline void PingUpdate(void)
 
 		netbuffer->u.netinfo.packetloss[i] = playerpacketlosstable[i];
 		netbuffer->u.netinfo.delay[i] = playerdelaytable[i];
+		netbuffer->u.netinfo.rb_delay[i] = playeringame[i] ? player_rb_delay[i] : 0u;
+	}
+
+	netbuffer->u.netinfo.ping_warn_mask = LSBF_LONG(warn_mask);
+
+	// Show warning locally on host / dedicated console using the exact same freshly computed ping
+	if (warn_mask != 0)
+	{
+		for (i = 0; i < MAXPLAYERS; i++)
+		{
+			if ((warn_mask & (1u << (uint32_t)i)) && playeringame[i])
+			{
+				uint32_t frames = max(playerpingtable[i], playerdelaytable[i]);
+				D_ShowBadConnectionWarning(i, frames, player_rb_delay[i]);
+			}
+		}
 	}
 
 	if (++plcycle >= PACKETLOSSCYCLES)

@@ -259,6 +259,30 @@ dboolean RB_OnlineIsWorldStalled(void)
 	return (rb_on.speculating && rb_on.world_stalled);
 }
 
+dboolean RB_OnlineGetActiveInputDelay(uint32_t *out_delay)
+{
+	if (out_delay)
+		*out_delay = 0;
+
+	if (!cv_rb_online.value || !cv_cl_movement.value)
+		return false;
+	if (!netgame || !client || server || demo.playback || dedicated)
+		return false;
+	if (gamestate != GS_LEVEL || r_splitscreen != 0)
+		return false;
+	if (!addedtogame || !playeringame[consoleplayer] || players[consoleplayer].spectator)
+		return false;
+
+	if (out_delay)
+	{
+		if (cv_rb_input_delay.value >= 0)
+			*out_delay = (uint32_t)cv_rb_input_delay.value;
+		else
+			*out_delay = rb_on.active_input_delay;
+	}
+	return true;
+}
+
 // =========================================================================
 // Zero-Delay Speculative Local Sound Deduplication
 // =========================================================================

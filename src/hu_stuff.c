@@ -2228,7 +2228,7 @@ HU_PingRowStep (void)
 
 int32_t HU_GetLocalPingExtraHeight(void)
 {
-	if (cv_pingmeasurement.value != 2)
+	if (cv_pingmeasurement.value != 2 && cv_pingmeasurement.value != 3)
 		return 0;
 
 	if (cv_pingstyle.value)
@@ -2237,17 +2237,39 @@ int32_t HU_GetLocalPingExtraHeight(void)
 	return HU_PingRowStep();
 }
 
-static void HU_drawPingLine(int32_t x, int32_t y, uint32_t ping, uint32_t lag, uint8_t *colormap, int32_t flags, int32_t measureid)
+static const uint8_t *
+HU_InputDelayColormap(uint32_t in_delay)
+{
+	if (in_delay == 0)
+		return R_GetTranslationColormap(TC_RAINBOW, SKINCOLOR_WHITE, GTC_CACHE);
+	if (in_delay == 1)
+		return R_GetTranslationColormap(TC_RAINBOW, SKINCOLOR_YELLOW, GTC_CACHE);
+	return R_GetTranslationColormap(TC_RAINBOW, SKINCOLOR_RED, GTC_CACHE);
+}
+
+static const char *
+HU_InputDelayTextColor(uint32_t in_delay)
+{
+	if (in_delay == 0)
+		return "\x80"; // white
+	if (in_delay == 1)
+		return "\x82"; // yellow
+	return "\x85"; // red
+}
+
+static int32_t HU_drawPingLine(int32_t x, int32_t y, uint32_t ping, uint32_t lag, uint8_t *colormap, int32_t flags, int32_t measureid)
 {
 	if (measureid == 1)
 	{
 		V_DrawMappedPatch(x+11 - pingmeasure[1]->width, y, flags, pingmeasure[1], colormap);
-		V_DrawPingNum(x+11 - pingmeasure[1]->width, y, flags, Ping_to_ms(lag), Ping_gfx_colormap(ping, lag));
+		return V_DrawPingNum(x+11 - pingmeasure[1]->width, y, flags, Ping_to_ms(lag), Ping_gfx_colormap(ping, lag));
 	}
 	else
 	{
 		int32_t nx = V_DrawPingNum(x + 10, y, flags, lag, Ping_gfx_colormap(ping, lag));
-		V_DrawMappedPatch(nx+1 - pingmeasure[0]->width, y, flags, pingmeasure[0], colormap);
+		int32_t left_x = nx + 1 - pingmeasure[0]->width;
+		V_DrawMappedPatch(left_x, y, flags, pingmeasure[0], colormap);
+		return left_x;
 	}
 }
 
@@ -2282,10 +2304,23 @@ void HU_drawPingEx(int32_t x, int32_t y, uint32_t ping, uint32_t mindelay, uint3
 		V_DrawScaledPatch(x+2, y, flags, pinggfx[gfxnum]);
 	}
 
-	// [Netcode] When "Both" is chosen on the local HUD, draw frame delay on top and milliseconds underneath
-	if (cv_pingmeasurement.value == 2 && allow_both)
+	// [Netcode] When "Both" or "Adv" is chosen on the local HUD, stack frame delay on top and ms underneath.
+	// In "Adv" mode, also display the live rollback input delay (D0 white, D1 yellow, D2 red) with a small gap
+	// to the left of frame ping when rollback is active (hidden when disabled).
+	if ((cv_pingmeasurement.value == 2 || cv_pingmeasurement.value == 3) && allow_both)
 	{
-		HU_drawPingLine(x, y+11, ping, lag, colormap, flags, 0);
+		int32_t ping_left = HU_drawPingLine(x, y+11, ping, lag, colormap, flags, 0);
+		if (cv_pingmeasurement.value == 3)
+		{
+			uint32_t in_delay = 0;
+			if (RB_OnlineGetActiveInputDelay(&in_delay))
+			{
+				const uint8_t *delay_cmap = HU_InputDelayColormap(in_delay);
+				int32_t dx_right = ping_left - 3;
+				int32_t dnx = V_DrawPingNum(dx_right, y+11, flags, (int32_t)in_delay, delay_cmap);
+				V_DrawMappedPatch(dnx + 1 - pingmeasure[0]->width, y+11, flags, pingmeasure[0], delay_cmap);
+			}
+		}
 		HU_drawPingLine(x, y+11 + HU_PingRowStep(), ping, lag, colormap, flags, 1);
 	}
 	else
@@ -2319,7 +2354,16 @@ void HU_drawOldPing(int32_t x, int32_t y, uint32_t ping, uint32_t mindelay, uint
 
 	if (vid.width >= 640)	// how sad, we're using a shit resolution.
 	{
-		if (measure == 2)
+		if (measure == 3)
+		{
+			uint32_t in_delay = 0;
+			if (RB_OnlineGetActiveInputDelay(&in_delay))
+				V_DrawRightAlignedSmallString(x+12, y+13, flags, va("%s(d%u)\x80""d%u", HU_InputDelayTextColor(in_delay), (unsigned)in_delay, (unsigned)lag));
+			else
+				V_DrawRightAlignedSmallString(x+12, y+13, flags, va("d%d", lag));
+			V_DrawRightAlignedSmallString(x+12, y+20, V_ALLOWLOWERCASE|flags, va("%dms", Ping_to_ms(lag)));
+		}
+		else if (measure == 2)
 		{
 			V_DrawRightAlignedSmallString(x+12, y+13, flags, va("d%d", lag));
 			V_DrawRightAlignedSmallString(x+12, y+20, V_ALLOWLOWERCASE|flags, va("%dms", Ping_to_ms(lag)));
