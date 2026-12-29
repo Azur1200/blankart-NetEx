@@ -62,11 +62,11 @@ typedef struct rb_blk_ftr_s
 } rb_blk_ftr_t;
 
 // Header stored at offset 0 of the arena slab so snapshot/restore automatically rolls back
-// every free-list pointer, watermark, and live-allocation counter in lockstep with user data.
+// every free-list pointer, non-empty bin bitmask, watermark, and live-allocation counter in lockstep.
 typedef struct rb_slab_hdr_s
 {
 	uint32_t magic;
-	uint32_t pad;
+	uint32_t nonempty_bins;  // Bitmask of non-empty bins[0..31] for O(1) free-block lookup
 	size_t brk;              // High-water offset inside slab (multiple of 16)
 	size_t live_bytes;       // Sum of requested payload sizes
 	uint32_t live_count;
@@ -98,9 +98,25 @@ struct rb_arena_s
 	size_t dirty_bitmap_bytes;
 	volatile uint32_t dirty_count;
 	volatile dboolean undo_overflow;
+	volatile unsigned char fault_lock;
 
 	uint8_t *full_snap_buf;
 	size_t full_snap_cap;
+
+	// Speculative-head swap buffers (allocated lazily on first Head Swap)
+	dboolean head_valid;
+	dboolean head_is_full;
+	size_t head_used_bytes;
+	uint8_t *head_full_buf;
+	size_t head_full_cap;
+	uint8_t *head_pages_buf;
+	size_t head_pages_cap;
+	uint32_t *head_dirty_pages;
+	uint32_t head_dirty_count;
+	uint8_t *head_tail_buf;
+	size_t head_tail_cap;
+	size_t head_tail_off;
+	size_t head_tail_bytes;
 
 #ifdef _WIN32
 	void **win_watch_addrs;
@@ -108,10 +124,12 @@ struct rb_arena_s
 	size_t win_baseline_bytes; // persistent clean baseline synced with MEM_WRITE_WATCH
 #endif
 
-	// Telemetry
+	// Telemetry & adaptive mode EMA
 	uint32_t last_snap_us;
 	uint32_t last_restore_us;
 	uint32_t last_dirty_pages;
+	uint32_t ema_pf_dirty_pages;
+	dboolean ema_pf_valid;
 	uint32_t total_snapshots;
 	uint32_t total_restores;
 	volatile uint32_t page_faults_handled;
@@ -119,6 +137,22 @@ struct rb_arena_s
 
 static rb_arena_t *g_arenas[RB_MAX_ARENAS];
 static uint32_t g_arena_count = 0;
+static uint32_t g_memcpy_us_per_mb = 0;
+
+static inline uint32_t RB_Ctz32(uint32_t v)
+{
+#if defined(__GNUC__) || defined(__clang__)
+	return (uint32_t)__builtin_ctz(v);
+#else
+	uint32_t c = 0;
+	while ((v & 1u) == 0)
+	{
+		v >>= 1u;
+		c++;
+	}
+	return c;
+#endif
+}
 
 static inline size_t RB_AlignUp(size_t v, size_t align)
 {
@@ -203,6 +237,7 @@ static void RB_FreeListInsert(rb_slab_hdr_t *hdr, rb_blk_hdr_t *b)
 	if (head)
 		RB_BlkLinks(head)->prev = b;
 	hdr->bins[cls] = b;
+	hdr->nonempty_bins |= (1u << cls);
 }
 
 static void RB_FreeListRemove(rb_slab_hdr_t *hdr, rb_blk_hdr_t *b)
@@ -218,21 +253,28 @@ static void RB_FreeListRemove(rb_slab_hdr_t *hdr, rb_blk_hdr_t *b)
 	if (bl->next)
 		RB_BlkLinks(bl->next)->prev = bl->prev;
 
+	if (!hdr->bins[cls])
+		hdr->nonempty_bins &= ~(1u << cls);
+
 	bl->prev = NULL;
 	bl->next = NULL;
 }
 
 // =========================================================================
-// OS virtual-memory commit & Linux SIGSEGV dirty-page trap handler
+// OS virtual-memory commit & hardened Linux SIGSEGV dirty-page trap handler
 // =========================================================================
 
 #ifndef _WIN32
 static struct sigaction g_prev_sigsegv;
 static dboolean g_sigsegv_installed = false;
+#ifdef SA_ONSTACK
+static uint8_t g_sigaltstack_mem[65536];
+static dboolean g_sigaltstack_installed = false;
+#endif
 
 static void RB_SigSegvHandler(int sig, siginfo_t *info, void *uctx)
 {
-	uintptr_t addr = (uintptr_t)info->si_addr;
+	uintptr_t addr = info ? (uintptr_t)info->si_addr : 0;
 	uint32_t i;
 
 	if (info && info->si_code == SEGV_ACCERR)
@@ -241,6 +283,8 @@ static void RB_SigSegvHandler(int sig, siginfo_t *info, void *uctx)
 		{
 			rb_arena_t *a = g_arenas[i];
 			uintptr_t lo, hi;
+			dboolean handled = false;
+			dboolean mprotect_failed = false;
 
 			if (!a || !a->snapshot_active || a->active_mode != RB_ARENA_MODE_PAGEFAULT)
 				continue;
@@ -250,36 +294,63 @@ static void RB_SigSegvHandler(int sig, siginfo_t *info, void *uctx)
 			if (addr < lo || addr >= hi)
 				continue;
 
+			// Atomic per-arena spinlock protects dirty_bitmap/dirty_count/undo_buf
+			// if another thread faults on the same armed arena concurrently.
+			while (__atomic_test_and_set(&a->fault_lock, __ATOMIC_ACQUIRE))
 			{
-				size_t page_idx = (size_t)((addr - lo) / a->page_size);
-				uint8_t *page_ptr = a->base + page_idx * a->page_size;
-				size_t byte_idx = page_idx >> 3u;
-				uint8_t bit = (uint8_t)(1u << (page_idx & 7u));
+				// spin briefly
+			}
 
-				// Save original pre-snapshot contents while page is still PROT_READ
-				if (!(a->dirty_bitmap[byte_idx] & bit))
+			if (a->snapshot_active && a->active_mode == RB_ARENA_MODE_PAGEFAULT)
+			{
+				lo = (uintptr_t)a->base;
+				hi = lo + a->snap_protected_bytes;
+				if (addr >= lo && addr < hi)
 				{
-					uint32_t slot = a->dirty_count;
-					a->dirty_bitmap[byte_idx] |= bit;
-					if (slot < a->undo_cap_pages)
+					size_t page_idx = (size_t)((addr - lo) / a->page_size);
+					uint8_t *page_ptr = a->base + page_idx * a->page_size;
+					size_t byte_idx = page_idx >> 3u;
+					uint8_t bit = (uint8_t)(1u << (page_idx & 7u));
+
+					// Save original pre-snapshot contents while page is still PROT_READ
+					if (!(a->dirty_bitmap[byte_idx] & bit))
 					{
-						memcpy(a->undo_buf + (size_t)slot * a->page_size, page_ptr, a->page_size);
-						a->dirty_pages[slot] = (uint32_t)page_idx;
-						a->dirty_count = slot + 1u;
+						uint32_t slot = a->dirty_count;
+						a->dirty_bitmap[byte_idx] |= bit;
+						if (slot < a->undo_cap_pages)
+						{
+							memcpy(a->undo_buf + (size_t)slot * a->page_size, page_ptr, a->page_size);
+							a->dirty_pages[slot] = (uint32_t)page_idx;
+							a->dirty_count = slot + 1u;
+						}
+						else
+						{
+							a->undo_overflow = true;
+						}
+
+						// Grant RW access so the faulting store retries and completes normally
+						if (mprotect(page_ptr, a->page_size, PROT_READ | PROT_WRITE) != 0)
+							mprotect_failed = true;
+						else
+						{
+							a->page_faults_handled++;
+							handled = true;
+						}
 					}
 					else
 					{
-						a->undo_overflow = true;
+						// Another thread already backed up and unprotected this page
+						handled = true;
 					}
 				}
-
-				// Grant RW access so the faulting store retries and completes normally
-				if (mprotect(page_ptr, a->page_size, PROT_READ | PROT_WRITE) != 0)
-					break;
-
-				a->page_faults_handled++;
-				return;
 			}
+
+			__atomic_clear(&a->fault_lock, __ATOMIC_RELEASE);
+
+			if (handled)
+				return;
+			if (mprotect_failed)
+				break;
 		}
 	}
 
@@ -305,10 +376,25 @@ static void RB_EnsureSigSegvHandler(void)
 	struct sigaction sa;
 	if (g_sigsegv_installed)
 		return;
+#ifdef SA_ONSTACK
+	if (!g_sigaltstack_installed)
+	{
+		stack_t ss;
+		ss.ss_sp = g_sigaltstack_mem;
+		ss.ss_size = sizeof(g_sigaltstack_mem);
+		ss.ss_flags = 0;
+		if (sigaltstack(&ss, NULL) == 0)
+			g_sigaltstack_installed = true;
+	}
+#endif
 	memset(&sa, 0, sizeof(sa));
 	sa.sa_sigaction = RB_SigSegvHandler;
-	sigemptyset(&sa.sa_mask);
-	sa.sa_flags = SA_SIGINFO | SA_NODEFER;
+	sigfillset(&sa.sa_mask);
+	sa.sa_flags = SA_SIGINFO
+#ifdef SA_ONSTACK
+		| (g_sigaltstack_installed ? SA_ONSTACK : 0)
+#endif
+		;
 	if (sigaction(SIGSEGV, &sa, &g_prev_sigsegv) == 0)
 		g_sigsegv_installed = true;
 }
@@ -468,6 +554,10 @@ void RB_ArenaDestroy(rb_arena_t *a)
 	free(a->dirty_pages);
 	free(a->dirty_bitmap);
 	free(a->full_snap_buf);
+	free(a->head_full_buf);
+	free(a->head_pages_buf);
+	free(a->head_dirty_pages);
+	free(a->head_tail_buf);
 #ifdef _WIN32
 	free(a->win_watch_addrs);
 #endif
@@ -483,9 +573,14 @@ void RB_ArenaReset(rb_arena_t *a)
 	if (a->snapshot_active)
 		RB_ArenaSnapshotDiscard(a);
 
+	a->head_valid = false;
+	a->ema_pf_dirty_pages = 0;
+	a->ema_pf_valid = false;
+
 	hdr = RB_SlabHdr(a);
 	memset(hdr, 0, RB_HdrStartOffset());
 	hdr->magic = RB_BLK_MAGIC;
+	hdr->nonempty_bins = 0;
 	hdr->brk = RB_HdrStartOffset();
 	hdr->live_bytes = 0;
 	hdr->live_count = 0;
@@ -519,21 +614,27 @@ void *RB_ArenaAlloc(rb_arena_t *a, size_t size)
 	need = RB_NeededBlockSize(size);
 	cls = RB_SizeClass(need);
 
-	// 1. Search segregated free-lists starting from the matching size class
-	for (c = cls; c < RB_NUM_CLASSES; c++)
+	// 1. O(1) bitmask jump directly to non-empty segregated free-lists >= cls
 	{
-		rb_blk_hdr_t *it = hdr->bins[c];
-		while (it)
+		uint32_t mask = hdr->nonempty_bins & (~0u << cls);
+		while (mask)
 		{
-			if (RB_BlkSize(it) >= need)
+			rb_blk_hdr_t *it;
+			c = RB_Ctz32(mask);
+			it = hdr->bins[c];
+			while (it)
 			{
-				best = it;
-				break;
+				if (RB_BlkSize(it) >= need)
+				{
+					best = it;
+					break;
+				}
+				it = RB_BlkLinks(it)->next;
 			}
-			it = RB_BlkLinks(it)->next;
+			if (best)
+				break;
+			mask &= (mask - 1u);
 		}
-		if (best)
-			break;
 	}
 
 	if (best)
@@ -802,6 +903,10 @@ dboolean RB_ArenaSnapshotBegin(rb_arena_t *a, rb_arena_mode_t mode)
 	if (used_pages_bytes > a->committed_bytes)
 		used_pages_bytes = a->committed_bytes;
 
+	// Mathematically eliminate undo_overflow: if active arena exceeds undo capacity, use FullCopy
+	if (mode == RB_ARENA_MODE_PAGEFAULT && used_pages_bytes > a->undo_cap_pages * a->page_size)
+		mode = RB_ARENA_MODE_FULLCOPY;
+
 	a->active_mode = mode;
 	a->snap_raw_brk = hdr->brk;
 	a->snap_used_bytes = used_pages_bytes;
@@ -961,9 +1066,396 @@ dboolean RB_ArenaSnapshotRestore(rb_arena_t *a)
 	}
 
 	a->last_dirty_pages = dcount;
+	if (a->active_mode == RB_ARENA_MODE_PAGEFAULT)
+	{
+		if (!a->ema_pf_valid)
+		{
+			a->ema_pf_dirty_pages = dcount;
+			a->ema_pf_valid = true;
+		}
+		else
+		{
+			a->ema_pf_dirty_pages = (a->ema_pf_dirty_pages * 7u + dcount) / 8u;
+		}
+	}
 	a->total_restores++;
 	a->last_restore_us = RB_PreciseToUs(I_GetPreciseTime() - t0);
 	return true;
+}
+
+uint32_t RB_ArenaMeasureMemcpyUsPerMB(void)
+{
+	if (g_memcpy_us_per_mb != 0)
+		return g_memcpy_us_per_mb;
+
+	{
+		// Probe 16 MB (32 MB working set exceeds CPU L3 cache so we measure real DRAM memcpy speed)
+		const size_t probe_bytes = 16u * 1024u * 1024u;
+		uint8_t *src = (uint8_t *)malloc(probe_bytes);
+		uint8_t *dst = (uint8_t *)malloc(probe_bytes);
+		if (src && dst)
+		{
+			uint32_t iter;
+			precise_t t0, dt;
+			uint32_t total_us;
+
+			memset(src, 0x5A, probe_bytes);
+			memset(dst, 0xA5, probe_bytes);
+			memcpy(dst, src, probe_bytes); // warm pages
+
+			t0 = I_GetPreciseTime();
+			for (iter = 0; iter < 2u; iter++)
+			{
+				memcpy(dst, src, probe_bytes);
+				src[iter * 4096u] ^= (uint8_t)iter;
+			}
+			dt = I_GetPreciseTime() - t0;
+			total_us = RB_PreciseToUs(dt);
+			// 2 iterations * 16 MB = 32 MB copied
+			g_memcpy_us_per_mb = (total_us >= 32u) ? (total_us / 32u) : 40u;
+		}
+		else
+		{
+			g_memcpy_us_per_mb = 120u;
+		}
+		free(src);
+		free(dst);
+	}
+	if (g_memcpy_us_per_mb < 15u)
+		g_memcpy_us_per_mb = 15u;
+	if (g_memcpy_us_per_mb > 1000u)
+		g_memcpy_us_per_mb = 1000u;
+	return g_memcpy_us_per_mb;
+}
+
+rb_arena_mode_t RB_ArenaRecommendMode(const rb_arena_t *a)
+{
+	size_t used_bytes;
+	uint32_t us_per_mb, fc_us;
+
+	if (!a || !a->base)
+		return RB_ARENA_MODE_PAGEFAULT;
+
+	used_bytes = RB_AlignUp(RB_SlabHdr(a)->brk, a->page_size);
+	if (used_bytes > a->undo_cap_pages * a->page_size)
+		return RB_ARENA_MODE_FULLCOPY;
+
+	us_per_mb = RB_ArenaMeasureMemcpyUsPerMB();
+	// Estimated FullCopy round-trip cost (snap memcpy + restore memcpy)
+	fc_us = (uint32_t)(((uint64_t)used_bytes * 2ULL * (uint64_t)us_per_mb) / (1024ULL * 1024ULL));
+
+	// Tiny arenas whose full round-trip copy is <= ~350us always prefer zero-trap FullCopy
+	if (fc_us <= 350u)
+		return RB_ARENA_MODE_FULLCOPY;
+
+	// Larger arenas measure real dirty-page count in PageFault/WriteWatch first, then switch to FullCopy
+	// only when FullCopy genuinely beats dirty-page tracking with clean hysteresis (15%)
+	if (a->ema_pf_valid)
+	{
+#ifdef _WIN32
+		uint32_t pf_us = 60u + a->ema_pf_dirty_pages * 2u;
+#else
+		// Linux mprotect overhead + per-page trap/undo/restore cost (~4us/page)
+		uint32_t used_mb = (uint32_t)(used_bytes / (1024u * 1024u));
+		uint32_t pf_us = 120u + used_mb * 6u + a->ema_pf_dirty_pages * 4u;
+#endif
+		if (fc_us * 115u < pf_us * 100u)
+			return RB_ARENA_MODE_FULLCOPY;
+	}
+
+	return RB_ARENA_MODE_PAGEFAULT;
+}
+
+static dboolean RB_EnsureHeadFullBuf(rb_arena_t *a, size_t need_bytes)
+{
+	if (a->head_full_cap >= need_bytes)
+		return true;
+	{
+		size_t ncap = RB_AlignUp(need_bytes, RB_COMMIT_STEP);
+		uint8_t *nb = (uint8_t *)realloc(a->head_full_buf, ncap);
+		if (!nb)
+			return false;
+		a->head_full_buf = nb;
+		a->head_full_cap = ncap;
+		return true;
+	}
+}
+
+static dboolean RB_EnsureHeadPagesBuf(rb_arena_t *a, size_t need_pages)
+{
+	if (a->head_pages_cap >= need_pages)
+		return true;
+	{
+		size_t ncap = (need_pages < 256u) ? 256u : need_pages * 2u;
+		uint8_t *pb = (uint8_t *)realloc(a->head_pages_buf, ncap * a->page_size);
+		uint32_t *dp = (uint32_t *)realloc(a->head_dirty_pages, ncap * sizeof(uint32_t));
+		if (!pb || !dp)
+		{
+			if (pb) a->head_pages_buf = pb;
+			if (dp) a->head_dirty_pages = dp;
+			return false;
+		}
+		a->head_pages_buf = pb;
+		a->head_dirty_pages = dp;
+		a->head_pages_cap = ncap;
+		return true;
+	}
+}
+
+static dboolean RB_EnsureHeadTailBuf(rb_arena_t *a, size_t need_bytes)
+{
+	if (a->head_tail_cap >= need_bytes)
+		return true;
+	{
+		size_t ncap = RB_AlignUp(need_bytes, 64u * 1024u);
+		uint8_t *nb = (uint8_t *)realloc(a->head_tail_buf, ncap);
+		if (!nb)
+			return false;
+		a->head_tail_buf = nb;
+		a->head_tail_cap = ncap;
+		return true;
+	}
+}
+
+dboolean RB_ArenaSaveHead(rb_arena_t *a, dboolean force_full)
+{
+	size_t live_used_bytes;
+
+	if (!a || !a->base || !a->snapshot_active)
+		return false;
+
+	a->head_valid = false;
+	if (a->undo_overflow)
+		return false;
+
+	live_used_bytes = RB_AlignUp(RB_SlabHdr(a)->brk, a->page_size);
+	if (live_used_bytes > a->committed_bytes)
+		live_used_bytes = a->committed_bytes;
+
+	a->head_used_bytes = live_used_bytes;
+	a->head_dirty_count = 0;
+	a->head_tail_off = 0;
+	a->head_tail_bytes = 0;
+
+	if (force_full || a->active_mode == RB_ARENA_MODE_FULLCOPY)
+	{
+		if (!RB_EnsureHeadFullBuf(a, live_used_bytes))
+			return false;
+		memcpy(a->head_full_buf, a->base, live_used_bytes);
+		a->head_is_full = true;
+		a->head_valid = true;
+		return true;
+	}
+
+#ifdef _WIN32
+	{
+		ULONG_PTR count = (ULONG_PTR)a->win_watch_cap;
+		DWORD gran = 0;
+		if (GetWriteWatch(0, a->base, a->snap_protected_bytes,
+			a->win_watch_addrs, &count, &gran) == 0 && count < (ULONG_PTR)a->win_watch_cap)
+		{
+			uint32_t i, saved = 0;
+			if (count > 0 && !RB_EnsureHeadPagesBuf(a, (size_t)count))
+				return false;
+			for (i = 0; i < (uint32_t)count; i++)
+			{
+				uintptr_t paddr = (uintptr_t)a->win_watch_addrs[i];
+				size_t off = (size_t)(paddr - (uintptr_t)a->base);
+				if (off + a->page_size <= a->snap_protected_bytes)
+				{
+					a->head_dirty_pages[saved] = (uint32_t)(off / a->page_size);
+					memcpy(a->head_pages_buf + (size_t)saved * a->page_size, a->base + off, a->page_size);
+					saved++;
+				}
+			}
+			a->head_dirty_count = saved;
+			if (live_used_bytes > a->snap_protected_bytes)
+			{
+				size_t tlen = live_used_bytes - a->snap_protected_bytes;
+				if (!RB_EnsureHeadTailBuf(a, tlen))
+					return false;
+				memcpy(a->head_tail_buf, a->base + a->snap_protected_bytes, tlen);
+				a->head_tail_off = a->snap_protected_bytes;
+				a->head_tail_bytes = tlen;
+			}
+			a->head_is_full = false;
+			a->head_valid = true;
+			return true;
+		}
+		if (!RB_EnsureHeadFullBuf(a, live_used_bytes))
+			return false;
+		memcpy(a->head_full_buf, a->base, live_used_bytes);
+		a->head_is_full = true;
+		a->head_valid = true;
+		return true;
+	}
+#else
+	{
+		uint32_t dcount = a->dirty_count;
+		uint32_t i;
+		if (dcount > 0 && !RB_EnsureHeadPagesBuf(a, dcount))
+			return false;
+		for (i = 0; i < dcount; i++)
+		{
+			uint32_t page_idx = a->dirty_pages[i];
+			size_t off = (size_t)page_idx * a->page_size;
+			a->head_dirty_pages[i] = page_idx;
+			memcpy(a->head_pages_buf + (size_t)i * a->page_size, a->base + off, a->page_size);
+		}
+		a->head_dirty_count = dcount;
+		if (live_used_bytes > a->snap_protected_bytes)
+		{
+			size_t tlen = live_used_bytes - a->snap_protected_bytes;
+			if (!RB_EnsureHeadTailBuf(a, tlen))
+				return false;
+			memcpy(a->head_tail_buf, a->base + a->snap_protected_bytes, tlen);
+			a->head_tail_off = a->snap_protected_bytes;
+			a->head_tail_bytes = tlen;
+		}
+		a->head_is_full = false;
+		a->head_valid = true;
+		return true;
+	}
+#endif
+}
+
+#ifndef _WIN32
+static dboolean RB_ArenaRecordAndUnprotectPage(rb_arena_t *a, size_t page_idx)
+{
+	size_t off = page_idx * a->page_size;
+	if (off >= a->snap_protected_bytes)
+		return true;
+	{
+		uint8_t *page_ptr = a->base + off;
+		size_t byte_idx = page_idx >> 3u;
+		uint8_t bit = (uint8_t)(1u << (page_idx & 7u));
+		if (!(a->dirty_bitmap[byte_idx] & bit))
+		{
+			uint32_t slot = a->dirty_count;
+			if (slot >= a->undo_cap_pages)
+			{
+				a->undo_overflow = true;
+				return false;
+			}
+			a->dirty_bitmap[byte_idx] |= bit;
+			memcpy(a->undo_buf + (size_t)slot * a->page_size, page_ptr, a->page_size);
+			a->dirty_pages[slot] = (uint32_t)page_idx;
+			a->dirty_count = slot + 1u;
+			if (mprotect(page_ptr, a->page_size, PROT_READ | PROT_WRITE) != 0)
+				return false;
+		}
+	}
+	return true;
+}
+#endif
+
+dboolean RB_ArenaApplyHead(rb_arena_t *a)
+{
+	if (!a || !a->base || !a->snapshot_active || !a->head_valid)
+		return false;
+
+	if (a->head_used_bytes > a->committed_bytes)
+	{
+		if (!RB_ArenaCommitTo(a, a->head_used_bytes))
+			return false;
+	}
+
+	if (a->active_mode == RB_ARENA_MODE_FULLCOPY)
+	{
+		if (a->head_is_full)
+		{
+			memcpy(a->base, a->head_full_buf, a->head_used_bytes);
+		}
+		else
+		{
+			uint32_t i;
+			for (i = 0; i < a->head_dirty_count; i++)
+			{
+				size_t off = (size_t)a->head_dirty_pages[i] * a->page_size;
+				memcpy(a->base + off, a->head_pages_buf + (size_t)i * a->page_size, a->page_size);
+			}
+			if (a->head_tail_bytes > 0)
+				memcpy(a->base + a->head_tail_off, a->head_tail_buf, a->head_tail_bytes);
+		}
+		a->head_valid = false;
+		return true;
+	}
+
+#ifdef _WIN32
+	if (a->head_is_full)
+	{
+		size_t num_pages = a->head_used_bytes / a->page_size;
+		size_t p;
+		for (p = 0; p < num_pages; p++)
+		{
+			size_t off = p * a->page_size;
+			if (memcmp(a->base + off, a->head_full_buf + off, a->page_size) != 0)
+				memcpy(a->base + off, a->head_full_buf + off, a->page_size);
+		}
+	}
+	else
+	{
+		uint32_t i;
+		for (i = 0; i < a->head_dirty_count; i++)
+		{
+			size_t off = (size_t)a->head_dirty_pages[i] * a->page_size;
+			memcpy(a->base + off, a->head_pages_buf + (size_t)i * a->page_size, a->page_size);
+		}
+		if (a->head_tail_bytes > 0)
+			memcpy(a->base + a->head_tail_off, a->head_tail_buf, a->head_tail_bytes);
+	}
+#else
+	if (a->head_is_full)
+	{
+		// Compare page-by-page against freshly confirmed T_conf+1 so ONLY genuinely differing pages
+		// (including any pages touched by Lua GC during confirmed tick) are unprotected and copied!
+		size_t num_pages = a->head_used_bytes / a->page_size;
+		size_t p;
+		for (p = 0; p < num_pages; p++)
+		{
+			size_t off = p * a->page_size;
+			if (memcmp(a->base + off, a->head_full_buf + off, a->page_size) != 0)
+			{
+				if (!RB_ArenaRecordAndUnprotectPage(a, p))
+					return false;
+				memcpy(a->base + off, a->head_full_buf + off, a->page_size);
+			}
+		}
+	}
+	else
+	{
+		uint32_t i;
+		for (i = 0; i < a->head_dirty_count; i++)
+		{
+			size_t page_idx = (size_t)a->head_dirty_pages[i];
+			size_t off = page_idx * a->page_size;
+			if (!RB_ArenaRecordAndUnprotectPage(a, page_idx))
+				return false;
+			memcpy(a->base + off, a->head_pages_buf + (size_t)i * a->page_size, a->page_size);
+		}
+		if (a->head_tail_bytes > 0)
+		{
+			size_t start_p = a->head_tail_off / a->page_size;
+			size_t end_p = (a->head_tail_off + a->head_tail_bytes) / a->page_size;
+			size_t p;
+			for (p = start_p; p < end_p; p++)
+			{
+				if (!RB_ArenaRecordAndUnprotectPage(a, p))
+					return false;
+			}
+			memcpy(a->base + a->head_tail_off, a->head_tail_buf, a->head_tail_bytes);
+		}
+	}
+#endif
+
+	a->head_valid = false;
+	return true;
+}
+
+void RB_ArenaDiscardHead(rb_arena_t *a)
+{
+	if (a)
+		a->head_valid = false;
 }
 
 void RB_ArenaSnapshotDiscard(rb_arena_t *a)

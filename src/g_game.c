@@ -69,6 +69,7 @@
 #include "k_director.h"
 #include "g_party.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "f_dscredits.hpp"
 #include "strbuf.h"
 #include "k_vote.h"
@@ -6718,6 +6719,10 @@ void G_InitNew(uint8_t pencoremode, mapnum_t map, dboolean resetplayer, dboolean
 
 	int32_t i;
 
+	// [Rollback] Root lifecycle boundary: disarm/restore before MapChange hooks and level setup run.
+	if (!RB_IsSpeculative() && (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+		RB_OnlineReset();
+
 	Y_CleanupScreenBuffer();
 
 	if (paused)
@@ -7093,6 +7098,10 @@ static dboolean G_ShouldntClearQueue(gamestate_t _gamestate)
 //
 void G_SetGamestate(gamestate_t newstate)
 {
+	// [Rollback] Root lifecycle boundary: leaving a level/gamestate always disarms rollback first.
+	if (newstate != gamestate && !RB_IsSpeculative() && (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+		RB_OnlineReset();
+
 	gamestate = newstate;
 
 	if (!G_ShouldntClearQueue(gamestate))

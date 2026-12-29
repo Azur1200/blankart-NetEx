@@ -85,7 +85,7 @@ static constexpr size_t kLevelSmallPoolBlockSize = 128;
 static constexpr size_t kLevelTinyPoolBlockSize = 64;
 
 static srb2::PoolAllocator g_level_large_pool { kLevelLargePoolBlockSize, 1024, PU_LEVEL_HOT };
-static srb2::PoolAllocator g_level_med_pool { kLevelMedPoolBlockSize, 32768, PU_LEVEL_HOT };
+static srb2::PoolAllocator g_level_med_pool { kLevelMedPoolBlockSize, 1024, PU_LEVEL_HOT };
 static srb2::PoolAllocator g_level_small_pool { kLevelSmallPoolBlockSize, 4096, PU_LEVEL_HOT };
 static srb2::PoolAllocator g_level_tiny_pool { kLevelTinyPoolBlockSize, 8192, PU_LEVEL_HOT };
 
@@ -401,6 +401,16 @@ void Z_FreeTags(int32_t lowtag, int32_t hightag)
 	memblock_t *block, *next;
 	int32_t i;
 	TracyCZone(__zone, true);
+
+	// [Rollback] Root lifecycle boundary: never free level pools/blocks while rollback arenas are armed.
+	if (((PU_LEVEL >= lowtag && PU_LEVEL <= hightag)
+			|| (PU_LEVEL_HOT >= lowtag && PU_LEVEL_HOT <= hightag)
+			|| (PU_LEVSPEC >= lowtag && PU_LEVSPEC <= hightag))
+		&& !RB_IsSpeculative()
+		&& (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+	{
+		RB_OnlineReset();
+	}
 
 	Z_CheckHeap(420);
 

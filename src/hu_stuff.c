@@ -2635,22 +2635,30 @@ static void HU_DrawRankings(void)
 // expense (and security problems) of going via the console buffer.
 void HU_ClearCEcho(void)
 {
+	if (RB_IsSpeculative())
+		return;
 	cechotimer = 0;
 }
 
 void HU_SetCEchoDuration(int32_t seconds)
 {
+	if (RB_IsSpeculative())
+		return;
 	cechoduration = seconds * TICRATE;
 }
 
 void HU_SetCEchoFlags(int32_t flags)
 {
+	if (RB_IsSpeculative())
+		return;
 	// Don't allow cechoflags to contain any bits in V_PARAMMASK
 	cechoflags = (flags & ~V_PARAMMASK);
 }
 
 void HU_DoCEcho(const char *msg)
 {
+	if (RB_IsSpeculative())
+		return;
 	I_OutputMsg("%s\n", msg); // print to log
 
 	strncpy(cechotext, msg, sizeof(cechotext));

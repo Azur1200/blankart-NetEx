@@ -68,6 +68,7 @@ typedef struct rb_world_snap_stats_s
 	uint32_t last_acs_bytes;
 	dboolean hot_used_fullcopy;
 	dboolean lua_used_fullcopy;
+	dboolean lvl_used_fullcopy;
 	dboolean acs_saved;
 	dboolean snapshot_active;
 } rb_world_snap_stats_t;
@@ -78,6 +79,7 @@ extern consvar_t cv_rb_online;
 extern consvar_t cv_rb_tail_mode;
 extern consvar_t cv_rb_budget_ms;
 extern consvar_t cv_rb_max_depth;
+extern consvar_t cv_rb_input_delay;
 extern consvar_t cv_rb_smooth;
 extern consvar_t cv_rb_debug;
 
@@ -98,9 +100,11 @@ dboolean RB_OnlineIsWorldStalled(void);
 dboolean RB_OnlineFilterSound(const void *origin_p, int32_t sfx_id);
 dboolean RB_OnlineFilterStopSound(const void *origin_p, int32_t sfx_id);
 dboolean RB_OnlineIsChannelProtected(tic_t started_lt, dboolean started_spec);
+struct ticcmd_s;
+void RB_OnlinePrepareConfirmedBatch(const void *first_netcmds_p, dboolean first_has_textcmd);
 void RB_OnlineRestoreToConfirmed(void);
 void RB_OnlineReset(void);
-void RB_OnlineOnConfirmedTic(tic_t executed_tic);
+void RB_OnlineOnConfirmedTic(tic_t executed_tic, dboolean had_extradata);
 void RB_OnlineAfterLocalTic(tic_t realtics);
 void RB_OnlineUpdateVisualSmoothing(fixed_t deltatics_fixed);
 void RB_OnlineGetSmoothViewOffset(uint8_t viewnum, fixed_t *ox, fixed_t *oy, fixed_t *oz, int32_t *oang);
@@ -123,6 +127,10 @@ dboolean RB_LuaSnapshotBegin(void);
 dboolean RB_LuaSnapshotBeginMode(rb_arena_mode_t mode);
 dboolean RB_LuaSnapshotRestore(void);
 void RB_LuaSnapshotDiscard(void);
+rb_arena_mode_t RB_LuaRecommendMode(void);
+dboolean RB_LuaSaveHead(void);
+dboolean RB_LuaApplyHead(void);
+void RB_LuaDiscardHead(void);
 uint64_t RB_LuaArenaHashBytes(size_t *out_hashed_bytes);
 void RB_LuaGetArenaStats(rb_arena_stats_t *out);
 
@@ -146,6 +154,9 @@ dboolean RB_WorldSnapshotRestore(void);
 void RB_WorldSnapshotDiscard(void);
 dboolean RB_WorldSnapshotActive(void);
 void RB_WorldGetSnapStats(rb_world_snap_stats_t *out);
+dboolean RB_WorldSaveHeadSnapshot(void);
+dboolean RB_WorldApplyHeadSnapshot(void);
+void RB_WorldDiscardHeadSnapshot(void);
 
 #ifdef __cplusplus
 } // extern "C"

@@ -37,6 +37,7 @@
 #include "i_time.h"
 #include "filesrch.h"
 #include "m_misc.h"
+#include "rb_rollback.h"
 
 #ifdef HWRENDER
 #include "hardware/hw_main.h"
@@ -1277,7 +1278,7 @@ static void CON_Print(char *msg)
 	Unlock_state();
 }
 
-void CON_LogMessage(const char *msg)
+static void CON_LogMessageInternal(const char *msg)
 {
 	char txt[8192], *t;
 	const char *p = msg, *e = txt+sizeof (txt)-2;
@@ -1299,21 +1300,16 @@ void CON_LogMessage(const char *msg)
 	I_OutputMsg("%s", txt);
 }
 
-// Console print! Wahooo! Lots o fun!
-//
-
-void CONS_Printf(const char *fmt, ...)
+void CON_LogMessage(const char *msg)
 {
-	va_list argptr;
-	static char *txt = NULL;
+	// [Rollback] Suppress speculative preview log writes; every real tick prints once when confirmed.
+	if (RB_IsSpeculative())
+		return;
+	CON_LogMessageInternal(msg);
+}
 
-	if (txt == NULL)
-		txt = malloc(8192);
-
-	va_start(argptr, fmt);
-	vsnprintf(txt, 8192, fmt, argptr);
-	va_end(argptr);
-
+static void CONS_PrintfRaw(char *txt)
+{
 	Lock_state();
 
 	// echo console prints to log file
@@ -1323,7 +1319,7 @@ void CONS_Printf(const char *fmt, ...)
 	if (con_started)
 		CON_Print(txt);
 
-	CON_LogMessage(txt);
+	CON_LogMessageInternal(txt);
 
 	// make sure new text is visible
 	con_scrollup = 0;
@@ -1331,10 +1327,36 @@ void CONS_Printf(const char *fmt, ...)
 	Unlock_state();
 }
 
+// Console print! Wahooo! Lots o fun!
+//
+
+void CONS_Printf(const char *fmt, ...)
+{
+	va_list argptr;
+	static char *txt = NULL;
+
+	// [Rollback] Suppress speculative preview console prints; confirmed ticks always print once.
+	if (RB_IsSpeculative())
+		return;
+
+	if (txt == NULL)
+		txt = malloc(8192);
+
+	va_start(argptr, fmt);
+	vsnprintf(txt, 8192, fmt, argptr);
+	va_end(argptr);
+
+	CONS_PrintfRaw(txt);
+}
+
 void CONS_Alert(alerttype_t level, const char *fmt, ...)
 {
 	va_list argptr;
 	static char *txt = NULL;
+
+	// [Rollback] Suppress speculative notices/warnings; never hide real engine/Lua errors.
+	if (RB_IsSpeculative() && level != CONS_ERROR)
+		return;
 
 	if (txt == NULL)
 		txt = malloc(8192);
@@ -1347,21 +1369,21 @@ void CONS_Alert(alerttype_t level, const char *fmt, ...)
 	{
 		case CONS_NOTICE:
 			// no notice for notices, hehe
-			CONS_Printf("\x83" "%s" "\x80 ", M_GetText("NOTICE:"));
+			CONS_PrintfRaw(va("\x83" "%s" "\x80 ", M_GetText("NOTICE:")));
 			break;
 		case CONS_WARNING:
 			refreshdirmenu |= REFRESHDIR_WARNING;
-			CONS_Printf("\x82" "%s" "\x80 ", M_GetText("WARNING:"));
+			CONS_PrintfRaw(va("\x82" "%s" "\x80 ", M_GetText("WARNING:")));
 			break;
 		case CONS_ERROR:
 			refreshdirmenu |= REFRESHDIR_ERROR;
-			CONS_Printf("\x85" "%s" "\x80 ", M_GetText("ERROR:"));
+			CONS_PrintfRaw(va("\x85" "%s" "\x80 ", M_GetText("ERROR:")));
 			break;
 	}
 
 	// I am lazy and I feel like just letting CONS_Printf take care of things.
 	// Is that okay?
-	CONS_Printf("%s", txt);
+	CONS_PrintfRaw(txt);
 }
 
 void CONS_Debug(uint32_t debugflags, const char *fmt, ...)

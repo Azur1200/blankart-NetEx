@@ -1337,6 +1337,9 @@ void LUA_InvalidateLevel(void)
 	thinker_t *th;
 	size_t i;
 	ffloor_t *rover = NULL;
+	// [Rollback] Root lifecycle boundary: disarm/restore before invalidating userdata and forcing full Lua GC.
+	if (!RB_IsSpeculative() && (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+		RB_OnlineReset();
 	if (!gL)
 		return;
 	for (i = 0; i < NUM_THINKERLISTS; i++)

@@ -278,6 +278,32 @@ void RB_LuaSnapshotDiscard(void)
 	g_lua_gc_paused = false;
 }
 
+rb_arena_mode_t RB_LuaRecommendMode(void)
+{
+	return RB_ArenaRecommendMode(g_lua_arena);
+}
+
+dboolean RB_LuaSaveHead(void)
+{
+	if (!g_lua_arena || !gL)
+		return false;
+	// Always full-copy Lua arena for head-swap so confirmed-tic Lua GC cannot corrupt restored head pages
+	return RB_ArenaSaveHead(g_lua_arena, true);
+}
+
+dboolean RB_LuaApplyHead(void)
+{
+	if (!g_lua_arena || !gL)
+		return false;
+	return RB_ArenaApplyHead(g_lua_arena);
+}
+
+void RB_LuaDiscardHead(void)
+{
+	if (g_lua_arena)
+		RB_ArenaDiscardHead(g_lua_arena);
+}
+
 uint64_t RB_LuaArenaHashBytes(size_t *out_hashed_bytes)
 {
 	return RB_ArenaHashBytes(g_lua_arena, out_hashed_bytes);
@@ -1439,6 +1465,125 @@ static void Command_RBHash_f(void)
 	RB_PrintSnapshotReport("RB_HASH", &wh);
 }
 
+// Verify 0-bit determinism of Speculative-Head Swap (including active Lua GC on confirmed ticks!):
+// Compares: (A) full replay T -> T+1 -> ... -> T+D -> T+D+1 against
+//           (B) T -> T+D, SaveHead(T+D), Restore(T), confirmed T->T+1 (+ forced Lua GC!),
+//               Snapshot(T+1), ApplyHead(T+D), step T+D -> T+D+1, then Restore(T+1) == confirmed T+1!
+static void Command_RBHeadSwapTest_f(void)
+{
+	uint32_t depth = 6;
+	uint32_t k;
+	rb_world_hash_t ref_t1, ref_end, sw_t1, sw_end;
+	dboolean ok_end, ok_t1;
+	precise_t t0;
+	uint32_t save_us = 0, apply_us = 0;
+
+	if (gamestate != GS_LEVEL)
+	{
+		CONS_Printf("rb_headswap_test: must be in an active level.\n");
+		return;
+	}
+	if (COM_Argc() >= 2)
+	{
+		int v = atoi(COM_Argv(1));
+		if (v >= 2 && v <= 16)
+			depth = (uint32_t)v;
+	}
+
+	// Snapshot baseline T so both Reference and HeadSwap start from identical state
+	if (!RB_WorldSnapshotBeginMode(RB_ARENA_MODE_PAGEFAULT))
+	{
+		CONS_Alert(CONS_ERROR, "[RB_HEADSWAP_TEST] Baseline snapshot failed.\n");
+		return;
+	}
+
+	// 1. Reference path: step T -> T+1 (record ref_t1), continue to T+D+1 (record ref_end), restore T
+	RB_SetSpeculative(true);
+	RB_StepOneSpeculativeTic(0, 777u, true, NULL, NULL, NULL);
+	RB_SetSpeculative(false);
+	RB_ComputeWorldHash(&ref_t1, false);
+	for (k = 1; k <= depth; k++)
+	{
+		RB_SetSpeculative(true);
+		RB_StepOneSpeculativeTic(k, 777u, true, NULL, NULL, NULL);
+		RB_SetSpeculative(false);
+	}
+	RB_ComputeWorldHash(&ref_end, false);
+	RB_WorldSnapshotRestore();
+
+	// 2. Head-Swap path: snapshot T, run T -> T+D, SaveHead(T+D), Restore(T),
+	//    run confirmed T -> T+1 WITH forced Lua GC, Snapshot(T+1), ApplyHead(T+D), step T+D -> T+D+1!
+	if (!RB_WorldSnapshotBeginMode(RB_ARENA_MODE_PAGEFAULT))
+	{
+		CONS_Alert(CONS_ERROR, "[RB_HEADSWAP_TEST] Swap-phase snapshot T failed.\n");
+		return;
+	}
+	for (k = 0; k < depth; k++)
+	{
+		RB_SetSpeculative(true);
+		RB_StepOneSpeculativeTic(k, 777u, true, NULL, NULL, NULL);
+		RB_SetSpeculative(false);
+	}
+	t0 = I_GetPreciseTime();
+	if (!RB_WorldSaveHeadSnapshot())
+	{
+		RB_WorldSnapshotRestore();
+		CONS_Alert(CONS_ERROR, "[RB_HEADSWAP_TEST] SaveHead failed.\n");
+		return;
+	}
+	save_us = RB_PreciseToUs(I_GetPreciseTime() - t0);
+	RB_WorldSnapshotRestore();
+
+	// Simulate real confirmed tick T -> T+1 WITH active Lua GC!
+	RB_SetSpeculative(false);
+	RB_StepOneSpeculativeTic(0, 777u, true, NULL, NULL, NULL);
+	if (gL)
+		lua_gc(gL, LUA_GCCOLLECT, 0);
+
+	if (!RB_WorldSnapshotBeginMode(RB_ARENA_MODE_PAGEFAULT))
+	{
+		RB_WorldDiscardHeadSnapshot();
+		CONS_Alert(CONS_ERROR, "[RB_HEADSWAP_TEST] Snapshot T+1 failed.\n");
+		return;
+	}
+	t0 = I_GetPreciseTime();
+	if (!RB_WorldApplyHeadSnapshot())
+	{
+		RB_WorldSnapshotRestore();
+		CONS_Alert(CONS_ERROR, "[RB_HEADSWAP_TEST] ApplyHead failed.\n");
+		return;
+	}
+	apply_us = RB_PreciseToUs(I_GetPreciseTime() - t0);
+
+	// Step ONLY the single new frontier tick T+D -> T+D+1
+	RB_SetSpeculative(true);
+	RB_StepOneSpeculativeTic(depth, 777u, true, NULL, NULL, NULL);
+	RB_SetSpeculative(false);
+	RB_ComputeWorldHash(&sw_end, false);
+
+	// Verify restoring T+1 snapshot also reverts cleanly bit-for-bit to ref_t1!
+	RB_WorldSnapshotRestore();
+	RB_ComputeWorldHash(&sw_t1, false);
+
+	ok_end = (sw_end.rng_hash == ref_end.rng_hash
+		&& sw_end.players_hash == ref_end.players_hash
+		&& sw_end.mobjs_hash == ref_end.mobjs_hash);
+	ok_t1 = (sw_t1.rng_hash == ref_t1.rng_hash
+		&& sw_t1.players_hash == ref_t1.players_hash
+		&& sw_t1.mobjs_hash == ref_t1.mobjs_hash);
+
+	CONS_Printf("[RB_HEADSWAP_TEST] result=%s depth=%u end_match=%u(rng=%u plr=%u mob=%u) t1_restore=%u save_us=%u apply_us=%u total_swap_us=%u memcpy_us_mb=%u\n",
+		(ok_end && ok_t1) ? "PASS" : "FAIL",
+		depth,
+		ok_end ? 1u : 0u,
+		(sw_end.rng_hash == ref_end.rng_hash) ? 1u : 0u,
+		(sw_end.players_hash == ref_end.players_hash) ? 1u : 0u,
+		(sw_end.mobjs_hash == ref_end.mobjs_hash) ? 1u : 0u,
+		ok_t1 ? 1u : 0u,
+		save_us, apply_us, save_us + apply_us,
+		RB_ArenaMeasureMemcpyUsPerMB());
+}
+
 void RB_RegisterVars(void)
 {
 	CV_RegisterVar(&cv_rb_selftest);
@@ -1448,5 +1593,6 @@ void RB_RegisterVars(void)
 	COM_AddCommand("rb_lua_profile", Command_RBLuaProfile_f);
 	COM_AddCommand("rb_world_test", Command_RBWorldTest_f);
 	COM_AddCommand("rb_burst_bench", Command_RBBurstBench_f);
+	COM_AddCommand("rb_headswap_test", Command_RBHeadSwapTest_f);
 	RB_OnlineRegisterVars();
 }

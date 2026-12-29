@@ -67,6 +67,15 @@ dboolean RB_ArenaSnapshotBegin(rb_arena_t *arena, rb_arena_mode_t mode);
 dboolean RB_ArenaSnapshotRestore(rb_arena_t *arena);
 void RB_ArenaSnapshotDiscard(rb_arena_t *arena);
 
+// Adaptive per-arena cost model (measures actual machine RAM memcpy speed once at startup).
+uint32_t RB_ArenaMeasureMemcpyUsPerMB(void);
+rb_arena_mode_t RB_ArenaRecommendMode(const rb_arena_t *arena);
+
+// Speculative-head swap helpers (save live head before restoring T_conf, apply onto freshly armed T_conf+1).
+dboolean RB_ArenaSaveHead(rb_arena_t *arena, dboolean force_full);
+dboolean RB_ArenaApplyHead(rb_arena_t *arena);
+void RB_ArenaDiscardHead(rb_arena_t *arena);
+
 // Deterministic 64-bit hash of the active arena watermark [0, used_bytes) for bit-exact verification.
 uint64_t RB_ArenaHashBytes(const rb_arena_t *arena, size_t *out_hashed_bytes);
 

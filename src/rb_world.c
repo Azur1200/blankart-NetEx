@@ -53,7 +53,6 @@
 #define RB_HOT_ARENA_RESERVE_BYTES      (128u * 1024u * 1024u)
 #define RB_HOT_ARENA_INIT_BYTES         (8u * 1024u * 1024u)
 #define RB_HOT_ARENA_MAX_UNDO_BYTES     (32u * 1024u * 1024u)
-#define RB_AUTO_FULLCOPY_LIMIT_BYTES    (6u * 1024u * 1024u)
 #define RB_ACS_SNAP_BUF_BYTES           (512u * 1024u)
 
 static rb_arena_t *g_level_arena = NULL;
@@ -345,11 +344,13 @@ typedef struct rb_world_snapshot_s
 } rb_world_snapshot_t;
 
 static rb_world_snapshot_t g_wsnap;
+static rb_world_snapshot_t g_head_snap;
 
 void RB_LevelArenaReset(void)
 {
 	if (g_wsnap.active)
 		RB_WorldSnapshotDiscard();
+	RB_WorldDiscardHeadSnapshot();
 	if (g_level_arena)
 		RB_ArenaReset(g_level_arena);
 	if (g_hot_arena)
@@ -461,23 +462,10 @@ static void RB_RestoreLegacyGradeLap(const rb_world_snapshot_t *ws)
 	}
 }
 
-dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
+static void RB_WorldSaveGlobals(rb_world_snapshot_t *ws)
 {
-	rb_world_snapshot_t *ws = &g_wsnap;
-	precise_t t0;
 	size_t i;
 
-	if (ws->active || gamestate != GS_LEVEL)
-		return false;
-
-	RB_EnsureLevelArena();
-	RB_EnsureHotArena();
-	if (!g_level_arena || !g_hot_arena)
-		return false;
-
-	t0 = I_GetPreciseTime();
-
-	// 1. Snapshot fixed globals & subsystem headers (before write-protecting arenas!)
 	Z_RB_SaveLevelState(&ws->zone_state);
 
 	memcpy(ws->thlist_snap, thlist, sizeof(ws->thlist_snap));
@@ -594,10 +582,10 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 	ws->num_tags_snap = num_tags;
 	memcpy(ws->tags_available_snap, tags_available, sizeof(ws->tags_available_snap));
 
-	// 2. Snapshot C++ itemcounter[MAXPLAYERS]
+	// Snapshot C++ itemcounter[MAXPLAYERS]
 	K_RB_SaveItemList(&ws->itemlist_handle);
 
-	// 3. Snapshot ACSVM only if this map actually has ACS modules or active threads (0 us otherwise!)
+	// Snapshot ACSVM only if this map actually has ACS modules or active threads (0 us otherwise!)
 	ws->acs_saved = false;
 	ws->acs_bytes = 0;
 	if (ACS_RB_HasState())
@@ -620,92 +608,14 @@ dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
 			ws->acs_saved = true;
 		}
 	}
-
-	// 4. Arm snapshots on all three contiguous arenas:
-	//    - g_level_arena (mostly-static map geometry, 8-29 MB): PageFault / MEM_WRITE_WATCH
-	//    - g_hot_arena (per-tick dynamic heap, ~1.5-3 MB): auto-FullCopy if <= 6 MB (zero SIGSEGV!)
-	//    - g_lua_arena (BLua VM heap, ~0.5-2.5 MB): auto-FullCopy if <= 6 MB (zero SIGSEGV!)
-	{
-		rb_arena_mode_t map_mode = mode;
-		rb_arena_mode_t hot_mode = mode;
-		rb_arena_mode_t lua_mode = mode;
-
-		if (mode == RB_ARENA_MODE_PAGEFAULT)
-		{
-			rb_arena_stats_t hst, lst;
-			RB_ArenaGetStats(g_hot_arena, &hst);
-			if (hst.used_bytes <= RB_AUTO_FULLCOPY_LIMIT_BYTES)
-				hot_mode = RB_ARENA_MODE_FULLCOPY;
-
-			if (RB_LuaArenaActive())
-			{
-				RB_LuaGetArenaStats(&lst);
-				if (lst.used_bytes <= RB_AUTO_FULLCOPY_LIMIT_BYTES)
-					lua_mode = RB_ARENA_MODE_FULLCOPY;
-			}
-		}
-
-		if (!RB_ArenaSnapshotBegin(g_level_arena, map_mode))
-			return false;
-
-		if (!RB_ArenaSnapshotBegin(g_hot_arena, hot_mode))
-		{
-			RB_ArenaSnapshotDiscard(g_level_arena);
-			return false;
-		}
-
-		if (RB_LuaArenaActive())
-		{
-			if (!RB_LuaSnapshotBeginMode(lua_mode))
-			{
-				RB_ArenaSnapshotDiscard(g_hot_arena);
-				RB_ArenaSnapshotDiscard(g_level_arena);
-				return false;
-			}
-		}
-
-		ws->stats.hot_used_fullcopy = (hot_mode == RB_ARENA_MODE_FULLCOPY);
-		ws->stats.lua_used_fullcopy = (lua_mode == RB_ARENA_MODE_FULLCOPY);
-	}
-
-	ws->active = true;
-	ws->mode = mode;
-	ws->stats.snapshot_active = true;
-	ws->stats.acs_saved = ws->acs_saved;
-	ws->stats.last_acs_bytes = ws->acs_bytes;
-	ws->stats.last_snap_us = RB_WorldPreciseToUs(I_GetPreciseTime() - t0);
-	return true;
 }
 
-dboolean RB_WorldSnapshotBegin(void)
+static void RB_WorldRestoreGlobals(const rb_world_snapshot_t *ws)
 {
-	return RB_WorldSnapshotBeginMode((rb_arena_mode_t)cv_rb_arena_mode.value);
-}
-
-dboolean RB_WorldSnapshotRestore(void)
-{
-	rb_world_snapshot_t *ws = &g_wsnap;
-	precise_t t0;
-	rb_arena_stats_t lvl_st, hot_st, lua_st;
-	dboolean lvl_ok, hot_ok, lua_ok = true;
 	size_t i;
 
-	if (!ws->active || !g_level_arena || !g_hot_arena)
-		return false;
-
-	t0 = I_GetPreciseTime();
-	RB_SetRestoring(true);
-
-	// 1. Restore all contiguous arenas FIRST so all in-arena objects, links, and refcounts revert bit-for-bit
-	lvl_ok = RB_ArenaSnapshotRestore(g_level_arena);
-	hot_ok = RB_ArenaSnapshotRestore(g_hot_arena);
-	if (RB_LuaArenaActive())
-		lua_ok = RB_LuaSnapshotRestore();
-
-	// 2. Restore zone headlists & PoolAllocator headers
 	Z_RB_RestoreLevelState(&ws->zone_state);
 
-	// 3. Restore all fixed gameplay globals & pointers into PU_LEVEL
 	memcpy(thlist, ws->thlist_snap, sizeof(ws->thlist_snap));
 	thinkersCompleted = ws->thinkersCompleted_snap;
 	thinker_era = ws->thinker_era_snap;
@@ -824,10 +734,10 @@ dboolean RB_WorldSnapshotRestore(void)
 		Taglist_InitGlobalTables();
 	}
 
-	// 4. Restore C++ itemcounter[MAXPLAYERS]
+	// Restore C++ itemcounter[MAXPLAYERS]
 	K_RB_RestoreItemList(ws->itemlist_handle);
 
-	// 5. Restore ACSVM state (if map has ACS)
+	// Restore ACSVM state (if map has ACS)
 	if (ws->acs_saved && ws->acs_buf && ws->acs_bytes > 0)
 	{
 		savebuffer_t sb;
@@ -838,6 +748,100 @@ dboolean RB_WorldSnapshotRestore(void)
 		sb.write = false;
 		ACS_RB_Restore(&sb);
 	}
+}
+
+dboolean RB_WorldSnapshotBeginMode(rb_arena_mode_t mode)
+{
+	rb_world_snapshot_t *ws = &g_wsnap;
+	precise_t t0;
+
+	if (ws->active || gamestate != GS_LEVEL)
+		return false;
+
+	RB_EnsureLevelArena();
+	RB_EnsureHotArena();
+	if (!g_level_arena || !g_hot_arena)
+		return false;
+
+	t0 = I_GetPreciseTime();
+
+	// 1. Snapshot fixed globals, C++ containers, & ACSVM (before write-protecting arenas!)
+	RB_WorldSaveGlobals(ws);
+
+	// 2. Arm snapshots on all three contiguous arenas using the self-tuning cost model
+	//    (measures real RAM memcpy speed vs live dirty-page cost per arena when mode == PageFault)
+	{
+		rb_arena_mode_t map_mode = mode;
+		rb_arena_mode_t hot_mode = mode;
+		rb_arena_mode_t lua_mode = mode;
+
+		if (mode == RB_ARENA_MODE_PAGEFAULT)
+		{
+			map_mode = RB_ArenaRecommendMode(g_level_arena);
+			hot_mode = RB_ArenaRecommendMode(g_hot_arena);
+			if (RB_LuaArenaActive())
+				lua_mode = RB_LuaRecommendMode();
+		}
+
+		if (!RB_ArenaSnapshotBegin(g_level_arena, map_mode))
+			return false;
+
+		if (!RB_ArenaSnapshotBegin(g_hot_arena, hot_mode))
+		{
+			RB_ArenaSnapshotDiscard(g_level_arena);
+			return false;
+		}
+
+		if (RB_LuaArenaActive())
+		{
+			if (!RB_LuaSnapshotBeginMode(lua_mode))
+			{
+				RB_ArenaSnapshotDiscard(g_hot_arena);
+				RB_ArenaSnapshotDiscard(g_level_arena);
+				return false;
+			}
+		}
+
+		ws->stats.lvl_used_fullcopy = (map_mode == RB_ARENA_MODE_FULLCOPY);
+		ws->stats.hot_used_fullcopy = (hot_mode == RB_ARENA_MODE_FULLCOPY);
+		ws->stats.lua_used_fullcopy = (lua_mode == RB_ARENA_MODE_FULLCOPY);
+	}
+
+	ws->active = true;
+	ws->mode = mode;
+	ws->stats.snapshot_active = true;
+	ws->stats.acs_saved = ws->acs_saved;
+	ws->stats.last_acs_bytes = ws->acs_bytes;
+	ws->stats.last_snap_us = RB_WorldPreciseToUs(I_GetPreciseTime() - t0);
+	return true;
+}
+
+dboolean RB_WorldSnapshotBegin(void)
+{
+	return RB_WorldSnapshotBeginMode((rb_arena_mode_t)cv_rb_arena_mode.value);
+}
+
+dboolean RB_WorldSnapshotRestore(void)
+{
+	rb_world_snapshot_t *ws = &g_wsnap;
+	precise_t t0;
+	rb_arena_stats_t lvl_st, hot_st, lua_st;
+	dboolean lvl_ok, hot_ok, lua_ok = true;
+
+	if (!ws->active || !g_level_arena || !g_hot_arena)
+		return false;
+
+	t0 = I_GetPreciseTime();
+	RB_SetRestoring(true);
+
+	// 1. Restore all contiguous arenas FIRST so all in-arena objects, links, and refcounts revert bit-for-bit
+	lvl_ok = RB_ArenaSnapshotRestore(g_level_arena);
+	hot_ok = RB_ArenaSnapshotRestore(g_hot_arena);
+	if (RB_LuaArenaActive())
+		lua_ok = RB_LuaSnapshotRestore();
+
+	// 2. Restore zone headlists, PoolAllocators, globals, C++ containers, & ACSVM
+	RB_WorldRestoreGlobals(ws);
 
 	RB_SetRestoring(false);
 
@@ -856,6 +860,72 @@ dboolean RB_WorldSnapshotRestore(void)
 	ws->stats.last_restore_us = RB_WorldPreciseToUs(I_GetPreciseTime() - t0);
 
 	return (lvl_ok && hot_ok && lua_ok);
+}
+
+dboolean RB_WorldSaveHeadSnapshot(void)
+{
+	if (!g_wsnap.active || !g_level_arena || !g_hot_arena || gamestate != GS_LEVEL)
+		return false;
+
+	// If dynamic sector/line tags mutated during speculation, fall back to clean full replay
+	if (Tag_RB_GetMutationGen() != g_wsnap.tag_gen_snap)
+		return false;
+
+	g_head_snap.active = false;
+
+	// Save map arena dirty pages only, hot arena full (compact ~1.5 MB), Lua arena full (immune to confirmed Lua GC)
+	if (!RB_ArenaSaveHead(g_level_arena, false))
+		return false;
+	if (!RB_ArenaSaveHead(g_hot_arena, true))
+	{
+		RB_ArenaDiscardHead(g_level_arena);
+		return false;
+	}
+	if (RB_LuaArenaActive() && !RB_LuaSaveHead())
+	{
+		RB_ArenaDiscardHead(g_hot_arena);
+		RB_ArenaDiscardHead(g_level_arena);
+		return false;
+	}
+
+	RB_WorldSaveGlobals(&g_head_snap);
+	g_head_snap.active = true;
+	return true;
+}
+
+dboolean RB_WorldApplyHeadSnapshot(void)
+{
+	dboolean applied = true;
+
+	if (!g_wsnap.active || !g_head_snap.active || !g_level_arena || !g_hot_arena)
+		return false;
+
+	RB_SetRestoring(true);
+	if (!RB_ArenaApplyHead(g_level_arena))
+		applied = false;
+	if (applied && !RB_ArenaApplyHead(g_hot_arena))
+		applied = false;
+	if (applied && RB_LuaArenaActive() && !RB_LuaApplyHead())
+		applied = false;
+
+	if (applied)
+		RB_WorldRestoreGlobals(&g_head_snap);
+	RB_SetRestoring(false);
+
+	g_head_snap.active = false;
+	if (!applied)
+		RB_WorldDiscardHeadSnapshot();
+	return applied;
+}
+
+void RB_WorldDiscardHeadSnapshot(void)
+{
+	g_head_snap.active = false;
+	if (g_level_arena)
+		RB_ArenaDiscardHead(g_level_arena);
+	if (g_hot_arena)
+		RB_ArenaDiscardHead(g_hot_arena);
+	RB_LuaDiscardHead();
 }
 
 void RB_WorldSnapshotDiscard(void)

@@ -4198,6 +4198,11 @@ static void SV_GenContext(void)
 void D_QuitNetGame(void)
 {
 	doomdata_t *netbuffer = DOOMCOM_DATA(doomcom);
+
+	// [Rollback] Root lifecycle boundary: always disarm rollback when leaving/resetting a netgame.
+	if (!RB_IsSpeculative() && (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+		RB_OnlineReset();
+
 	if (!netgame || !doomcom)
 		return;
 
@@ -7596,8 +7601,20 @@ dboolean TryRunTics(tic_t realtics)
 	if (neededtic > gametic)
 	{
 		// [Rollback] Restore pure server-confirmed state ONCE before processing any coalesced confirmed tics!
-		// On ticks where neededtic <= gametic (no new server packets), we skip restore and step +1 incrementally.
-		RB_OnlineRestoreToConfirmed();
+		// Pre-check whether the first confirmed tic matches our predicted inputs so Head Swap only runs when profitable.
+		{
+			dboolean first_has_textcmd = false;
+			int32_t pi;
+			for (pi = 0; pi < MAXPLAYERS; pi++)
+			{
+				if ((playeringame[pi] || pi == 0) && D_GetExistingTextcmd(gametic, pi) != NULL)
+				{
+					first_has_textcmd = true;
+					break;
+				}
+			}
+			RB_OnlinePrepareConfirmedBatch(&netcmds[gametic % BACKUPTICS][0], first_has_textcmd);
+		}
 
 		if (realtics)
 			hu_stopped = false;
@@ -7605,6 +7622,7 @@ dboolean TryRunTics(tic_t realtics)
 		// run the count * tics
 		while (neededtic > gametic)
 		{
+			dboolean had_extradata = false;
 			dboolean dontRun = false;
 			dboolean update_stats = !(paused || P_AutoPause());
 
@@ -7616,7 +7634,8 @@ dboolean TryRunTics(tic_t realtics)
 				PS_START_TIMING(ps_tictime);
 			}
 
-			dontRun = ExtraDataTicker();
+			had_extradata = ExtraDataTicker();
+			dontRun = had_extradata;
 
 			if (levelloading == false
 				|| gametic > levelstarttic + 5) // Don't lock-up if a malicious client is sending tons of netxcmds
@@ -7640,7 +7659,7 @@ dboolean TryRunTics(tic_t realtics)
 				if (update_stats)
 					RB_OnTickBegin();
 				G_Ticker((gametic % NEWTICRATERATIO) == 0);
-				RB_OnlineOnConfirmedTic(gametic);
+				RB_OnlineOnConfirmedTic(gametic, had_extradata);
 				CL_PredOnConfirmedTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);
 				CL_PredSelfTestOnTic(gametic, &netcmds[gametic % BACKUPTICS][consoleplayer]);
 			}

@@ -39,6 +39,7 @@
 #include "m_random.h"
 #include "p_local.h" // P_ResetPlayerCheats
 #include "k_hud_message.h"
+#include "rb_rollback.h"
 
 //========
 // protos.
@@ -178,6 +179,10 @@ void COM_BufAddTextEx(const char *ptext, size_t plen, int flags)
 	int l;
 	char *text;
 
+	// [Rollback] Never queue host console commands during speculative preview ticks.
+	if (RB_IsSpeculative())
+		return;
+
 	if (plen == 0)
 		plen = strlen(ptext);
 
@@ -209,6 +214,10 @@ void COM_BufInsertTextEx(const char *ptext,  size_t plen, int flags)
 
 	char *temp = NULL;
 	size_t templen;
+
+	// [Rollback] Never execute host console commands during speculative preview ticks.
+	if (RB_IsSpeculative())
+		return;
 
 	// copy off any commands still remaining in the exec buffer
 	templen = com_text.cursize;
@@ -256,6 +265,10 @@ void COM_BufExecute(void)
 	char *ptext;
 	char line[1024] = "";
 	int32_t quotes;
+
+	// [Rollback] Root lifecycle boundary: always restore clean server-confirmed memory before executing queued commands.
+	if (com_text.cursize && !RB_IsSpeculative() && RB_OnlineIsSpeculating())
+		RB_OnlineRestoreToConfirmed();
 
 	while (com_text.cursize)
 	{
@@ -313,6 +326,12 @@ void COM_ImmedExecute(const char *ptext)
 	size_t i = 0, j = 0;
 	char line[1024] = "";
 	int32_t quotes;
+
+	if (RB_IsSpeculative())
+		return;
+
+	if (ptext && ptext[0] && RB_OnlineIsSpeculating())
+		RB_OnlineRestoreToConfirmed();
 
 	while (i < strlen(ptext))
 	{

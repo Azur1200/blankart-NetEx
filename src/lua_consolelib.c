@@ -19,6 +19,7 @@
 #include "lua_script.h"
 #include "lua_libs.h"
 #include "lua_hud.h" // hud_running errors
+#include "rb_rollback.h"
 
 // for functions not allowed in hud.add hooks
 #define NOHUD if (hud_running)\
@@ -521,6 +522,10 @@ static int CVarSetFunction
 	if (cvar->flags & CV_NOLUA)
 		return luaL_error(L, "Variable %s cannot be set from Lua.", cvar->name);
 
+	// [Rollback] Host cvars live outside rollback arenas; only apply on confirmed ticks.
+	if (RB_IsSpeculative())
+		return 0;
+
 	switch (lua_type(L, 2))
 	{
 		case LUA_TSTRING:
@@ -552,6 +557,9 @@ static int lib_cvAddValue(lua_State *L)
 
 	if (cvar->flags & CV_NOLUA)
 		return luaL_error(L, "Variable %s cannot be set from Lua.", cvar->name);
+
+	if (RB_IsSpeculative())
+		return 0;
 
 	CV_AddValue(cvar, (int32_t)luaL_checknumber(L, 2));
 

@@ -26,6 +26,7 @@
 
 #include "command.h"
 #include "cl_predict.h"
+#include "rb_rollback.h"
 #include "m_perfstats.h"
 #include "d_netcmd.h" // for cv_perfstats
 #include "i_system.h" // I_GetPreciseTime
@@ -755,6 +756,9 @@ void LUA_HookGamemap(int hook_type)
 void LUA_HookBool(dboolean value, int hook_type)
 {
 	Hook_State hook = {};
+	// [Rollback] Root lifecycle boundary: GameQuit hooks must never run on speculative/locked arenas.
+	if (hook_type == HOOK(GameQuit) && !RB_IsSpeculative() && (RB_OnlineIsSpeculating() || RB_WorldSnapshotActive()))
+		RB_OnlineReset();
 	if (prepare_hook(&hook, 0, hook_type))
 	{
 		lua_pushdboolean(gL, value);
