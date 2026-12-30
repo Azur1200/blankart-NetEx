@@ -133,6 +133,7 @@ struct rb_arena_s
 	uint32_t total_snapshots;
 	uint32_t total_restores;
 	volatile uint32_t page_faults_handled;
+	uint64_t total_alloc_bytes; // Monotonic allocation churn counter (lives outside slab for profiler)
 };
 
 static rb_arena_t *g_arenas[RB_MAX_ARENAS];
@@ -576,6 +577,7 @@ void RB_ArenaReset(rb_arena_t *a)
 	a->head_valid = false;
 	a->ema_pf_dirty_pages = 0;
 	a->ema_pf_valid = false;
+	a->total_alloc_bytes = 0;
 
 	hdr = RB_SlabHdr(a);
 	memset(hdr, 0, RB_HdrStartOffset());
@@ -656,6 +658,7 @@ void *RB_ArenaAlloc(rb_arena_t *a, size_t size)
 		}
 		hdr->live_bytes += (RB_BlkSize(best) - sizeof(rb_blk_hdr_t) - sizeof(rb_blk_ftr_t));
 		hdr->live_count++;
+		a->total_alloc_bytes += need;
 		return (uint8_t *)best + sizeof(rb_blk_hdr_t);
 	}
 
@@ -671,6 +674,7 @@ void *RB_ArenaAlloc(rb_arena_t *a, size_t size)
 	RB_BlkSetSizeFlags(best, need, true);
 	hdr->live_bytes += (need - sizeof(rb_blk_hdr_t) - sizeof(rb_blk_ftr_t));
 	hdr->live_count++;
+	a->total_alloc_bytes += need;
 	return (uint8_t *)best + sizeof(rb_blk_hdr_t);
 }
 
@@ -815,6 +819,7 @@ void *RB_ArenaRealloc(rb_arena_t *a, void *ptr, size_t old_size, size_t new_size
 				hdr->brk += extra;
 				RB_BlkSetSizeFlags(b, need, true);
 				hdr->live_bytes += extra;
+				a->total_alloc_bytes += extra;
 				return ptr;
 			}
 		}
@@ -833,11 +838,13 @@ void *RB_ArenaRealloc(rb_arena_t *a, void *ptr, size_t old_size, size_t new_size
 					RB_BlkSetSizeFlags(tail, rem, false);
 					RB_FreeListInsert(hdr, tail);
 					hdr->live_bytes += (need - cur_blk_sz);
+					a->total_alloc_bytes += (need - cur_blk_sz);
 				}
 				else
 				{
 					RB_BlkSetSizeFlags(b, combined, true);
 					hdr->live_bytes += (combined - cur_blk_sz);
+					a->total_alloc_bytes += (combined - cur_blk_sz);
 				}
 				return ptr;
 			}
@@ -1549,4 +1556,37 @@ void RB_ArenaGetStats(const rb_arena_t *a, rb_arena_stats_t *out)
 	out->page_faults_handled = a->page_faults_handled;
 	out->snapshot_active = a->snapshot_active;
 	out->active_mode = a->active_mode;
+}
+
+size_t RB_ArenaGetUsedBytesFast(const rb_arena_t *a)
+{
+	if (!a || !a->base)
+		return 0;
+	return RB_SlabHdr(a)->brk;
+}
+
+size_t RB_ArenaGetLiveBytesFast(const rb_arena_t *a)
+{
+	if (!a || !a->base)
+		return 0;
+	return RB_SlabHdr(a)->live_bytes;
+}
+
+uint64_t RB_ArenaGetTotalAllocBytesFast(const rb_arena_t *a)
+{
+	if (!a)
+		return 0;
+	return a->total_alloc_bytes;
+}
+
+uint32_t RB_ArenaGetPageFaultsFast(const rb_arena_t *a)
+{
+	if (!a)
+		return 0;
+	return a->page_faults_handled;
+}
+
+uint32_t RB_ArenaGetCachedMemcpyUsPerMB(void)
+{
+	return g_memcpy_us_per_mb;
 }

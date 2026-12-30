@@ -181,6 +181,13 @@ void RB_HotGetArenaStats(rb_arena_stats_t *out)
 	RB_ArenaGetStats(g_hot_arena, out);
 }
 
+void RB_WorldGetProfFaults(uint32_t *map_faults, uint32_t *hot_faults, uint32_t *lua_faults)
+{
+	if (map_faults) *map_faults = RB_ArenaGetPageFaultsFast(g_level_arena);
+	if (hot_faults) *hot_faults = RB_ArenaGetPageFaultsFast(g_hot_arena);
+	if (lua_faults) RB_LuaGetProfCounters(NULL, NULL, NULL, lua_faults);
+}
+
 // =========================================================================
 // Full-World Snapshot Storage (Single-Restore-Point Model)
 // =========================================================================

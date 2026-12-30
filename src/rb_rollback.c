@@ -220,6 +220,7 @@ void RB_LuaBeforeCloseState(void)
 
 void RB_LuaAfterCloseState(void)
 {
+	RB_ProfOnLuaStateReset();
 	if (g_lua_arena)
 		RB_ArenaReset(g_lua_arena);
 	g_lua_gc_paused = false;
@@ -312,6 +313,14 @@ uint64_t RB_LuaArenaHashBytes(size_t *out_hashed_bytes)
 void RB_LuaGetArenaStats(rb_arena_stats_t *out)
 {
 	RB_ArenaGetStats(g_lua_arena, out);
+}
+
+void RB_LuaGetProfCounters(uint64_t *alloc_bytes, size_t *live_bytes, size_t *used_bytes, uint32_t *faults)
+{
+	if (alloc_bytes) *alloc_bytes = RB_ArenaGetTotalAllocBytesFast(g_lua_arena);
+	if (live_bytes) *live_bytes = RB_ArenaGetLiveBytesFast(g_lua_arena);
+	if (used_bytes) *used_bytes = RB_ArenaGetUsedBytesFast(g_lua_arena);
+	if (faults) *faults = RB_ArenaGetPageFaultsFast(g_lua_arena);
 }
 
 // =========================================================================
@@ -749,6 +758,8 @@ void RB_OnTickComplete(void)
 	s->lua_think_us = RB_PreciseToUs(ps_lua_thinkframe_time.value.p);
 	s->lua_post_us = RB_PreciseToUs(ps_lua_postthinkframe_time.value.p);
 	s->lua_mobj_us = RB_PreciseToUs(ps_lua_mobjhooks.value.p);
+
+	RB_ProfRecordConfirmedTic(s->total_us, s->player_us, s->bot_us, s->thinker_us, s->acs_us);
 
 	rb_state.ring_pos = (rb_state.ring_pos + 1) % RB_PERF_RING;
 	if (rb_state.ring_count < RB_PERF_RING)

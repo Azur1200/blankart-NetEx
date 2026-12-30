@@ -11,6 +11,7 @@ add_executable(BLANKART MACOSX_BUNDLE WIN32
 	rb_arena.c # [Rollback] Fixed-address contiguous memory arena with dirty-page undo
 	rb_world.c # [Rollback] Full-world PU_LEVEL arena, globals, C++ containers, and ACSVM snapshot/restore
 	rb_online.c # [Rollback] Online single-restore-point client rollback loop and dynamic CPU governor
+	rb_profile.c # [Rollback] Live BLua + rollback CPU/memory/page-fault profiler and rb_debug HUD
 	rb_rollback.c # [Rollback] True-rollback verifier, world hashing, and profiling foundation
 	d_net.c
 	d_netfil.c

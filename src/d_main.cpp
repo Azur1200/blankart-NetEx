@@ -777,6 +777,11 @@ dedipostwipe:
 			LUA_RenderTimers();
 		}
 
+		if (cv_rb_debug.value > 0)
+		{
+			RB_ProfDrawHUD();
+		}
+
 		PS_START_TIMING(ps_swaptime);
 		I_FinishUpdate(); // page flip or blit buffer
 		PS_STOP_TIMING(ps_swaptime);
@@ -1116,16 +1121,41 @@ void D_SRB2Loop(void)
 				realtics = 1;
 
 			// process tics (but maybe not if realtic == 0)
+			if (g_rb_prof_active)
 			{
-				ZoneScopedN("TryRunTics");
-				TryRunTics(realtics);
+				const uint64_t pfreq = I_GetPrecisePrecision();
+				precise_t tp0, tp1, tp2, tp3;
+				tp0 = I_GetPreciseTime();
+				{
+					ZoneScopedN("TryRunTics");
+					TryRunTics(realtics);
+				}
+				tp1 = I_GetPreciseTime();
+				RB_OnlineAfterLocalTic(realtics);
+				tp2 = I_GetPreciseTime();
+				CL_PredOnLocalTic(realtics);
+				tp3 = I_GetPreciseTime();
+				if (pfreq > 0)
+				{
+					RB_ProfRecordLoopPhases(
+						(uint32_t)(((uint64_t)(tp1 - tp0) * 1000000ULL) / pfreq),
+						(uint32_t)(((uint64_t)(tp2 - tp1) * 1000000ULL) / pfreq),
+						(uint32_t)(((uint64_t)(tp3 - tp2) * 1000000ULL) / pfreq));
+				}
 			}
+			else
+			{
+				{
+					ZoneScopedN("TryRunTics");
+					TryRunTics(realtics);
+				}
 
-			// [Rollback] Step full-world BLua/C++ rollback (CPU-governed) before optional cl_predict.c high-ping tail
-			RB_OnlineAfterLocalTic(realtics);
+				// [Rollback] Step full-world BLua/C++ rollback (CPU-governed) before optional cl_predict.c high-ping tail
+				RB_OnlineAfterLocalTic(realtics);
 
-			// [Netcode] Run client-side prediction once per game tick and allow rendering when prediction drives the camera
-			CL_PredOnLocalTic(realtics);
+				// [Netcode] Run client-side prediction once per game tick and allow rendering when prediction drives the camera
+				CL_PredOnLocalTic(realtics);
+			}
 
 			if (lastdraw || singletics || gametic > rendergametic || CL_PredIsDrivingCamera0() || RB_OnlineIsSpeculating())
 			{
@@ -1182,7 +1212,22 @@ void D_SRB2Loop(void)
 		{
 			if (!frameskip)
 			{
-				D_Display();
+				if (g_rb_prof_active)
+				{
+					const uint64_t pfreq = I_GetPrecisePrecision();
+					precise_t td0 = I_GetPreciseTime();
+					D_Display();
+					if (pfreq > 0)
+					{
+						uint32_t disp_us = (uint32_t)(((uint64_t)(I_GetPreciseTime() - td0) * 1000000ULL) / pfreq);
+						uint32_t swap_us = (uint32_t)(((uint64_t)ps_swaptime.value.p * 1000000ULL) / pfreq);
+						RB_ProfRecordDisplayFrame(disp_us, swap_us);
+					}
+				}
+				else
+				{
+					D_Display();
+				}
 			}
 			else if (!dedicated && frameskip)
 			{

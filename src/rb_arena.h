@@ -84,6 +84,13 @@ dboolean RB_ArenaOwnsPtr(const rb_arena_t *arena, const void *ptr);
 
 void RB_ArenaGetStats(const rb_arena_t *arena, rb_arena_stats_t *out);
 
+// O(1) fast counters for live BLua/rollback profiling (zero syscalls, safe on hot paths).
+size_t RB_ArenaGetUsedBytesFast(const rb_arena_t *arena);
+size_t RB_ArenaGetLiveBytesFast(const rb_arena_t *arena);
+uint64_t RB_ArenaGetTotalAllocBytesFast(const rb_arena_t *arena);
+uint32_t RB_ArenaGetPageFaultsFast(const rb_arena_t *arena);
+uint32_t RB_ArenaGetCachedMemcpyUsPerMB(void);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

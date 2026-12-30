@@ -159,6 +159,62 @@ dboolean RB_WorldSaveHeadSnapshot(void);
 dboolean RB_WorldApplyHeadSnapshot(void);
 void RB_WorldDiscardHeadSnapshot(void);
 
+// Live Rollback + BLua Profiler (rb_profile.c)
+typedef struct rb_online_prof_snap_s
+{
+	dboolean enabled;
+	dboolean mode_pure;
+	dboolean active;
+	dboolean delay_auto;
+	tic_t conf_lt;
+	tic_t spec_lt;
+	uint32_t q_depth;
+	uint32_t input_delay;
+	uint32_t full_rb;
+	uint32_t tail_depth;
+	uint32_t eff_lag_tics;
+	uint32_t cap;
+	uint32_t max_depth;
+	uint32_t t0_us;
+	uint32_t tn_us;
+	uint32_t oh_us;
+	uint32_t sw_us;
+	uint32_t last_us;
+	uint32_t total_rb;
+	uint32_t total_sw;
+	uint32_t total_inc;
+	uint32_t total_spec_tics;
+	uint32_t total_clamps;
+	uint32_t total_breaks;
+	uint32_t total_stalls;
+	uint32_t total_rfail;
+	size_t snap_lua_used_bytes;
+} rb_online_prof_snap_t;
+
+extern dboolean g_rb_prof_active;
+
+void RB_OnlineGetProfSnapshot(rb_online_prof_snap_t *out);
+void RB_LuaGetProfCounters(uint64_t *alloc_bytes, size_t *live_bytes, size_t *used_bytes, uint32_t *faults);
+void RB_WorldGetProfFaults(uint32_t *map_faults, uint32_t *hot_faults, uint32_t *lua_faults);
+
+void RB_ProfRegisterVars(void);
+void RB_ProfOnDebugChange(void);
+void RB_ProfOnLuaStateReset(void);
+void RB_ProfOnMapReset(const char *reason);
+
+void RB_ProfHookBegin(struct lua_State *L, int fn_idx, int hook_id, const char *hook_name, dboolean is_hud);
+void RB_ProfHookEnd(void);
+
+void RB_ProfRecordConfirmedTic(uint32_t total_us, uint32_t plr_us, uint32_t bot_us, uint32_t thk_us, uint32_t acs_us);
+void RB_ProfRecordSnapRestore(uint32_t snap_us, uint32_t restore_us);
+void RB_ProfRecordHeadSwap(uint32_t save_us, uint32_t apply_us);
+void RB_ProfRecordSpecTic(uint32_t sim_us);
+void RB_ProfRecordLoopPhases(uint32_t tryrun_us, uint32_t rb_us, uint32_t clpred_us);
+void RB_ProfRecordDisplayFrame(uint32_t display_us, uint32_t swap_us);
+
+void RB_ProfDrawHUD(void);
+uint32_t RB_ProfGetLastFpsX10(void);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

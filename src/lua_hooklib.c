@@ -450,18 +450,27 @@ static const char *hook_name(Hook_State *hook)
 
 static int call_timed_or_untimed(Hook_State *hook, dboolean compat, dboolean printerror)
 {
+	int k;
+	dboolean rb_prof = g_rb_prof_active;
+
+	if (rb_prof)
+		RB_ProfHookBegin(gL, -1 - hook->values, hook->id, hook_name(hook), hud_running);
+
 	if (!hud_running && cv_lua_profile.value > 0)
 	{
 		lua_timer_t *timer = LUA_BeginFunctionTimer(gL, -1 - hook->values, hook_name(hook));
-		int k = LUA_Call(gL, hook->values, hook->results, EINDEX, compat, printerror);
+		k = LUA_Call(gL, hook->values, hook->results, EINDEX, compat, printerror);
 		LUA_EndFunctionTimer(timer);
-
-		return k;
 	}
 	else
 	{
-		return LUA_Call(gL, hook->values, hook->results, EINDEX, compat, printerror);
+		k = LUA_Call(gL, hook->values, hook->results, EINDEX, compat, printerror);
 	}
+
+	if (rb_prof)
+		RB_ProfHookEnd();
+
+	return k;
 }
 
 static int call_single_hook_no_copy(Hook_State *hook)

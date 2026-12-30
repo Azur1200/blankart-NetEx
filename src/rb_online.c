@@ -15,6 +15,7 @@
 
 #include "cl_predict.h"
 #include "command.h"
+#include "console.h"
 #include "d_clisrv.h"
 #include "d_player.h"
 #include "doomstat.h"
@@ -59,7 +60,7 @@ consvar_t cv_rb_budget_ms = CVAR_INIT("rb_budget_ms", "8", 0, rb_budget_cons_t, 
 consvar_t cv_rb_max_depth = CVAR_INIT("rb_max_depth", "12", 0, rb_maxdepth_cons_t, NULL);
 consvar_t cv_rb_input_delay = CVAR_INIT("rb_input_delay", "Auto", CV_SAVE, rb_input_delay_cons_t, NULL);
 consvar_t cv_rb_smooth = CVAR_INIT("rb_smooth", "On", 0, CV_OnOff, NULL);
-consvar_t cv_rb_debug = CVAR_INIT("rb_debug", "Off", 0, rb_debug_cons_t, NULL);
+consvar_t cv_rb_debug = CVAR_INIT("rb_debug", "Off", CV_CALL, rb_debug_cons_t, RB_ProfOnDebugChange);
 
 #define RB_ONLINE_STALL_TICS       20u                  // Pause speculation after ~570ms of 0 server packets
 #define RB_ONLINE_LUA_GROWTH_LIMIT (8u * 1024u * 1024u) // Protect against LUA_HookHUD GC buildup on long stalls
@@ -854,6 +855,7 @@ void RB_OnlineRestoreToConfirmed(void)
 			rb_on.world_stalled = false;
 		}
 		RB_WorldGetSnapStats(&sst);
+		RB_ProfRecordSnapRestore(sst.last_snap_us, sst.last_restore_us);
 		{
 			uint32_t oh = sst.last_snap_us + sst.last_restore_us;
 			if (rb_on.avg_overhead_us == 0)
@@ -875,6 +877,7 @@ void RB_OnlineRestoreToConfirmed(void)
 
 void RB_OnlineReset(void)
 {
+	RB_ProfOnMapReset("rb_reset");
 	RB_WorldDiscardHeadSnapshot();
 	if (rb_on.speculating)
 		RB_OnlineRestoreToConfirmed();
@@ -1135,6 +1138,7 @@ static void RB_OnlineStepOneSpecTic(const ticcmd_t *local_cmd, uint32_t step_idx
 	if (leveltime > rb_on.max_spec_lt_seen)
 		rb_on.max_spec_lt_seen = leveltime;
 	dt_us = RB_OnlinePreciseToUs(I_GetPreciseTime() - t0);
+	RB_ProfRecordSpecTic(dt_us);
 
 	rb_on.total_spec_ticks++;
 	if (step_idx == 0)
@@ -1466,15 +1470,58 @@ static void RB_OnlineUpdateInputDelay(uint32_t raw_q_len, uint32_t confirmed_now
 	}
 }
 
-static void RB_OnlinePrintStatus(const char *tag)
+void RB_OnlineGetProfSnapshot(rb_online_prof_snap_t *out)
+{
+	uint32_t cov;
+	if (!out)
+		return;
+	memset(out, 0, sizeof(*out));
+	out->enabled = (cv_rb_online.value != 0);
+	out->mode_pure = (cv_rb_tail_mode.value == 0);
+	out->active = rb_on.speculating;
+	out->delay_auto = (cv_rb_input_delay.value < 0);
+	out->conf_lt = rb_on.confirmed_lt;
+	out->spec_lt = rb_on.spec_lt;
+	out->q_depth = rb_on.pending_q_depth;
+	out->input_delay = (cv_rb_input_delay.value >= 0) ? (uint32_t)cv_rb_input_delay.value : rb_on.active_input_delay;
+	out->full_rb = rb_on.spec_depth;
+	out->tail_depth = rb_on.tail_depth;
+	cov = out->full_rb + out->tail_depth;
+	out->eff_lag_tics = (out->q_depth > cov) ? (out->q_depth - cov) : 0u;
+	out->cap = rb_on.governed_cap;
+	out->max_depth = (uint32_t)cv_rb_max_depth.value;
+	out->t0_us = rb_on.avg_first_tic_us;
+	out->tn_us = rb_on.avg_next_tic_us;
+	out->oh_us = rb_on.avg_overhead_us;
+	out->sw_us = rb_on.avg_head_swap_us;
+	out->last_us = rb_on.last_frame_rb_us;
+	out->total_rb = rb_on.total_rollbacks;
+	out->total_sw = rb_on.total_head_swaps;
+	out->total_inc = rb_on.total_inc_ticks;
+	out->total_spec_tics = rb_on.total_spec_ticks;
+	out->total_clamps = rb_on.total_budget_clamps;
+	out->total_breaks = rb_on.total_deadline_breaks;
+	out->total_stalls = rb_on.total_stall_pauses;
+	out->total_rfail = rb_on.total_restore_fails;
+	out->snap_lua_used_bytes = rb_on.snap_lua_used_bytes;
+}
+
+static void RB_OnlinePrintStatus(const char *tag, dboolean to_console)
 {
 	rb_world_snap_stats_t sst;
+	rb_arena_stats_t lst;
+	uint32_t fps_x10 = RB_ProfGetLastFpsX10();
+	uint32_t cov = rb_on.spec_depth + rb_on.tail_depth;
+	uint32_t lag_t = (rb_on.pending_q_depth > cov) ? (rb_on.pending_q_depth - cov) : 0u;
+	char buf[512];
 	RB_WorldGetSnapStats(&sst);
+	RB_LuaGetArenaStats(&lst);
 
-	CONS_Printf("[%s] mode=%s active=%u conf_lt=%u spec_lt=%u q=%u delay=%u(%s) full_rb=%u tail=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u sw_us=%u last_us=%u rb=%u sw=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u rfail=%u lt(back=%u jump=%u hold=%u) cam_d=%d..%d rec=%u mrec=%u maxrec=%d snd(sp=%u dd=%u st=%u sdd=%u prot=%u) map_kb=%u(%s) hot_kb=%u(%s) lua_kb=%u(%s)\n",
+	snprintf(buf, sizeof(buf), "[%s] mode=%s active=%u fps=%u.%u conf_lt=%u spec_lt=%u q=%u delay=%u(%s) full_rb=%u tail=%u lag_t=%u cap=%u/%d t0_us=%u tn_us=%u oh_us=%u sw_us=%u last_us=%u rb=%u sw=%u inc=%u spec_tics=%u clamps=%u breaks=%u stalls=%u rfail=%u lt(back=%u jump=%u hold=%u) cam_d=%d..%d rec=%u mrec=%u maxrec=%d snd(sp=%u dd=%u st=%u sdd=%u prot=%u) map_kb=%u(%s) hot_kb=%u(%s) lua_kb=%u(%s used=%uK live=%uK) mc=%u\n",
 		tag,
 		(cv_rb_tail_mode.value == 0) ? "Pure" : "Hybrid",
 		rb_on.speculating ? 1u : 0u,
+		fps_x10 / 10u, fps_x10 % 10u,
 		rb_on.confirmed_lt,
 		rb_on.spec_lt,
 		rb_on.pending_q_depth,
@@ -1482,6 +1529,7 @@ static void RB_OnlinePrintStatus(const char *tag)
 		(cv_rb_input_delay.value < 0) ? "Auto" : "Man",
 		rb_on.spec_depth,
 		rb_on.tail_depth,
+		lag_t,
 		rb_on.governed_cap,
 		cv_rb_max_depth.value,
 		rb_on.avg_first_tic_us,
@@ -1512,7 +1560,15 @@ static void RB_OnlinePrintStatus(const char *tag)
 		rb_on.total_snd_protected,
 		sst.last_lvl_dirty_kb, sst.lvl_used_fullcopy ? "FC" : "PF",
 		sst.last_hot_dirty_kb, sst.hot_used_fullcopy ? "FC" : "PF",
-		sst.last_lua_dirty_kb, sst.lua_used_fullcopy ? "FC" : "PF");
+		sst.last_lua_dirty_kb, sst.lua_used_fullcopy ? "FC" : "PF",
+		(uint32_t)(lst.used_bytes / 1024u),
+		(uint32_t)(lst.live_alloc_bytes / 1024u),
+		RB_ArenaGetCachedMemcpyUsPerMB());
+
+	if (to_console)
+		CONS_Printf("%s", buf);
+	else
+		CON_LogMessage(buf);
 }
 
 void RB_OnlineAfterLocalTic(tic_t realtics)
@@ -1619,6 +1675,14 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		rb_on.tail_depth = pure_mode ? 0 : target_horizon;
 		rb_on.last_frame_rb_us = 0;
 		CL_PredSetRollbackTail(pure_mode ? CLPRED_QUEUE_CAP : 0, pure_mode);
+		if (cv_rb_debug.value >= 2 && (leveltime >= rb_on.last_debug_log_lt + TICRATE
+			|| rb_on.last_debug_log_lt == 0 || leveltime < rb_on.last_debug_log_lt))
+		{
+			rb_on.confirmed_lt = leveltime;
+			rb_on.spec_lt = leveltime;
+			rb_on.last_debug_log_lt = leveltime;
+			RB_OnlinePrintStatus("RB_ONLINE", false);
+		}
 		return;
 	}
 
@@ -1827,6 +1891,8 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 					uint32_t swap_total_us = rb_on.head_swap_save_us + apply_us;
 					uint32_t j;
 
+					RB_ProfRecordHeadSwap(rb_on.head_swap_save_us, apply_us);
+
 					if (rb_on.avg_head_swap_us == 0)
 						rb_on.avg_head_swap_us = swap_total_us;
 					else
@@ -1919,17 +1985,21 @@ void RB_OnlineAfterLocalTic(tic_t realtics)
 		}
 	}
 
-	if (cv_rb_debug.value > 0 && (rb_on.confirmed_lt >= rb_on.last_debug_log_lt + TICRATE
+	if (cv_rb_debug.value >= 2 && (rb_on.confirmed_lt >= rb_on.last_debug_log_lt + TICRATE
 		|| rb_on.last_debug_log_lt == 0 || rb_on.confirmed_lt < rb_on.last_debug_log_lt))
 	{
 		rb_on.last_debug_log_lt = rb_on.confirmed_lt;
-		RB_OnlinePrintStatus("RB_ONLINE");
+		RB_OnlinePrintStatus("RB_ONLINE", false);
 	}
 }
 
 static void Command_RBStatus_f(void)
 {
-	RB_OnlinePrintStatus("RB_STATUS");
+	RB_OnlinePrintStatus("RB_STATUS", true);
+	if (COM_Argc() >= 2)
+	{
+		CONS_Printf("(Tip: rb_status is a one-shot print. Use \"rb_debug 1\" for live HUD, \"rb_debug 2\" for HUD + log/BLua profiler, or \"rb_profile\" to dump now.)\n");
+	}
 }
 
 void RB_OnlineRegisterVars(void)
@@ -1942,4 +2012,5 @@ void RB_OnlineRegisterVars(void)
 	CV_RegisterVar(&cv_rb_smooth);
 	CV_RegisterVar(&cv_rb_debug);
 	COM_AddCommand("rb_status", Command_RBStatus_f);
+	RB_ProfRegisterVars();
 }
